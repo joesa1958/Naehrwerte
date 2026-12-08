@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 15;
+const APP_VERSION = 16;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -922,7 +922,7 @@ function vFood(id, d, ml, ean) {
       <div class="field three">${fld('sugar', 'Zucker g', 4)}${fld('fiber', 'Ballast. g', 5)}${fld('p', 'Eiweiß g', 1)}</div>
       <div class="field three">${fld('salt', 'Salz g', 6)}${fld('water', 'Wasser g', 7)}<div></div></div>
       <p class="hint" style="padding:0 14px 8px">Bleibt kcal leer, rechnet die App sie aus Fett, KH, Eiweiß und Ballaststoffen aus (grau angezeigt).</p>
-      <div class="field"><label for="fpo">Eigene Einheiten, eine pro Zeile: Name und Gramm, z. B. „Scheibe 45“</label><textarea id="fpo" name="portions" rows="3" placeholder="${esc(portionsOf({ name: f.name || '' }).map(p => p.n + ' ' + p.g).join('\n'))}">${esc((f.portions || []).map(p => p.n + ' ' + fmtG(p.g)).join('\n'))}</textarea></div>
+      <div class="field"><label for="fpo">Eigene Einheiten, eine pro Zeile: Name und Menge in g, bei Getränken in ml, z. B. „Scheibe 45“ oder „Glas 200“</label><textarea id="fpo" name="portions" rows="3" placeholder="${esc(portionsOf({ name: f.name || '' }).map(p => p.n + ' ' + p.g).join('\n'))}">${esc((f.portions || []).map(p => p.n + ' ' + fmtG(p.g)).join('\n'))}</textarea></div>
       <div class="field"><label for="fe">Strichcode (freiwillig)</label><input id="fe" name="ean" inputmode="numeric" value="${esc(f.ean || '')}" autocomplete="off"></div>
     </form>
     ${!isNew && view.foods[id] ? (foodDel ? `<div class="btnrow" style="padding:0"><button class="secondary danger" data-act="foodDelYes" data-id="${esc(id)}">Wirklich entfernen</button><button class="secondary" data-act="foodDelNo">Behalten</button></div>`
