@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 3;
+const APP_VERSION = 4;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -109,8 +109,8 @@ const NUTS = [
   { k: 'fluid', name: 'Flüssigkeit', ab: 'H₂O', unit: 'l', kind: 'min', icon: 'fluid' }
 ];
 const nut = k => NUTS.find(x => x.k === k);
-const HOME_ORDER = ['kcal', 'sugar', 'fiber', 'p', 'f', 'salt', 'c', 'fluid']; // Startseite: wichtigste zuerst
 const ANALYSE_ORDER = ['kcal', 'f', 'c', 'sugar', 'fiber', 'p', 'salt', 'fluid']; // wie auf der Nährwerttabelle
+const HOME_ORDER = ANALYSE_ORDER; // Startseite ebenfalls klassisch (Wunsch Jörg)
 /* Ampel für Obergrenzen: bis 80 % grün, bis 90 gelb, bis 100 orange, bis 115 rot, darüber dunkelrot */
 const AMPEL = [[80, 'ok', '#6FB26A'], [90, 'warn', '#E5C04B'], [100, 'near', '#F0A35E'], [115, 'over', '#E0675A'], [Infinity, 'way', '#9E2419']];
 function barColor(k, val, goal) {
@@ -783,7 +783,7 @@ function initAmt(f, entry) {
 function previewRows(d, f, g, entry) {
   const go = goalsOf(), base = sumVals(dayEntries(d).filter(e => !entry || e.id !== entry.id));
   const add = entryVals({ n: f.n, g, unit: f.unit || 'g' });
-  return ['kcal', 'sugar', 'f', 'salt', 'fiber', 'p'].map(k => {
+  return ['kcal', 'f', 'c', 'sugar', 'fiber', 'p', 'salt'].map(k => {
     const b = base[k], a = b + add[k], cb = barColor(k, b, go[k]), ca = barColor(k, a, go[k]);
     const wb = pctW(b, go[k]), wa = Math.max(0, pctW(a, go[k]) - wb), fmt = k === 'salt' ? fmtG : fmtK;
     return `<div class="prow"><span class="nic" style="color:${textColor(ca)}">${nIcon(k, 14)}</span><span class="track"><span style="width:${wb}%;background:${cb}"></span><span style="width:${wa}%;background:${ca};opacity:.85"></span><i style="left:${100 / SCALE}%"></i></span>
@@ -797,7 +797,7 @@ function amountInner(d, f, entry) {
       <button class="cbtn" data-act="step" data-dir="-1" aria-label="Weniger">−</button>
       <div class="cval">${a.u === 'g' ? `<input id="grams" inputmode="decimal" value="${esc(fmtG(a.g))}" aria-label="Menge in ${unit}"><small>${unit}</small>` : `<b>${fmtQ(a.q)}</b><small>${esc(a.u)} · ${fmtG(a.g)} ${unit}</small>`}</div>
       <button class="cbtn" data-act="step" data-dir="1" aria-label="Mehr">+</button></section>
-    <section class="nutgrid card"><div><b>${fmtK(v.kcal)}</b><span>kcal</span></div><div><b>${fmtG(v.sugar)}</b><span>Zucker g</span></div><div><b>${fmtG(v.fiber)}</b><span>Ballast. g</span></div><div><b>${fmtG(v.p)}</b><span>Eiweiß g</span></div></section>
+    <section class="nutgrid card"><div><b>${fmtK(v.kcal)}</b><span>kcal</span></div><div><b>${fmtG(v.f)}</b><span>Fett g</span></div><div><b>${fmtG(v.c)}</b><span>KH g</span></div><div><b>${fmtG(v.sugar)}</b><span>Zucker g</span></div><div><b>${fmtG(v.fiber)}</b><span>Ballast. g</span></div><div><b>${fmtG(v.p)}</b><span>Eiweiß g</span></div></section>
     <section class="card preview"><div class="ahead">Danach</div>${previewRows(amtDay || d, f, a.g, entry)}</section>`;
 }
 function vAmount(d, ml, fid, entry) {
