@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 9;
+const APP_VERSION = 10;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -869,7 +869,7 @@ function vQuick(d, ml, e) {
 /* ---------- Lebensmittel ---------- */
 function vFoods() {
   const list = Object.values(view.foods).filter(f => !f.hidden && f.n).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  return `<div class="screen">
+  return `<div class="screen">${miniBar(dkey())}
     ${miniBar(dkey())}
     <header class="top">${topBar('#/bearbeiten')}<h1>Meine Lebensmittel</h1><div class="sub">Eigene, gescannte und schon gegessene</div></header>
     <main class="content">
@@ -885,7 +885,7 @@ function vFood(id, d, ml, ean) {
   const n = nOf(f), back = isNew && d ? '#/neu/' + d + '/' + ml : (foodBack || '#/lebensmittel');
   const val = i => isNew ? '' : fmtG(n[i]);
   const fld = (nm, lb, i) => `<div><label for="f${nm}">${lb}</label><input id="f${nm}" name="${nm}" inputmode="decimal" value="${val(i)}"></div>`;
-  return `<div class="screen">
+  return `<div class="screen">${miniBar(dkey())}
     <header class="top">${topBar(back)}<h1>${isNew ? 'Neues Lebensmittel' : 'Werte ändern'}</h1>${!isNew && f.src === 'bls' ? '<div class="sub">Aus dem BLS – deine Änderung gilt nur für euch</div>' : ''}</header>
     <main class="content"><form class="card" id="foodform" data-act="foodSave">
       <div class="field"><label for="fn">Name</label><input id="fn" name="name" value="${esc(f.name)}" autocomplete="off"></div>
@@ -922,7 +922,7 @@ function vHistory(d) {
   const used = sums.filter(x => x.on), avg = used.length ? Object.fromEntries(['kcal', 'sugar', 'fiber', 'p', 'salt', 'fluid'].map(k => [k, used.reduce((a, x) => a + x.s[k], 0) / used.length])) : null;
   const max = Math.max(g.kcal * SCALE, ...sums.map(x => x.s.kcal)) || 1;
   const bal = used.reduce((a, x) => a + (g.kcal - x.s.kcal), 0), st = streak(), fc = forecast();
-  return `<div class="screen">
+  return `<div class="screen">${miniBar(dkey())}
     <header class="top">${topBar('#/')}<h1>Verlauf</h1>
       <div class="daynav small"><a class="iconbtn" href="#/verlauf/${dadd(end, -7)}" aria-label="Woche davor">${I.back}</a><span class="sub">${dayShort(days[0])} – ${dayShort(days[6])}</span>
       ${end < dkey() ? `<a class="iconbtn" href="#/verlauf/${dadd(end, 7)}" aria-label="Woche danach">${I.fwd}</a>` : '<span class="iconbtn"></span>'}</div></header>
@@ -1022,7 +1022,7 @@ function vWho() {
 }
 function vSettings() {
   const pendingCode = lsGet('verifier', null) && !lsGet('withRedirect', false), conn = connected(), h = healthOf(who());
-  return `<div class="screen">
+  return `<div class="screen">${miniBar(dkey())}
     <header class="top">${topBar('#/', `<button class="iconbtn" data-act="refresh" aria-label="Aktualisieren">${I.refresh}</button>`)}<h1>Einstellungen</h1></header>
     <main class="content">
       <section class="group"><div class="grouphead"><span class="grouptitle">Dieses iPhone</span></div>
