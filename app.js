@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 10;
+const APP_VERSION = 11;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -633,6 +633,7 @@ function miniBar(d, extra) {
     <span class="mbtext"><span>${esc(dayLabel(d))} <b>${fmtK(kc)}</b> / ${fmtK(g.kcal)} kcal</span><span>Zucker <b style="color:${textColor(barColor('sugar', su, g.sugar))}">${r0(su)}</b> / ${g.sugar} g</span></span>
     <span class="track thin"><span style="width:${pctW(kc, g.kcal)}%;background:${barColor('kcal', kc, g.kcal)}"></span><i style="left:${100 / SCALE}%"></i></span></a>`;
 }
+const fmtL = x => (Math.round(x * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 function homeCard(d) {
   const g = goalsOf(), s = dayVals(d), act = activeToday(who(), d);
   const rows = HOME_ORDER.map((k, i) => {
@@ -643,6 +644,7 @@ function homeCard(d) {
   }).join('');
   const rest = g.kcal - s.kcal;
   return `<a class="homecard" href="#/analyse/${d}" aria-label="Analyse öffnen">${rows}
+    <span class="hwater">${fmtL(s.drink / 1000)} l getrunken + ${fmtL(s.foodWater / 1000)} l aus Essen = <b>${fmtL(s.drink / 1000 + s.foodWater / 1000)}</b> / ${fmtL(g.fluid)} l</span>
     <span class="hfoot"><span>${rest >= 0 ? 'noch ' + fmtK(rest) + ' kcal' : fmtK(-rest) + ' kcal über dem Ziel'}</span>${act ? `<span class="chip orange">Aktiv ${fmtK(act)}</span>` : ''}</span></a>`;
 }
 function drinkRow(d) {
