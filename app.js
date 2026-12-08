@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 19;
+const APP_VERSION = 20;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -211,6 +211,9 @@ function ensureDoc(doc) {
     delete p.goals; // Version 1: feste Ziele, jetzt berechnet
   });
   for (const k of ['foods', 'log', 'weight', 'pause', 'combos', 'ingMap']) if (!doc[k] || typeof doc[k] !== 'object') doc[k] = {};
+  // Mahlzeiten sind gemeinsam (früher je Person): alles unter combos.alle zusammenführen
+  const A = doc.combos.alle || (doc.combos.alle = {});
+  Object.keys(doc.combos).forEach(k => { if (k !== 'alle') { Object.values(doc.combos[k] || {}).forEach(c => { if (c && c.id && !A[c.id]) A[c.id] = c; }); delete doc.combos[k]; } });
   doc.v = 2;
   return doc;
 }
@@ -303,11 +306,11 @@ function applyOp(doc, op) {
       if (e.food && doc.foods[e.food] && e.g) { doc.foods[e.food].lastG = e.g; doc.foods[e.food].lastU = e.u || ''; }
       break;
     }
-    case 'combo': { const C = doc.combos[op.p] || (doc.combos[op.p] = {}); C[op.combo.id] = { ...(C[op.combo.id] || {}), ...clone(op.combo) }; break; }
-    case 'delCombo': { const C = doc.combos[op.p]; if (C) delete C[op.id]; break; }
+    case 'combo': { const C = doc.combos.alle || (doc.combos.alle = {}); C[op.combo.id] = { ...(C[op.combo.id] || {}), ...clone(op.combo) }; break; }
+    case 'delCombo': { Object.values(doc.combos).forEach(C => { if (C) delete C[op.id]; }); break; }
     case 'addCombo': {
       op.es.forEach(e => applyOp(doc, { t: 'add', p: op.p, day: op.day, e, at: op.at }));
-      const c = (doc.combos[op.p] || {})[op.id];
+      const c = (doc.combos.alle || {})[op.id];
       if (c) { c.used = (c.used || 0) + 1; c.last = op.at; const bm = c.byMeal || (c.byMeal = {}); bm[op.meal] = (bm[op.meal] || 0) + 1; }
       break;
     }
@@ -527,7 +530,7 @@ async function offSearch(q) {
   return (j.products || []).map(offToFood).filter(Boolean);
 }
 const foodAny = id => food(id) || offCache[id] || DRINKS[id] || null;
-/* Für den Eintrag: Kopie des Lebensmittels, die in „Meine Lebensmittel“ landet */
+/* Für den Eintrag: Kopie des Lebensmittels, die in „Unsere Lebensmittel“ landet */
 function foodCopy(f) { const c = clone(f); ['used', 'last', 'lastG', 'lastU', 'fav', 'hidden', 'byMeal'].forEach(k => delete c[k]); return c; }
 
 function vScan(d, ml) {
@@ -595,7 +598,7 @@ function searchBls(q, max = 40) {
       if (!t) { ok = false; break; }
       if (wordRe(t).test(b.key)) s -= 2; else if (!new RegExp('(^|[^a-z])' + t).test(b.key)) s += 3;
     }
-    if (!ok || mine.has('bls-' + b.code)) continue; // eigene stehen schon unter „Meine“
+    if (!ok || mine.has('bls-' + b.code)) continue; // eigene stehen schon unter „Unsere“
     const first = b.key.split(/[^a-z0-9]+/)[0];
     if (toks[0].includes(first)) s -= toks[0].length > 1 && toks[0].indexOf(first) === 0 ? 8 : 6; else if (!toks[0].some(t => first.startsWith(t))) s += 4;
     if (b.keyC === qc) s -= 20; else if (raw.length === 1 && b.keyC.startsWith(qc) && !toks[0].includes(first)) s -= 4;
@@ -751,8 +754,20 @@ function vAnalyse(d) {
 
 /* ---------- Eintragen ---------- */
 let searchText = '', offRes = null, offBusy = false, offErr = '';
+/* Zuletzt/Häufig je Person: aus dem eigenen Tagebuch (letzte 120 Tage). Lebensmittel und Favoriten sind gemeinsam. */
+let statsCache = {};
+function myStats() {
+  const L = (view.log || {})[who()] || {}, days = Object.keys(L).sort().slice(-120);
+  if (statsCache.view === view && statsCache.p === who()) return statsCache.m;
+  const m = {};
+  days.forEach(d => L[d].forEach((e, i) => { if (!e.food || DRINKS[e.food]) return;
+    const x = m[e.food] || (m[e.food] = { used: 0, last: '', byMeal: {} });
+    x.used++; x.last = d + String(i).padStart(3, '0'); x.byMeal[e.meal] = (x.byMeal[e.meal] || 0) + 1; if (e.g) { x.lastG = e.g; x.lastU = e.u || ''; } }));
+  statsCache = { view, p: who(), m }; return m;
+}
+function myFoods() { const m = myStats(); return Object.values(view.foods).filter(f => !f.hidden && f.n).map(f => m[f.id] ? { ...f, ...m[f.id] } : { ...f, used: 0, last: '', byMeal: {} }); }
 function lastAmount(f) {
-  const u = f.lastU, g = f.lastG;
+  const st = myStats()[f.id] || {}, u = st.lastG ? st.lastU : f.lastU, g = st.lastG || f.lastG;
   if (g && u && u !== 'g') { const p = portionsOf(f).find(x => x.n === u); if (p) return { u, q: Math.round(g / p.g * 2) / 2 || 1, g }; }
   if (g) return { u: 'g', q: 1, g };
   const p = portionsOf(f)[0]; return { u: p.n, q: 1, g: p.g };
@@ -766,7 +781,7 @@ function quickRow(f, d, ml) {
 const foodRow = (f, d, ml) => `<a class="row food" href="#/menge/${d}/${ml}/${encodeURIComponent(f.id)}">
   <span class="listtext"><span class="fname">${esc(f.name)}${f.brand ? ` <span class="brand">${esc(f.brand)}</span>` : ''}</span><span class="liststat">${nutLine(f)}</span></span><span class="chev">${I.chev}</span></a>`;
 function quickList(d, ml) {
-  const tab = lsGet('tab', 'fav'), mine = Object.values(view.foods).filter(f => !f.hidden && f.n);
+  const tab = lsGet('tab', 'fav'), mine = myFoods();
   const forMeal = f => (f.byMeal || {})[ml] || 0;
   let list;
   if (tab === 'fav') list = mine.filter(f => f.fav).sort((a, b) => forMeal(b) - forMeal(a) || a.name.localeCompare(b.name, 'de'));
@@ -780,7 +795,7 @@ function addResults(d, ml) {
   const q = searchText.trim();
   if (!q) return quickList(d, ml);
   const mine = searchMine(q), bls = searchBls(q);
-  return `${comboList(d, ml, q)}${mine.length ? `<section class="group"><div class="grouphead"><span class="grouptitle">Meine Lebensmittel</span></div><div class="card">${mine.map(f => quickRow(f, d, ml)).join('')}</div></section>` : ''}
+  return `${comboList(d, ml, q)}${mine.length ? `<section class="group"><div class="grouphead"><span class="grouptitle">Unsere Lebensmittel</span></div><div class="card">${mine.map(f => quickRow(f, d, ml)).join('')}</div></section>` : ''}
     <section class="group"><div class="grouphead"><span class="grouptitle">Bundeslebensmittelschlüssel</span></div>
       ${!BLS ? '<div class="card"><div class="empty">Lebensmittel werden geladen …</div></div>' : bls.length ? `<div class="card">${bls.map(f => foodRow(f, d, ml)).join('')}</div>` : '<div class="card"><div class="empty">Nichts gefunden</div></div>'}</section>
     <section class="group"><div class="grouphead"><span class="grouptitle">Markenprodukte (Open Food Facts)</span></div>
@@ -897,7 +912,7 @@ function vFoods() {
   const list = Object.values(view.foods).filter(f => !f.hidden && f.n).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   return `<div class="screen">${miniBar(dkey())}
     ${miniBar(dkey())}
-    <header class="top">${topBar('#/bearbeiten')}<h1>Meine Lebensmittel</h1><div class="sub">Eigene, gescannte und schon gegessene</div></header>
+    <header class="top">${topBar('#/bearbeiten')}<h1>Unsere Lebensmittel</h1><div class="sub">Eigene, gescannte und schon gegessene</div></header>
     <main class="content">
       <a class="dashed" href="#/lebensmittel/neu">${I.plus} Neues Lebensmittel anlegen</a>
       ${list.length ? `<div class="card">${list.map(f => `<a class="row food" href="#/lebensmittel/${encodeURIComponent(f.id)}"><span class="listtext"><span class="fname">${f.fav ? '<span class="star on">★</span> ' : ''}${esc(f.name)}${f.brand ? ` <span class="brand">${esc(f.brand)}</span>` : ''}</span><span class="liststat">${nutLine(f)}</span></span><span class="chev">${I.chev}</span></a>`).join('')}</div>`
@@ -927,7 +942,7 @@ function vFood(id, d, ml, ean) {
       <div class="field"><label for="fe">Strichcode (freiwillig)</label><input id="fe" name="ean" inputmode="numeric" value="${esc(f.ean || '')}" autocomplete="off"></div>
     </form>
     ${!isNew && view.foods[id] ? (foodDel ? `<div class="btnrow" style="padding:0"><button class="secondary danger" data-act="foodDelYes" data-id="${esc(id)}">Wirklich entfernen</button><button class="secondary" data-act="foodDelNo">Behalten</button></div>`
-      : `<button class="smallbtn" data-act="foodDel">Aus „Meine Lebensmittel“ entfernen</button>`) : ''}
+      : `<button class="smallbtn" data-act="foodDel">Aus „Unsere Lebensmittel“ entfernen</button>`) : ''}
     </main>
     <div class="bottom"><button class="primary" data-act="foodSave" data-id="${esc(id)}" data-d="${d}" data-ml="${ml}">${isNew && d ? 'Speichern und eintragen' : 'Speichern'}</button></div>
   </div>`;
@@ -1025,9 +1040,9 @@ function vEdit() {
       <button class="primary">Speichern</button>
     </form>
       <section class="group"><div class="grouphead"><span class="grouptitle">Lebensmittel</span></div>
-        <div class="card"><a class="row" href="#/lebensmittel"><span class="label">Meine Lebensmittel und Favoriten</span><span class="chev">${I.chev}</span></a>
+        <div class="card"><a class="row" href="#/lebensmittel"><span class="label">Unsere Lebensmittel und Favoriten</span><span class="chev">${I.chev}</span></a>
         <a class="row" href="#/lebensmittel/neu"><span class="label">Neues Lebensmittel anlegen</span><span class="chev">${I.chev}</span></a>
-        <a class="row" href="#/mahlzeiten"><span class="label">Meine Mahlzeiten</span><span class="chev">${I.chev}</span></a></div></section>
+        <a class="row" href="#/mahlzeiten"><span class="label">Unsere Mahlzeiten</span><span class="chev">${I.chev}</span></a></div></section>
     </main>
     ${foot()}</div>`;
 }
@@ -1121,8 +1136,8 @@ function render() {
    ===================================================================== */
 
 /* ---------- Eigene Mahlzeiten ---------- */
-// doc.combos[person][id] = { id, name, items: [{ food, name, g, u, q, unit, n }], src, used, last, byMeal }
-const combosOf = (p = who()) => Object.values((view.combos || {})[p] || {});
+// doc.combos.alle[id] = (gemeinsam für alle) { id, name, items: [{ food, name, g, u, q, unit, n }], src, used, last, byMeal }
+const combosOf = () => Object.values((view.combos || {}).alle || {});
 const comboVals = (c, fac = 1) => sumVals(c.items.map(it => ({ ...it, g: it.g * fac })));
 function comboList(d, ml, q) {
   let list = combosOf();
@@ -1130,7 +1145,7 @@ function comboList(d, ml, q) {
   const sc = c => ((c.byMeal || {})[ml] || 0) * 3 + (c.used || 0);
   list.sort((a, b) => sc(b) - sc(a) || a.name.localeCompare(b.name, 'de'));
   if (!list.length) return '';
-  return `<section class="group"><div class="grouphead"><span class="grouptitle">Meine Mahlzeiten</span></div><div class="card">${list.map(c => `<div class="row food"><a class="listtext" href="#/mahlzeit/${d}/${ml}/${encodeURIComponent(c.id)}"><span class="fname">${I.bowl} ${esc(c.name)}</span><span class="liststat">${c.items.length} ${c.items.length === 1 ? 'Zutat' : 'Zutaten'} · ${fmtK(comboVals(c).kcal)} kcal</span></a>
+  return `<section class="group"><div class="grouphead"><span class="grouptitle">Unsere Mahlzeiten</span></div><div class="card">${list.map(c => `<div class="row food"><a class="listtext" href="#/mahlzeit/${d}/${ml}/${encodeURIComponent(c.id)}"><span class="fname">${I.bowl} ${esc(c.name)}</span><span class="liststat">${c.items.length} ${c.items.length === 1 ? 'Zutat' : 'Zutaten'} · ${fmtK(comboVals(c).kcal)} kcal</span></a>
     <button class="qadd" data-act="comboAdd" data-id="${esc(c.id)}" aria-label="${esc(c.name)} eintragen">${I.plus}</button></div>`).join('')}</div></section>`;
 }
 let combo = null; // Entwurf auf der Mahlzeit-Seite
@@ -1143,7 +1158,7 @@ function comboDraft(r) {
     return combo;
   }
   if (r.id === 'leer') { combo = { key, id: 'c-' + uid(), isNew: true, name: '', fac: 1, items: [] }; return combo; }
-  const c = ((view.combos || {})[who()] || {})[r.id];
+  const c = ((view.combos || {}).alle || {})[r.id];
   if (!c) return null;
   combo = { key, ...clone(c), fac: 1, isNew: false };
   return combo;
@@ -1160,7 +1175,7 @@ function vCombo(r) {
   return `<div class="screen">${miniBar(r.d)}
     <header class="top">${topBar(c.fromDay ? dayHref(r.d) : '#/neu/' + r.d + '/' + r.ml)}<div class="titlerow"><h1>${c.isNew ? 'Neue Mahlzeit' : 'Mahlzeit'}</h1>${canEnter ? mealSelect(amtMeal || r.ml, 'amtMeal') : ''}</div></header>
     <main class="content" id="combo">
-      <div class="card"><div class="field"><label for="cn">Name</label><input id="cn" value="${esc(c.name)}" placeholder="z. B. Mein Müsli" autocomplete="off"></div></div>
+      <div class="card"><div class="field"><label for="cn">Name</label><input id="cn" value="${esc(c.name)}" placeholder="z. B. Müsli mit Obst" autocomplete="off"></div></div>
       ${canEnter ? `<div class="seg4 facs" role="group" aria-label="Menge">${[[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']].map(([f, l]) => `<button type="button" class="${c.fac === f ? 'on' : ''}" data-act="comboFac" data-f="${f}">${l}×<small>${f === 1 ? 'wie gespeichert' : f < 1 ? 'halb' : 'mehr'}</small></button>`).join('')}</div>` : ''}
       <section class="card">${c.items.map((it, i) => comboItemRow(c, it, i)).join('') || '<div class="empty">Noch keine Zutaten</div>'}</section>
       <a class="dashed" href="#/zutat/${r.d}/${r.ml}">${I.plus} Zutat hinzufügen</a>
@@ -1176,7 +1191,7 @@ function vCombo(r) {
 let zutatQ = '';
 function zutatListHtml(d, ml) {
   const q = zutatQ.trim();
-  const mine = Object.values(view.foods).filter(f => !f.hidden && f.n);
+  const mine = myFoods();
   const list = q ? [...searchMine(q), ...searchBls(q).slice(0, 25)] : mine.filter(f => f.last).sort((a, b) => String(b.last).localeCompare(String(a.last))).slice(0, 40);
   const row = f => { const a = lastAmount(f); return `<button class="row food estrow" data-act="comboPick" data-id="${esc(f.id)}"><span class="listtext"><span class="fname">${f.fav ? '<span class="star on">★</span> ' : ''}${esc(f.name)}${f.brand ? ` <span class="brand">${esc(f.brand)}</span>` : ''}</span><span class="liststat">${esc(amtLabel(a, f.unit))} · ${fmtK(f.n[0] * a.g / 100)} kcal</span></span><span class="chev">${I.plus}</span></button>`; };
   return list.length ? `<div class="card">${list.map(row).join('')}</div>` : `<div class="card"><div class="empty">${q ? 'Nichts gefunden' : 'Noch nichts eingetragen. Such oben nach einem Lebensmittel.'}</div></div>`;
@@ -1217,7 +1232,7 @@ function comboStore(c) {
 }
 function vCombos() {
   const d = dkey(), ml = mealNow(), list = comboList(d, ml);
-  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/bearbeiten')}<h1>Meine Mahlzeiten</h1></header>
+  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/bearbeiten')}<h1>Unsere Mahlzeiten</h1></header>
     <main class="content">${list || '<div class="card"><div class="empty">Noch keine eigenen Mahlzeiten. Trag die Zutaten einmal ganz normal ein, zum Beispiel ins Frühstück. Dann tippst du auf der Tagesseite bei der Mahlzeit auf „Als Mahlzeit speichern“.</div></div>'}
       <a class="dashed" href="#/mahlzeit/${d}/${ml}/leer">${I.plus} Neue Mahlzeit zusammenstellen</a>
       <a class="dashed" href="#/rezepte/${d}/${ml}">${I.book} Aus der Rezepte-App übernehmen</a></main>${foot()}</div>`;
@@ -1633,7 +1648,7 @@ document.addEventListener('click', async e => {
     case 'who': lsSet('who', id); render(); break;
     case 'tab': lsSet('tab', id); refreshResults(); break;
     case 'drinkType': lsSet('drinkType', id); document.querySelectorAll('.dtype').forEach(x => x.classList.toggle('on', x === b)); break;
-    case 'comboAdd': { const c = ((view.combos || {})[who()] || {})[id]; if (c && comboEnter(c, r.d, r.ml)) { searchText = ''; location.hash = dayHref(r.d); } break; }
+    case 'comboAdd': { const c = ((view.combos || {}).alle || {})[id]; if (c && comboEnter(c, r.d, r.ml)) { searchText = ''; location.hash = dayHref(r.d); } break; }
     case 'comboPick': { const f = foodAny(id); if (!combo || !f) break; const a2 = lastAmount({ ...f, n: nOf(f) });
       combo.items.push({ food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: a2.g / (combo.fac || 1), u: a2.u, q: a2.q, unit: f.unit || 'g', n: nOf(f) });
       if (!view.foods[f.id] && !f.drink) commit({ t: 'food', f: foodCopy(f) }, true);

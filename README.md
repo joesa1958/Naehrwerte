@@ -11,7 +11,7 @@ Unser Ernährungstagebuch fürs iPhone – gebaut nach dem Vorbild von [Einkauf]
 - **Apple Health:** ein Kurzbefehl schreibt aktive Energie und Gewicht nach `naehrwerte-health-<person>.json`; Aktivität wird angezeigt, ändert das Ziel aber nicht
 - **Verlauf:** Woche, Bilanz, Tage im Soll, Durchschnitt, Prognose Zielgewicht
 - Hell und Dunkel nach iPhone-Einstellung
-- **Eigene Mahlzeiten** („Mein Müsli“): aus einer eingetragenen Mahlzeit speichern oder aus Zutaten zusammenstellen, mit ½/1/1½/2× eintragen
+- **Unsere Mahlzeiten** (z. B. „Müsli mit Obst“, gemeinsam für beide): aus einer eingetragenen Mahlzeit speichern oder aus Zutaten zusammenstellen, mit ½/1/1½/2× eintragen
 - **Rezepte** aus der Rezepte-App (`rezepte.json`, nur lesen) übernehmen; Zuordnung Zutat → Lebensmittel wird gemerkt
 - **Gericht-Schätzer** (Restaurant), **Foto-Schätzung** mit Claude (eigener API-Schlüssel, nur auf den Geräten und in der Dropbox)
 - **Wischen** auf Einträgen: andere Mahlzeit, anderer Tag, löschen
@@ -40,7 +40,7 @@ Ohne Dropbox-Verbindung zeigt die Seite nur „Verbindung zur Dropbox herstellen
 ## Datenquellen
 
 - **Bundeslebensmittelschlüssel (BLS) 4.0**, Max Rubner-Institut, CC BY 4.0, DOI [10.25826/Data20251217-134202-0](https://doi.org/10.25826/Data20251217-134202-0). `bls.json` enthält davon nur Code, Name, kcal, Eiweiß, Fett, verfügbare Kohlenhydrate, Zucker, Ballaststoffe, Salz und Wasser je 100 g (7.140 Lebensmittel). Die Spalten wurden aus der aufbereiteten Fassung im Projekt [macroforge](https://github.com/floyd1009/macroforge) (Skript `scripts/build-bls.py`, liest die offizielle XLSX) übernommen.
-- **Open Food Facts** (openfoodfacts.org), Open Database License (ODbL): Abfrage live per Strichcode oder Suche; ein eingetragenes Produkt wird in „Meine Lebensmittel“ kopiert.
+- **Open Food Facts** (openfoodfacts.org), Open Database License (ODbL): Abfrage live per Strichcode oder Suche; ein eingetragenes Produkt wird in „Unsere Lebensmittel“ kopiert.
 
 ## Datenformat (für Claude)
 
@@ -51,7 +51,7 @@ Ohne Dropbox-Verbindung zeigt die Seite nur „Verbindung zur Dropbox herstellen
 - `eintrag`: `{ id, meal, food, name, g, u, q, unit, n, est }` – `meal`: `zeitig|frueh|vormittag|mittag|nachmittag|abend|spaet` (alt `snack` = nachmittag); `u`/`q` = Einheit und Anzahl; `n` wird beim Eintragen kopiert. Bei `g: null` (Schnelleintrag/Schätzung, `est: true`) ist `n` absolut.
 - v1-Dateien werden beim Laden automatisch umgestellt (n auf 8 Werte, `goals` entfällt).
 - Health-Datei: `{ "date", "activeKcal", "weightKg", "weightDate" }`
-- `combos`: `{ "<person>": { "<id>": { id, name, items: [{ food, name, g, u, q, unit, n }], src, used, last, byMeal } } }`; Einträge aus einer Mahlzeit tragen `grp` und `grpName`
+- `combos`: `{ "alle": { "<id>": { id, name, items: [{ food, name, g, u, q, unit, n }], src, used, last, byMeal } } }` (gemeinsam für alle; ältere Daten je Person werden beim Laden zusammengeführt); Einträge aus einer Mahlzeit tragen `grp` und `grpName`
 - `ingMap`: `{ "<Zutat normalisiert>": "<food-id>" }` (Rezept-Import)
 - Weitere Dateien im App-Ordner: `naehrwerte-status-<person>.json` (Tagesstand für die Trink-Erinnerung, schreibt die App), `naehrwerte-claude.json` (`{ key }`, Claude-API-Schlüssel), `naehrwerte-health-<person>.json` (schreibt der Kurzbefehl)
 - Personen: `joerg`, `anne`. Nur zurückschreiben, wenn die Datei seit dem Lesen unverändert ist (Dropbox `rev`).
