@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 21;
+const APP_VERSION = 22;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -525,6 +525,7 @@ async function offProduct(ean) {
 async function offSearch(q) {
   const p = new URLSearchParams({ search_terms: q, search_simple: 1, action: 'process', json: 1, page_size: 30, fields: OFF_FIELDS });
   const r = await fetch('https://de.openfoodfacts.org/cgi/search.pl?' + p);
+  if (r.status === 429 || r.status === 503) throw new Error('Open Food Facts bremst gerade (höchstens etwa 10 Suchen pro Minute). Gleich nochmal versuchen.');
   if (!r.ok) throw new Error('Open Food Facts antwortet nicht (' + r.status + ')');
   const j = await r.json();
   return (j.products || []).map(offToFood).filter(Boolean);
@@ -754,11 +755,14 @@ function vAnalyse(d) {
 
 /* ---------- Eintragen ---------- */
 let searchText = '', offRes = null, offBusy = false, offErr = '', offQ = '', offT = null;
-const offMem = new Map();
+const offMem = new Map(), offTimes = [];
 /* Open Food Facts automatisch mitsuchen (nach kurzer Tipp-Pause); ältere Antworten werden verworfen */
-async function runOff(q) {
+async function runOff(q, auto) {
   if (!q || q.length < 3) return;
   if (offMem.has(q)) { offRes = { q, list: offMem.get(q) }; refreshResults(); return; }
+  const now = Date.now(); while (offTimes.length && now - offTimes[0] > 60000) offTimes.shift();
+  if (auto && offTimes.length >= 8) { refreshResults(); return; } // Limit von Open Food Facts schonen: dann nur noch per Taste
+  offTimes.push(now);
   offQ = q; offBusy = true; offErr = ''; refreshResults();
   try { const list = await offSearch(q); offMem.set(q, list); list.forEach(f => { if (!view.foods[f.id]) offCache[f.id] = f; }); if (offQ === q) offRes = { q, list }; }
   catch (err) { if (offQ === q) offErr = navigator.onLine === false ? 'Keine Verbindung zum Internet' : err.message; }
@@ -1785,7 +1789,7 @@ document.addEventListener('input', e => {
   if (t.id === 'rq') { rezQ = t.value; const r = route(), el = $('#rzlist'); if (el) el.innerHTML = rezListHtml(r.d, r.ml); }
   if (t.id === 'zq') { zutatQ = t.value; const r = route(), el = $('#zlist'); if (el) el.innerHTML = zutatListHtml(r.d, r.ml); }
   if (t.id === 'eq') { est.q = t.value; const el = $('#estlist'); if (el) el.innerHTML = estListHtml(); }
-  if (t.id === 'q') { searchText = t.value; offErr = ''; clearTimeout(searchT); searchT = setTimeout(refreshResults, 120); clearTimeout(offT); const q = t.value.trim(); offT = setTimeout(() => { if (searchText.trim() === q) runOff(q); }, 700); }
+  if (t.id === 'q') { searchText = t.value; offErr = ''; clearTimeout(searchT); searchT = setTimeout(refreshResults, 120); clearTimeout(offT); const q = t.value.trim(); offT = setTimeout(() => { if (searchText.trim() === q) runOff(q, true); }, 900); }
   if (t.id === 'grams' && amt) {
     amt.g = num(t.value);
     const c = currentFood(); if (!c) return;
