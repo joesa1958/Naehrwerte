@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 43;
+const APP_VERSION = 44;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -230,10 +230,15 @@ function entryVals(e) {
   const ml = e.g != null && e.unit === 'ml' ? e.g : 0;
   o.drink = ml; o.foodWater = e.g != null && e.unit !== 'ml' ? n[7] * m : 0;
   o.fluid = (ml + o.foodWater) / 1000;
+  o.sugarAll = o.sugar; if (halfSugar(e)) o.sugar *= 0.5; // Zucker aus frischem Obst/Gemüse zählt nur halb
   return o;
 }
+/* Frisches (unverarbeitetes) Obst und Gemüse aus dem BLS (Code F… / G…): Zucker zählt halb gegen das Limit.
+   Trockenobst, Saft, Nektar, gezuckerte Konserven, Konfitüre usw. zählen voll. */
+const PROCESSED = /getrocknet|saft\b|nektar\b|gezuckert|gesusst|konfiture|marmelade|gelee|smoothie|kandiert|sirup|chips|fruchtzubereitung|kaltschale|rumtopf/;
+const halfSugar = e => !!e && /^bls-[FG]/.test(String(e.food || '')) && !PROCESSED.test(norm(e.name || ''));
 function sumVals(list) {
-  const s = { kcal: 0, p: 0, f: 0, c: 0, sugar: 0, fiber: 0, salt: 0, fluid: 0, drink: 0, foodWater: 0 };
+  const s = { kcal: 0, p: 0, f: 0, c: 0, sugar: 0, sugarAll: 0, fiber: 0, salt: 0, fluid: 0, drink: 0, foodWater: 0 };
   list.forEach(e => { const v = entryVals(e); Object.keys(s).forEach(k => { s[k] += v[k] || 0; }); });
   return s;
 }
@@ -882,6 +887,7 @@ function vAnalyse(d) {
     <main class="content">
       <section class="card acard">${rows}<div class="afoot"><span><i class="tick"></i>Soll</span>${act ? `<span>Aktiv ${fmtK(act)} kcal</span>` : ''}${isPause(d) ? '<span>Pause</span>' : ''}</div></section>
       ${sugarSegs.length ? `<section class="card ablock"><div class="ahead">${nIcon('sugar', 14)} Zuckerquellen</div>${stack(sugarSegs)}</section>` : ''}
+      <p class="hint">Zucker aus frischem Obst und Gemüse zählt nur halb (das Limit gilt für freien Zucker). Trockenobst, Saft und gezuckerte Konserven zählen voll.${s.sugarAll - s.sugar >= 0.5 ? ` Heute: ${r0(s.sugar)} g zählen, Zucker gesamt ${r0(s.sugarAll)} g.` : ''}</p>
       <p class="hint">Der farbige Strich unter jedem Eintrag zeigt, wie viel dieser Eintrag von deinem Tages-Zuckerlimit (${fmtK(g.sugar)} g) ausmacht: ${SUGAR_STEPS.map((x, i) => `<span style="white-space:nowrap"><i style="display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:3px;background:${x[1]}"></i>${i < 3 ? 'bis ' + x[0] + ' %' : 'mehr'}</span>`).join(' · ')}.</p>
       ${s.kcal ? `<section class="card ablock"><div class="ahead">${nIcon('kcal', 14)} Kalorien je Mahlzeit</div>${stack(mealSegs)}</section>` : ''}
       <section class="card ablock"><div class="ahead">${nIcon('fluid', 14)} Flüssigkeit</div>${stack(fluidSegs, g.fluid)}</section>
@@ -1875,7 +1881,7 @@ function vReport(mon) {
   const title = dparse(mon + '-01').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
   return `<div class="screen report"><header class="top noprint">${topBar('#/verlauf')}<div class="daynav"><a class="iconbtn" href="#/bericht/${prev}" aria-label="Monat davor">${I.back}</a><div class="daytitle"><h1>Bericht</h1><span>${esc(title)}</span></div>${mon < now ? `<a class="iconbtn" href="#/bericht/${next}" aria-label="Monat danach">${I.fwd}</a>` : '<span class="iconbtn"></span>'}</div></header>
     <main class="content">
-      <div class="printhead"><b>${esc(APP_NAME)} · ${esc(p.name)} · ${esc(title)}</b><span>Ziel je Tag: ${fmtK(g.kcal)} kcal, Fett ${fmtK(g.f)} g, KH ${fmtK(g.c)} g, Zucker ≤ ${fmtK(g.sugar)} g, Ballaststoffe ≥ ${fmtK(g.fiber)} g, Eiweiß ≥ ${fmtK(g.p)} g, Salz ≤ ${fmtG(g.salt)} g, Flüssigkeit ${fmtG(g.fluid)} l</span></div>
+      <div class="printhead"><b>${esc(APP_NAME)} · ${esc(p.name)} · ${esc(title)}</b><span>Ziel je Tag: ${fmtK(g.kcal)} kcal, Fett ${fmtK(g.f)} g, KH ${fmtK(g.c)} g, Zucker ≤ ${fmtK(g.sugar)} g (Obst/Gemüse zählt halb), Ballaststoffe ≥ ${fmtK(g.fiber)} g, Eiweiß ≥ ${fmtK(g.p)} g, Salz ≤ ${fmtG(g.salt)} g, Flüssigkeit ${fmtG(g.fluid)} l</span></div>
       <div class="kpis card"><div><b>${n}</b><span>Tage erfasst</span></div><div><b>${inSoll}</b><span>im Soll</span></div><div><b>${n ? fmtK(tot.kcal / n) : '–'}</b><span>kcal im Schnitt</span></div><div><b>${n ? fmtK(tot.sugar / n) : '–'}</b><span>Zucker g Schnitt</span></div></div>
       <div class="card tablewrap"><table class="rtable"><thead><tr><th>Tag</th><th>kcal</th><th>F</th><th>KH</th><th>Zu</th><th>Bal</th><th>Ew</th><th>Sa</th><th>l</th></tr></thead><tbody>
         ${rows.map(r => `<tr${r.empty ? ' class="empty"' : ''}><td>${esc(dparse(r.d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric' }))}</td>${r.empty ? `<td colspan="8">${r.pause ? 'Pause' : '–'}</td>` : keys.map(k => cell(k, r.s[k])).join('')}</tr>`).join('')}
@@ -1904,7 +1910,7 @@ function vProtocol(von, bis) {
   return `<div class="screen report"><header class="top noprint">${topBar('#/verlauf')}<h1>Ernährungsprotokoll</h1>
       <div class="field three" style="padding:8px 0 0"><div><label for="pv">von</label><input type="date" id="pv" value="${von}" max="${dkey()}"></div><div><label for="pbis">bis</label><input type="date" id="pbis" value="${bis}" max="${dkey()}"></div><div style="align-self:end"><button class="secondary" data-act="protoGo" style="width:100%">Anzeigen</button></div></div></header>
     <main class="content">
-      <div class="printhead"><b>${esc(APP_NAME)} · Ernährungsprotokoll · ${esc(p.name)} · ${esc(title)}</b><span>Ziel je Tag: ${fmtK(g.kcal)} kcal, Fett ${fmtK(g.f)} g, KH ${fmtK(g.c)} g, Zucker ≤ ${fmtK(g.sugar)} g, Ballaststoffe ≥ ${fmtK(g.fiber)} g, Eiweiß ≥ ${fmtK(g.p)} g, Salz ≤ ${fmtG(g.salt)} g, Flüssigkeit ${fmtG(g.fluid)} l</span></div>
+      <div class="printhead"><b>${esc(APP_NAME)} · Ernährungsprotokoll · ${esc(p.name)} · ${esc(title)}</b><span>Ziel je Tag: ${fmtK(g.kcal)} kcal, Fett ${fmtK(g.f)} g, KH ${fmtK(g.c)} g, Zucker ≤ ${fmtK(g.sugar)} g (Obst/Gemüse zählt halb), Ballaststoffe ≥ ${fmtK(g.fiber)} g, Eiweiß ≥ ${fmtK(g.p)} g, Salz ≤ ${fmtG(g.salt)} g, Flüssigkeit ${fmtG(g.fluid)} l</span></div>
       <div class="card tablewrap"><table class="rtable ptable"><thead><tr><th>Was</th><th>kcal</th><th>Fett</th><th>KH</th><th>Zucker</th><th>Ballast.</th><th>Eiweiß</th><th>Salz</th></tr></thead><tbody>${body}
         ${n ? `<tr class="avg"><td>Schnitt je Tag (${n} ${n === 1 ? 'Tag' : 'Tage'})</td>${num6(Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, v / n])))}</tr>` : ''}</tbody></table></div>
       <button class="primary noprint" data-act="print">Drucken oder als PDF sichern</button>
