@@ -188,8 +188,8 @@ const blsFood = id => { const b = BLS && BLS.byId[id]; return b ? { id, name: b.
    food: { id, name, brand, ean, n:[8 Werte] je 100, unit:'g'|'ml', portions:[{n,g}], src, fav, used, last, lastG, lastU, byMeal:{meal:n}, hidden }
    eintrag: { id, meal, food, name, g, u (Einheit), q (Anzahl), n:[…] je 100 (bei g == null absolut), est (geschätzt), unit } */
 const DEFAULT_PEOPLE = [
-  { id: 'joerg', name: 'Jörg', profile: { sex: 'm', born: 1958, cm: 180, kg: 85, pal: 1.4, deficit: 15, targetKg: 80 }, custom: {} },
-  { id: 'anne', name: 'Anne', profile: { sex: 'w', born: 1960, cm: 168, kg: 68, pal: 1.4, deficit: 15, targetKg: 64 }, custom: {} }
+  { id: 'joerg', name: 'Jörg', profile: { sex: 'm', born: 1965, cm: 178, kg: 80, pal: 1.4, deficit: 15, targetKg: 0 }, custom: {} },
+  { id: 'anne', name: 'Anne', profile: { sex: 'w', born: 1965, cm: 166, kg: 65, pal: 1.4, deficit: 15, targetKg: 0 }, custom: {} }
 ];
 function ensureDoc(doc) {
   doc = doc && typeof doc === 'object' ? doc : {};
@@ -247,7 +247,7 @@ function goalsOf(p = person()) {
 }
 function forecast(p = person()) {
   const g = goalsOf(p), daily = g.tdee - g.kcal, toLose = g.kg - num(p.profile.targetKg);
-  if (!(daily > 50) || !(toLose > 0.2)) return null;
+  if (!num(p.profile.targetKg) || !(daily > 50) || !(toLose > 0.2)) return null;
   const days = Math.round(toLose * 7000 / daily);
   return { days, date: dadd(dkey(), days), perWeek: daily * 7 / 7000 };
 }
@@ -932,7 +932,7 @@ function vEdit() {
           <div class="field three"><div><label for="pb">Geburtsjahr</label><input id="pb" name="born" inputmode="numeric" value="${esc(pr.born)}"></div><div><label for="pc">Größe cm</label><input id="pc" name="cm" inputmode="numeric" value="${esc(pr.cm)}"></div><div><label for="pk">Gewicht kg</label><input id="pk" name="kg" inputmode="decimal" value="${esc(fmtG(g.kg))}"></div></div>
           ${h && h.weightKg ? `<p class="hint" style="padding:0 14px 8px">Gewicht kommt aus Apple Health (${esc(fmtG(num(h.weightKg)))} kg${h.weightDate ? ', ' + esc(dayShort(h.weightDate)) : ''}).</p>` : ''}
           <div class="field"><label>Aktivität (PAL)</label><div class="seg4">${PALS.map(([v, l]) => `<button type="button" class="${num(pr.pal) === v ? 'on' : ''}" data-act="pset" data-k="pal" data-v="${v}">${String(v).replace('.', ',')}<small>${l}</small></button>`).join('')}</div><input type="hidden" name="pal" value="${pr.pal}"></div>
-          <div class="field three"><div><label for="pd">Unterdeckung %</label><input id="pd" name="deficit" inputmode="numeric" value="${esc(pr.deficit)}"></div><div><label for="pt">Zielgewicht kg</label><input id="pt" name="targetKg" inputmode="decimal" value="${esc(fmtG(num(pr.targetKg)))}"></div><div></div></div>
+          <div class="field three"><div><label for="pd">Unterdeckung %</label><input id="pd" name="deficit" inputmode="numeric" value="${esc(pr.deficit)}"></div><div><label for="pt">Zielgewicht kg</label><input id="pt" name="targetKg" inputmode="decimal" value="${num(pr.targetKg) ? esc(fmtG(num(pr.targetKg))) : ''}"></div><div></div></div>
           <p class="hint" style="padding:0 14px 12px">Empfohlen sind 15–20 % Unterdeckung. Grundumsatz ${fmtK(g.bmr)} kcal, Gesamtumsatz ${fmtK(g.tdee)} kcal, Tagesziel <b>${fmtK(g.auto.kcal)} kcal</b> (nie unter ${fmtK(g.floor)}).${fc ? ` Zielgewicht etwa am ${esc(dparse(fc.date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }))}.` : ''}</p>
         </div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Sollwerte</span></div>
