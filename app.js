@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 2;
+const APP_VERSION = 3;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -664,7 +664,7 @@ function vDay(d) {
   return `<div class="screen">
     <header class="top">${topBar('', `<a class="iconbtn" href="#/verlauf/${d}" aria-label="Verlauf">${I.chart}</a><a class="iconbtn" href="#/bearbeiten" aria-label="Bearbeiten">${I.pen}</a>`)}
       <div class="daynav"><a class="iconbtn" href="${dayHref(prev)}" aria-label="Tag davor">${I.back}</a>
-        <div class="daytitle"><h1>${d === dkey() ? 'Heute' : d === dadd(dkey(), -1) ? 'Gestern' : esc(dparse(d).toLocaleDateString('de-DE', { weekday: 'long' }))}</h1><span>${esc(dparse(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' }))}</span></div>
+        ${d === dkey() ? '<div class="daytitle">' : '<a class="daytitle" href="#/" aria-label="Zurück zu heute">'}<h1>${d === dkey() ? 'Heute' : d === dadd(dkey(), -1) ? 'Gestern' : esc(dparse(d).toLocaleDateString('de-DE', { weekday: 'long' }))}</h1><span>${esc(dparse(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' }))}</span>${d === dkey() ? '</div>' : '<b class="todaylink">↩ Heute</b></a>'}
         ${d < dkey() ? `<a class="iconbtn" href="${dayHref(next)}" aria-label="Tag danach">${I.fwd}</a>` : '<span class="iconbtn"></span>'}</div></header>
     <main class="content">
       ${homeCard(d)}
