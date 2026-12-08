@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 39;
+const APP_VERSION = 40;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -272,10 +272,9 @@ async function loadHealth() {
   for (const p of view.people) {
     try {
       const t = await dbxDownloadText('/naehrwerte-health-' + p.id + '.txt'); // einfacher Kurzbefehl: zwei Zeilen Text
-      const h = t && healthFromText(t.text, t.modified);
-      if (h) { health[p.id] = h; continue; }
+      if (t) { health[p.id] = healthFromText(t.text, t.modified); continue; }
       const r = await dbxDownload('/naehrwerte-health-' + p.id + '.json'); // alte Form (JSON)
-      if (r && r.data) health[p.id] = r.data;
+      if (r && r.data) health[p.id] = { ...r.data, src: 'json' };
     } catch (e) {}
   }
   lsSet('health', health);
@@ -291,13 +290,15 @@ async function dbxDownloadText(path) {
 // Zahl aus Kurzbefehl-Text: „1.234,5 kcal“, „82,3 kg“, „523 kcal“
 const deNum = t => { let x = (String(t).match(/\d[\d.,]*/) || [''])[0]; if (/,/.test(x)) x = x.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(x)) x = x.replace(/\./g, ''); return parseFloat(x) || 0; };
 function healthFromText(text, when) {
-  const t = String(text || '').trim(); if (!t) return null;
-  if (t[0] === '{') { try { return JSON.parse(t); } catch (e) { return null; } }
-  let kcal = 0, kg = 0;
-  t.split(/\n+/).forEach(l => { const k = norm(l); if (/energie|kcal|aktiv/.test(k)) kcal = deNum(l.replace(/^[^:]*:/, '')); else if (/gewicht|kg/.test(k)) kg = deNum(l.replace(/^[^:]*:/, '')); });
-  if (!kcal && !kg) return null;
-  const d = dkey(when);
-  return { date: d, activeKcal: Math.round(kcal), weightKg: kg > 20 && kg < 400 ? Math.round(kg * 10) / 10 : 0, weightDate: d, src: 'text' };
+  const raw = String(text || '').replace(/\r/g, '').trim(), d = dkey(when);
+  if (raw[0] === '{') { try { return { ...JSON.parse(raw), raw: raw.slice(0, 300), src: 'txt' }; } catch (e) {} }
+  const t = raw.replace(/\u00a0|\u202f/g, ' ');
+  // zuerst nach Einheit suchen („523 kcal“, „82,3 kg“), sonst nach Beschriftung (auch Zahl in der nächsten Zeile)
+  const byUnit = re => { const m = t.match(re); return m ? deNum(m[1]) : 0; };
+  const byLabel = re => { const m = t.match(re); return m ? deNum(m[1]) : 0; };
+  let kcal = byUnit(/(\d[\d.,]*)\s*(?:kcal|kilokalorien|cal\b)/i) || byLabel(/(?:energie|aktiv)(?:(?!gewicht)[^\d])*?(\d[\d.,]*)/i);
+  let kg = byUnit(/(\d[\d.,]*)\s*(?:kg|kilogramm)\b/i) || byLabel(/gewicht[^\d]*?(\d[\d.,]*)/i);
+  return { date: d, activeKcal: Math.round(kcal), weightKg: kg > 20 && kg < 400 ? Math.round(kg * 10) / 10 : 0, weightDate: d, raw: raw.slice(0, 300), src: 'txt' };
 }
 const activeToday = (pid, d) => { const h = healthOf(pid); return h && h.date === d ? num(h.activeKcal) : 0; };
 
@@ -1245,7 +1246,7 @@ function vSettings() {
         </div>
         ${store.error && conn ? `<p class="hint">Letzter Fehler: ${esc(store.error)}</p>` : ''}</section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Apple Health</span></div>
-        <div class="card"><div class="para">${h ? `Zuletzt übernommen: aktive Energie ${fmtK(num(h.activeKcal))} kcal${h.weightKg ? ', Gewicht ' + esc(fmtG(num(h.weightKg))) + ' kg' : ''} (${esc(h.date || '')}).` : 'Noch keine Daten. Ein Kurzbefehl schreibt aktive Energie und Gewicht in die Dropbox-Datei <b>naehrwerte-health-' + esc(who()) + '.txt</b>.'}</div>
+        <div class="card"><div class="para">${h ? `Zuletzt übernommen: aktive Energie ${fmtK(num(h.activeKcal))} kcal${h.weightKg ? ', Gewicht ' + esc(fmtG(num(h.weightKg))) + ' kg' : ''} (${esc(h.date || '')}).${h.raw != null ? `<br><span class="hint">Datei naehrwerte-health-${esc(who())}.txt enthält: „${esc(h.raw) || 'leer'}“</span>` : h.src === 'json' ? '<br><span class="hint">(aus der alten .json-Datei)</span>' : ''}` : 'Noch keine Daten. Ein Kurzbefehl schreibt aktive Energie und Gewicht in die Dropbox-Datei <b>naehrwerte-health-' + esc(who()) + '.txt</b>.'}</div>
           <a class="row" href="#/kurzbefehle"><span class="label">Kurzbefehle einrichten (Health, Trink-Erinnerung)</span><span class="chev">${I.chev}</span></a></div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Foto-Schätzung (Claude)</span></div>
         <div class="card"><div class="para">${claudeKey ? `Ein API-Schlüssel ist eingetragen (…${esc(claudeKey.slice(-4))}). Er liegt nur auf euren iPhones und in eurer Dropbox.` : 'Für die Foto-Schätzung einmal einen eigenen API-Schlüssel von console.anthropic.com eintragen (Menü „API Keys“). Jede Schätzung kostet ein paar Cent über dieses Konto.'}</div>
