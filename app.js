@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 36;
+const APP_VERSION = 37;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -702,6 +702,7 @@ function route() {
     case 'schaetzen': return { v: 'estimate', d, ml };
     case 'foto': return { v: 'foto', d, ml };
     case 'bericht': return { v: 'report', mon: h[1] || '' };
+    case 'protokoll': return { v: 'protocol', von: isDay(h[1]) ? h[1] : '', bis: isDay(h[2]) ? h[2] : '' };
     case 'kurzbefehle': return { v: 'shortcuts' };
     case 'zutat': return { v: 'zutat', d, ml };
     case 'einstellungen': return { v: 'settings' };
@@ -1112,6 +1113,7 @@ function vHistory(d) {
           <p class="hint" style="padding:0 14px 12px">Durchschnitt aus ${used.length} ${used.length === 1 ? 'Tag' : 'Tagen'} mit Einträgen; Pausentage zählen nicht. „Im Soll“ heißt: Kalorien und Zucker nicht über dem Ziel.</p>` : '<div class="empty">Diese Woche noch nichts eingetragen</div>'}
       </section>
       <a class="dashed" href="#/bericht/${d.slice(0, 7)}">${I.chart} Monatsbericht (zum Drucken oder als PDF)</a>
+      <a class="dashed" href="#/protokoll/${dadd(d, -6)}/${d}">${I.book} Ernährungsprotokoll für einen Zeitraum (PDF)</a>
       ${fc ? `<p class="hint center">Bei diesem Ziel erreichst du ${fmtG(num(person().profile.targetKg))} kg etwa am ${esc(dparse(fc.date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }))} (rund ${fmtG(fc.perWeek)} kg pro Woche).</p>` : ''}
     </main>
     ${foot()}</div>`;
@@ -1280,7 +1282,7 @@ function render() {
     : r.v === 'add' ? vAdd(r.d, r.ml) : r.v === 'amount' ? vAmount(r.d, r.ml, r.food) : r.v === 'entry' ? entryView(r) : r.v === 'group' ? vGroup(r.d, r.id)
     : r.v === 'quick' ? vQuick(r.d, r.ml) : r.v === 'scan' ? vScan(r.d, r.ml) : r.v === 'foods' ? vFoods() : r.v === 'food' ? vFood(r.id, r.d, r.ml, r.ean)
     : r.v === 'combo' ? vCombo(r) : r.v === 'combos' ? vCombos() : r.v === 'rezepte' ? vRezepte(r.d, r.ml) : r.v === 'rezept' ? vRezept(r.d, r.ml, r.id)
-    : r.v === 'estimate' ? vEstimate(r.d, r.ml) : r.v === 'foto' ? vFoto(r.d, r.ml) : r.v === 'report' ? vReport(r.mon) : r.v === 'shortcuts' ? vShortcuts() : r.v === 'zutat' ? vZutat(r.d, r.ml)
+    : r.v === 'estimate' ? vEstimate(r.d, r.ml) : r.v === 'foto' ? vFoto(r.d, r.ml) : r.v === 'report' ? vReport(r.mon) : r.v === 'protocol' ? vProtocol(r.von, r.bis) : r.v === 'shortcuts' ? vShortcuts() : r.v === 'zutat' ? vZutat(r.d, r.ml)
     : r.v === 'history' ? vHistory(r.d) : r.v === 'analyse' ? vAnalyse(r.d) : r.v === 'edit' ? vEdit() : r.v === 'settings' ? vSettings() : vDay(r.d);
   const keep = key === lastRouteKey ? saveFields() : null, osw = key === lastRouteKey && document.querySelector('.swipe.open'), openSw = osw ? osw.dataset.id : '';
   $('#app').innerHTML = html;
@@ -1790,6 +1792,33 @@ function vReport(mon) {
     </main></div>`;
 }
 
+/* ---------- Ernährungsprotokoll für einen Zeitraum (alle Einträge, zum Drucken/als PDF) ---------- */
+function vProtocol(von, bis) {
+  bis = bis && bis <= dkey() ? bis : dkey(); von = von && von <= bis ? von : dadd(bis, -6);
+  const p = person(), g = goalsOf(p), days = []; for (let d = von; d <= bis && days.length < 400; d = dadd(d, 1)) days.push(d);
+  const num6 = v => `<td>${fmtK(v.kcal)}</td><td>${fmtG(v.f)}</td><td>${fmtG(v.c)}</td><td>${fmtG(v.sugar)}</td><td>${fmtG(v.fiber)}</td><td>${fmtG(v.p)}</td><td>${fmtG(v.salt)}</td>`;
+  let n = 0; const tot = { kcal: 0, f: 0, c: 0, sugar: 0, fiber: 0, p: 0, salt: 0, fluid: 0 };
+  const body = days.map(d => {
+    const all = dayEntries(d); if (!all.length) return `<tr class="pday empty"><td colspan="8">${esc(dparse(d).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }))} · ${isPause(d) ? 'Pause' : 'keine Einträge'}</td></tr>`;
+    const s = sumVals(all); n++; Object.keys(tot).forEach(k => { tot[k] += s[k] || 0; });
+    const rows = MEALS.map(m => { const es = all.filter(e => mealId(e.meal) === m.id); if (!es.length) return '';
+      return `<tr class="pmeal"><td colspan="8">${m.name}</td></tr>` + groupItems(es).map(x => x.items
+        ? `<tr><td>${esc(x.name)} <small>${esc(x.items[0].grpAmt || '')}${x.items[0].grpAmt ? ' · ' : ''}${esc(x.items.map(e => e.name.split(/[,(]/)[0].trim() + (e.g ? ' ' + fmtG(e.g) + ' ' + (e.unit === 'ml' ? 'ml' : 'g') : '')).join(', '))}</small></td>${num6(sumVals(x.items))}</tr>`
+        : `<tr><td>${esc(x.name)} <small>${esc(amountText(x))}</small></td>${num6(sumVals([x]))}</tr>`).join(''); }).join('');
+    return `<tr class="pday"><td>${esc(dparse(d).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }))}</td>${num6(s)}</tr>${rows}<tr class="psum"><td>Flüssigkeit ${fmtG(s.fluid)} l</td><td colspan="7"></td></tr>`;
+  }).join('');
+  const title = `${dparse(von).toLocaleDateString('de-DE')} – ${dparse(bis).toLocaleDateString('de-DE')}`;
+  return `<div class="screen report"><header class="top noprint">${topBar('#/verlauf')}<h1>Ernährungsprotokoll</h1>
+      <div class="field three" style="padding:8px 0 0"><div><label for="pv">von</label><input type="date" id="pv" value="${von}" max="${dkey()}"></div><div><label for="pbis">bis</label><input type="date" id="pbis" value="${bis}" max="${dkey()}"></div><div style="align-self:end"><button class="secondary" data-act="protoGo" style="width:100%">Anzeigen</button></div></div></header>
+    <main class="content">
+      <div class="printhead"><b>${esc(APP_NAME)} · Ernährungsprotokoll · ${esc(p.name)} · ${esc(title)}</b><span>Ziel je Tag: ${fmtK(g.kcal)} kcal, Fett ${fmtK(g.f)} g, KH ${fmtK(g.c)} g, Zucker ≤ ${fmtK(g.sugar)} g, Ballaststoffe ≥ ${fmtK(g.fiber)} g, Eiweiß ≥ ${fmtK(g.p)} g, Salz ≤ ${fmtG(g.salt)} g, Flüssigkeit ${fmtG(g.fluid)} l</span></div>
+      <div class="card tablewrap"><table class="rtable ptable"><thead><tr><th>Was</th><th>kcal</th><th>Fett</th><th>KH</th><th>Zucker</th><th>Ballast.</th><th>Eiweiß</th><th>Salz</th></tr></thead><tbody>${body}
+        ${n ? `<tr class="avg"><td>Schnitt je Tag (${n} ${n === 1 ? 'Tag' : 'Tage'})</td>${num6(Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, v / n])))}</tr>` : ''}</tbody></table></div>
+      <button class="primary noprint" data-act="print">Drucken oder als PDF sichern</button>
+      <p class="hint noprint">Im Druckfenster oben auf „Teilen“ (oder mit zwei Fingern die Vorschau aufziehen) → „In Dateien sichern“ ergibt ein PDF. Alle Werte in Gramm.</p>
+    </main></div>`;
+}
+
 /* ---------- Kurzbefehle: Apple Health und Trink-Erinnerung ---------- */
 // Status-Datei für die Erinnerungs-Automation: /naehrwerte-status-<person>.json
 const STATUS_HOURS = [13, 18];
@@ -1948,6 +1977,7 @@ document.addEventListener('click', async e => {
     // eslint-disable-next-line no-fallthrough
     case 'swDelOne': { const s = b.closest('.swipe'); commit({ t: 'del', p: who(), day: s.dataset.d, id: s.dataset.id }, false); toast('Gelöscht'); break; }
     case 'print': window.print(); break;
+    case 'protoGo': { const v = $('#pv').value, w = $("#pbis").value; if (isDay(v) && isDay(w)) location.hash = `#/protokoll/${v <= w ? v : w}/${v <= w ? w : v}`; break; }
     case 'keySave': { const k = ($('#ckey').value || '').trim(); if (!/^sk-ant-/.test(k)) { toast('Der Schlüssel beginnt mit „sk-ant-“'); break; } claudeKey = k; lsSet('claudeKey', k);
       try { await dbxPutJson('/naehrwerte-claude.json', { key: k }); toast('Gespeichert, gilt auch auf dem anderen iPhone'); } catch (err) { toast('Auf diesem iPhone gespeichert'); } render(); break; }
     case 'keyDel': { claudeKey = ''; lsDel('claudeKey'); try { await dbxPutJson('/naehrwerte-claude.json', {}); } catch (err) {} toast('Schlüssel entfernt'); render(); break; }

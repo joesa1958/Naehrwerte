@@ -329,3 +329,11 @@ button.star { font-size: 26px; color: #C29200; }
 .qrow span { color: var(--muted); font-size: 14px; flex: 1; }
 .qrow .qlab { flex: none; width: 92px; }
 .qrow .step { width: 44px; height: 42px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: 22px; color: var(--accent); cursor: pointer; flex: none; }
+.ptable td:first-child { white-space: normal; max-width: 0; width: 46%; }
+.ptable td small { color: var(--muted); font-size: 10.5px; }
+.ptable tr.pday td { font-weight: 700; padding-top: 12px; border-bottom: 1.5px solid var(--line); }
+.ptable tr.pday.empty td { font-weight: 500; color: var(--faint); }
+.ptable tr.pmeal td { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding-top: 6px; border-bottom: 0; }
+.ptable tr.psum td { font-size: 10.5px; color: var(--muted); }
+@media print { .ptable tr { break-inside: avoid; } }
+@media print { #toast { display: none !important; } }
