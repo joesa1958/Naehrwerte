@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -752,9 +752,15 @@ function amountText(e) {
   const unit = e.unit || 'g';
   return e.u && e.u !== 'g' ? `${fmtQ(e.q || 1)} ${e.u} · ${fmtG(e.g)} ${unit}` : `${fmtG(e.g)} ${unit}`;
 }
+/* Zuckerstrich unter jedem Eintrag: Zucker je 100 g (Getränke je 100 ml, halbe Grenzen) */
+const SUGAR_STEPS = [[5, '#6FB26A', 'wenig'], [12.5, '#E5C04B', 'mittel'], [22.5, '#F0A35E', 'viel'], [Infinity, '#E0675A', 'sehr viel']];
+function sugarLevel(e) {
+  if (e.g == null || DRINKS[e.food]) return null; const s = nOf(e)[4]; if (!(s >= 0)) return null;
+  const f = e.unit === 'ml' ? 0.5 : 1; return SUGAR_STEPS.find(x => s <= x[0] * f);
+}
 function entryRow(e, d) {
-  const v = entryVals(e);
-  return `<a class="row entry" href="#/eintrag/${d}/${encodeURIComponent(e.id)}"><span class="listtext"><span class="fname">${esc(e.name)}</span><span class="liststat">${e.grpName ? esc(e.grpName) + ' · ' : ''}${esc(amountText(e))}</span></span><span class="kcal">${e.est ? '≈ ' : ''}${fmtK(v.kcal)}</span></a>`;
+  const v = entryVals(e), sl = sugarLevel(e);
+  return `<a class="row entry${sl ? ' sug' : ''}" ${sl ? `style="--sug:${sl[1]}" title="Zucker ${sl[2]}"` : ''} href="#/eintrag/${d}/${encodeURIComponent(e.id)}"><span class="listtext"><span class="fname">${esc(e.name)}</span><span class="liststat">${e.grpName ? esc(e.grpName) + ' · ' : ''}${esc(amountText(e))}</span></span><span class="kcal">${e.est ? '≈ ' : ''}${fmtK(v.kcal)}</span></a>`;
 }
 
 /* ---------- Startseite ---------- */
@@ -814,6 +820,7 @@ function vAnalyse(d) {
     <main class="content">
       <section class="card acard">${rows}<div class="afoot"><span><i class="tick"></i>Soll</span>${act ? `<span>Aktiv ${fmtK(act)} kcal</span>` : ''}${isPause(d) ? '<span>Pause</span>' : ''}</div></section>
       ${sugarSegs.length ? `<section class="card ablock"><div class="ahead">${nIcon('sugar', 14)} Zuckerquellen</div>${stack(sugarSegs)}</section>` : ''}
+      <p class="hint">Der farbige Strich unter jedem Eintrag zeigt den Zuckergehalt je 100 g: ${SUGAR_STEPS.map((x, i) => `<span style="white-space:nowrap"><i style="display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:3px;background:${x[1]}"></i>${i < 3 ? 'bis ' + String(x[0]).replace('.', ',') + ' g' : 'mehr'}</span>`).join(' · ')}. Bei Getränken gelten die halben Werte.</p>
       ${s.kcal ? `<section class="card ablock"><div class="ahead">${nIcon('kcal', 14)} Kalorien je Mahlzeit</div>${stack(mealSegs)}</section>` : ''}
       <section class="card ablock"><div class="ahead">${nIcon('fluid', 14)} Flüssigkeit</div>${stack(fluidSegs, g.fluid)}</section>
     </main></div>`;
