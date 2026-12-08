@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 12;
+const APP_VERSION = 13;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -919,6 +919,7 @@ function vFood(id, d, ml, ean) {
       <div class="field three">${fld('kcal', 'kcal', 0)}${fld('f', 'Fett g', 2)}${fld('c', 'KH g', 3)}</div>
       <div class="field three">${fld('sugar', 'Zucker g', 4)}${fld('fiber', 'Ballast. g', 5)}${fld('p', 'Eiweiß g', 1)}</div>
       <div class="field three">${fld('salt', 'Salz g', 6)}${fld('water', 'Wasser g', 7)}<div></div></div>
+      <p class="hint" style="padding:0 14px 8px">Bleibt kcal leer, rechnet die App sie aus Fett, KH, Eiweiß und Ballaststoffen aus (grau angezeigt).</p>
       <div class="field"><label for="fpo">Eigene Einheiten, eine pro Zeile (z. B. „Scheibe = 45“)</label><textarea id="fpo" name="portions" rows="3" placeholder="${esc(portionsOf({ name: f.name || '' }).map(p => p.n + ' = ' + p.g).join('\n'))}">${esc((f.portions || []).map(p => p.n + ' = ' + fmtG(p.g)).join('\n'))}</textarea></div>
       <div class="field"><label for="fe">Strichcode (freiwillig)</label><input id="fe" name="ean" inputmode="numeric" value="${esc(f.ean || '')}" autocomplete="off"></div>
     </form>
@@ -1544,10 +1545,13 @@ function parsePortions(t) {
     return m && m[1].trim() && num(m[2]) > 0 ? { n: m[1].trim(), g: num(m[2]) } : null;
   }).filter(Boolean);
 }
+/* kcal aus Fett, KH, Eiweiß und Ballaststoffen (9/4/4/2 je g) */
+const kcalCalc = v => Math.round(num(v.f) * 9 + num(v.c) * 4 + num(v.p) * 4 + num(v.fiber) * 2);
+function foodKcalHint() { const f = $('#foodform'), k = $('#fkcal'); if (!f || !k) return; const c = kcalCalc(readForm(f)); k.placeholder = c > 0 ? String(c) : ''; }
 function saveFood(btn) {
   const form = $('#foodform'), v = readForm(form), id = btn.dataset.id, isNew = id === 'neu';
   if (!v.name.trim()) { toast('Bitte einen Namen eingeben'); return; }
-  if (v.kcal.trim() === '') { toast('Bitte die Kalorien je 100 eingeben'); return; }
+  if (v.kcal.trim() === '') { const c = kcalCalc(v); if (c > 0) v.kcal = String(c); else { toast('Bitte Kalorien oder Fett, KH und Eiweiß je 100 eingeben'); return; } }
   const old = isNew ? null : foodAny(id), unit = v.unit === 'ml' ? 'ml' : 'g';
   const f = { id: isNew ? 'f-' + uid() : id, name: v.name.trim(), brand: v.brand.trim(), ean: v.ean.replace(/\D/g, ''), unit,
     n: [num(v.kcal), num(v.p), num(v.f), num(v.c), num(v.sugar), num(v.fiber), num(v.salt), v.water.trim() === '' && unit === 'ml' ? 90 : num(v.water)], portions: parsePortions(v.portions), src: old ? old.src : 'eigen' };
@@ -1695,6 +1699,7 @@ let searchT = null;
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.closest && t.closest('#profform')) profPreview();
+  if (t.closest && t.closest('#foodform')) foodKcalHint();
   if (t.classList && t.classList.contains('cg') && combo) { const it = combo.items[+t.dataset.i]; if (it) { it.g = num(t.value) / (combo.fac || 1); comboRefresh(); } }
   if (t.id === 'cn' && combo) combo.name = t.value;
   if (t.id === 'rs' && rz) { rz.serves = Math.max(1, num(t.value) || 1); const el = $('#rsum'); if (el) el.textContent = fmtK(rzVals().kcal) + ' kcal'; }
