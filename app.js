@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 35;
+const APP_VERSION = 36;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -777,7 +777,11 @@ function groupRow(x, d) {
   const g = x.items.reduce((a, e) => a + (e.g || 0), 0), amt = x.items[0].grpAmt;
   return `<a class="row entry grp${sl ? ' sug' : ''}" ${sl ? `style="--sug:${sl[1]}"` : ''} href="#/gruppe/${d}/${encodeURIComponent(x.grp)}"><span class="listtext"><span class="fname">${esc(x.name)}</span><span class="liststat">${amt ? esc(amt) + ' · ' : ''}${x.items.length} Zutaten${g ? ' · ' + fmtG(g) + ' g' : ''}</span></span><span class="kcal">${x.items.some(e => e.est) ? '≈ ' : ''}${fmtK(v.kcal)}</span></a>`;
 }
-const GRP_Q = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
+function grpScale(d, grp, k) {
+  const items = grpEntries(d, grp); if (!items.length || !(k > 0) || Math.abs(k - 1) < 0.001) return;
+  const nq = Math.round((items[0].grpQ || 1) * k * 100) / 100, amt = items[0].grpU === 'p' ? fmtG(nq) + ' Portion' + (nq > 1 ? 'en' : '') : '';
+  items.forEach((e, i) => commit({ t: 'set', p: who(), day: d, id: e.id, patch: { g: e.g != null ? Math.round(e.g * k * 10) / 10 : e.g, q: e.u && e.u !== 'g' ? Math.round((e.q || 1) * k * 2) / 2 || 0.5 : e.q, n: e.g == null ? nOf(e).map(x => Math.round(x * k * 10) / 10) : e.n, grpQ: nq, grpAmt: amt } }, i < items.length - 1));
+}
 function vGroup(d, grp) {
   const items = dayEntries(d).filter(e => e.grp === grp); if (!items.length) return vMissing(dayHref(d));
   const e0 = items[0], v = sumVals(items), q = e0.grpQ || 1;
@@ -785,7 +789,9 @@ function vGroup(d, grp) {
       <div class="sub">${esc(e0.grpAmt || '')}${e0.grpAmt ? ' · ' : ''}${esc(dayLabel(d))}</div></header>
     <main class="content">
       <section class="nutgrid card">${nutGridInner(v)}</section>
-      <div class="card"><div class="field"><label>Menge ändern (alle Zutaten zusammen)</label><div class="units">${GRP_Q.map(([f, l]) => `<button type="button" class="unitbtn ${Math.abs(f - q) < 0.01 ? 'on' : ''}" data-act="grpQ" data-f="${f}"><span>${l}</span><small>${e0.grpU === 'p' ? 'Portion' + (f > 1 ? 'en' : '') : '× so viel'}</small></button>`).join('')}</div></div></div>
+      <div class="card"><div class="field"><label>Menge ändern (alle Zutaten zusammen)</label>
+        <div class="qrow"><button type="button" class="step" data-act="grpStep" data-d="-0.5" aria-label="weniger">−</button><input id="grpq" inputmode="decimal" value="${esc(fmtG(q))}" aria-label="Anzahl"><span>${e0.grpU === 'p' ? 'Portionen/Stück' + (q > 0 ? ' à ' + fmtG(Math.round(items.reduce((a, e) => a + (e.g || 0), 0) / q)) + ' g' : '') : '× die ursprüngliche Menge'}</span><button type="button" class="step" data-act="grpStep" data-d="0.5" aria-label="mehr">+</button></div>
+        <div class="qrow"><span class="qlab">oder gesamt</span><input id="grpg" inputmode="decimal" value="${esc(fmtG(Math.round(items.reduce((a, e) => a + (e.g || 0), 0))))}" aria-label="Gramm gesamt"><span>g</span></div></div></div>
       <section class="group"><div class="grouphead"><span class="grouptitle">Zutaten – antippen zum Ändern</span></div>
         <div class="mlist card">${items.map(e => swipeWrap(e, d, entryRow({ ...e, grpName: '' }, d))).join('')}</div></section>
       <a class="dashed" href="#/neu/${d}/${mealId(e0.meal)}/${encodeURIComponent(grp)}">${I.plus} Zutat ergänzen</a>
@@ -1505,7 +1511,9 @@ function rzInit(d, ml, rid) {
     const f = fid ? foodAny(fid) : null, g = f ? Math.round(ingGrams(p, f)) : 0;
     return { ...p, key: k, food: fid || '', g };
   });
-  rz = { key, rid, name: x.name, serves: num(x.serves) || 1, rows };
+  const pg = num((view.ingMap || {})['#stueck:' + rid]); // gemerktes Stückgewicht für dieses Rezept
+  rz = { key, rid, name: x.name, serves: num(x.serves) || 1, rows, pieceG: pg > 0 ? pg : 0 };
+  if (rz.pieceG) rz.serves = Math.max(0.5, Math.round(rzTotalG() / rz.pieceG * 10) / 10);
   return rz;
 }
 function rzTotalG() { return rz.rows.filter(r => r.food && r.g > 0).reduce((a, r) => a + r.g, 0); }
@@ -1521,7 +1529,7 @@ function rzPickHtml(i) {
 }
 function rzSumHtml() {
   const v = rzVals(rzFrac()), t = rzTotalG();
-  return `<b>${fmtK(v.kcal)} kcal</b> für ${rz.eatG > 0 ? fmtG(rz.eatG) + ' g' : (RZ_EAT.find(x => x[0] === rz.eat) || [0, fmtG(rz.eat)])[1] + ' Portion' + (rz.eat > 1 ? 'en' : '')}<br><small>Ganzes Rezept: ${fmtK(rzVals(1).kcal)} kcal · ${fmtG(t)} g</small>`;
+  return `<b>${fmtK(v.kcal)} kcal</b> für ${rz.eatG > 0 ? fmtG(rz.eatG) + ' g' : fmtG(rz.eat) + ' Portion' + (rz.eat > 1 ? 'en' : '')}<br><small>Ganzes Rezept: ${fmtK(rzVals(1).kcal)} kcal · ${fmtG(t)} g</small>`;
 }
 function vRezept(d, ml, rid) {
   if (!rezepte && !rezErr) { loadRezepte().then(render).catch(e => { rezErr = e.message; render(); }); return `<div class="screen"><div class="login"><p class="sub">Rezepte werden geladen …</p></div></div>`; }
@@ -1532,7 +1540,10 @@ function vRezept(d, ml, rid) {
       <div class="sub">Tipp auf eine Zuordnung, um sie zu ändern. Die App merkt sich das.</div></header>
     <main class="content" id="rezept">
       <div class="card"><div class="field"><label for="rs">Das Rezept ergibt wie viele Portionen (Stück, Teller …)?</label><input id="rs" inputmode="decimal" value="${esc(fmtG(R.serves))}"></div>
-        <div class="field"><label>Davon eintragen</label><div class="units">${RZ_EAT.map(([v, l]) => `<button type="button" class="unitbtn ${!(R.eatG > 0) && R.eat === v ? 'on' : ''}" data-act="rzEat" data-v="${v}"><span>${l}</span><small>Portion${v > 1 ? 'en' : ''}</small></button>`).join('')}
+        <div class="field"><div class="qrow" style="margin:0"><span class="qlab">oder 1 Stück =</span><input id="rpg" inputmode="decimal" placeholder="${esc(fmtG(Math.round(rzTotalG() / R.serves)))}" value="${R.pieceG ? esc(fmtG(R.pieceG)) : ''}"><span>g (wird gemerkt)</span></div></div>
+        <div class="field"><label>Davon eintragen</label>
+          <div class="qrow"><button type="button" class="step" data-act="rzStep" data-d="-0.5" aria-label="weniger">−</button><input id="rzeq" inputmode="decimal" value="${R.eatG > 0 ? '' : esc(fmtG(R.eat))}" placeholder="–" aria-label="Portionen"><span>Portionen/Stück</span><button type="button" class="step" data-act="rzStep" data-d="0.5" aria-label="mehr">+</button></div>
+          <div class="qrow"><span class="qlab">oder Gramm</span><input id="rzeg" inputmode="decimal" placeholder="g" value="${R.eatG > 0 ? esc(fmtG(R.eatG)) : ''}"><span>g</span></div></div>
           <label class="unitbtn ${R.eatG > 0 ? 'on' : ''}"><input id="rzeg" inputmode="decimal" placeholder="g" value="${R.eatG > 0 ? esc(fmtG(R.eatG)) : ''}" style="width:100%;border:0;background:transparent;text-align:center;font:inherit;font-weight:700"><small>Gramm</small></label></div></div>
         <div class="field" id="rsum">${rzSumHtml()}</div></div>
       <section class="card">${R.rows.map((r, i) => { const f = r.food ? foodAny(r.food) : null; return `<div class="rzrow"><div class="rztext">${esc(r.text)}</div>
@@ -1894,15 +1905,16 @@ document.addEventListener('click', async e => {
     case 'comboEnter': { if (combo) { const nm = $('#cn'); if (nm && nm.value.trim()) combo.name = nm.value.trim(); if (comboEnter(combo, r.d, amtMeal || r.ml, combo.fac)) { if (combo.isNew && combo.name) comboStore(combo); combo = null; location.hash = dayHref(r.d); } } break; }
     case 'comboSave': { if (combo) { const c = comboStore(combo); if (c) { toast(`„${c.name}“ gespeichert`); const back = combo.fromDay ? dayHref(r.d) : '#/neu/' + r.d + '/' + r.ml; combo = null; location.hash = back; } } break; }
     case 'comboDel': { if (combo) { commit({ t: 'delCombo', p: who(), id: combo.id }, true); toast('Mahlzeit gelöscht'); combo = null; location.hash = '#/neu/' + r.d + '/' + r.ml; } break; }
-    case 'rzEat': if (rz) { rz.eat = +b.dataset.v; rz.eatG = 0; const g = $('#rzeg'); if (g) g.remove(); render(); } break;
+    case 'rzStep': if (rz) { rz.eat = Math.max(0.5, (rz.eatG > 0 ? 1 : rz.eat || 1) + (rz.eatG > 0 ? 0 : +b.dataset.d)); rz.eatG = 0; const g = $('#rzeg'), q = $('#rzeq'); if (g) g.value = ''; if (q) q.value = fmtG(rz.eat); const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); } break;
     case 'rzOpen': if (rz) { const i = +b.dataset.i, o = $('#rzs'); if (o) o.remove(); rz.pick = rz.pick === i ? null : i; rz.pq = null; render(); const el = $('#rzs'); if (el) { el.focus(); el.select(); } } break;
     case 'rzSel': if (rz) { const o = $('#rzs'); if (o) o.remove(); const x = rz.rows[+b.dataset.i]; x.food = b.dataset.id; const f = x.food ? foodAny(x.food) : null; if (f && !x.g) x.g = Math.round(ingGrams(x, f)); rz.pick = null; rz.pq = null; render(); } break;
     case 'rzEnter': {
       if (!rz) break; const ok = rz.rows.filter(x => x.food && x.g > 0), fr = rzFrac();
       if (!ok.length || !(fr > 0)) { toast(ok.length ? 'Bitte eine Menge wählen' : 'Bitte mindestens eine Zutat zuordnen'); break; }
       rz.rows.forEach(x => { if (x.key && (view.ingMap || {})[x.key] !== x.food) commit({ t: 'ingMap', key: x.key, food: x.food }, true); });
+      if (String(rz.pieceG || '') !== String((view.ingMap || {})['#stueck:' + rz.rid] || '')) commit({ t: 'ingMap', key: '#stueck:' + rz.rid, food: rz.pieceG ? String(rz.pieceG) : '' }, true);
       const c = { id: 'rz-' + rz.rid, name: rz.name, items: ok.map(x => { const f = foodAny(x.food); return { food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: x.g, u: 'g', q: 1, unit: f.unit || 'g', n: nOf(f) }; }) };
-      const ml = amtMeal || r.ml, lab = rz.eatG > 0 ? fmtG(rz.eatG) + ' g' : fmtQ(rz.eat) + ' Portion' + (rz.eat > 1 ? 'en' : ''); if (comboEnter(c, r.d, ml, fr, lab, rz.eatG > 0 ? null : rz.eat)) { rz = null; location.hash = dayHref(r.d); } break;
+      const ml = amtMeal || r.ml, lab = rz.eatG > 0 ? fmtG(rz.eatG) + ' g' : fmtG(rz.eat) + ' Portion' + (rz.eat > 1 ? 'en' : ''); if (comboEnter(c, r.d, ml, fr, lab, rz.eatG > 0 ? null : rz.eat)) { rz = null; location.hash = dayHref(r.d); } break;
     }
     case 'rzTake': {
       if (!rz) break; const ok = rz.rows.filter(x => x.food && x.g > 0);
@@ -1928,10 +1940,7 @@ document.addEventListener('click', async e => {
       toast(`${rows.length} Teile eingetragen · ≈ ${fmtK(v.kcal)} kcal`); foto = { busy: false, img: '', res: null, rows: null, err: '' }; location.hash = dayHref(r.d); break; }
     case 'fotoDel': foto.rows.splice(+b.dataset.i, 1); render(); break;
     case 'fotoStep': { const x = foto.rows[+b.dataset.i]; if (!x) break; x.g = Math.max(0, Math.round((x.g + +b.dataset.d) / 5) * 5); const inp = document.querySelector(`.fg[data-i="${b.dataset.i}"]`); if (inp) inp.value = fmtG(x.g); fotoSumRefresh(); break; }
-    case 'grpQ': { const items = grpEntries(r.d, r.id); if (!items.length) break; const old = items[0].grpQ || 1, f = +b.dataset.f, k = f / old; if (Math.abs(k - 1) < 0.001) break;
-      const amt = items[0].grpU === 'p' ? fmtQ(f) + ' Portion' + (f > 1 ? 'en' : '') : '';
-      items.forEach((e, i) => commit({ t: 'set', p: who(), day: r.d, id: e.id, patch: { g: e.g != null ? Math.round(e.g * k * 10) / 10 : e.g, q: e.u && e.u !== 'g' ? Math.round((e.q || 1) * k * 2) / 2 || 0.5 : e.q, n: e.g == null ? nOf(e).map(x => Math.round(x * k * 10) / 10) : e.n, grpQ: f, grpAmt: amt } }, i < items.length - 1));
-      toast('Menge geändert'); break; }
+    case 'grpStep': { const items = grpEntries(r.d, r.id); if (!items.length) break; const q0 = items[0].grpQ || 1, nq = Math.max(0.5, q0 + +b.dataset.d); grpScale(r.d, r.id, nq / q0); break; }
     case 'grpDelAsk': grpDelAsk = true; render(); break;
     case 'grpDelNo': grpDelAsk = false; render(); break;
     case 'grpDel': { const items = grpEntries(r.d, r.id); items.forEach((e, i) => commit({ t: 'del', p: who(), day: r.d, id: e.id }, i < items.length - 1)); grpDelAsk = false; toast('Gelöscht'); location.hash = dayHref(r.d); break; }
@@ -2023,10 +2032,12 @@ document.addEventListener('input', e => {
   if (t.closest && t.closest('#foodform')) foodKcalHint();
   if (t.classList && t.classList.contains('cg') && combo) { const it = combo.items[+t.dataset.i]; if (it) { it.g = num(t.value) / (combo.fac || 1); comboRefresh(); } }
   if (t.id === 'cn' && combo) combo.name = t.value;
-  if (t.id === 'rs' && rz) { rz.serves = Math.max(0.5, num(t.value) || 1); const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
-  if (t.id === 'rzeg' && rz) { rz.eatG = num(t.value); document.querySelectorAll('[data-act="rzEat"]').forEach(x => x.classList.toggle('on', !(rz.eatG > 0) && +x.dataset.v === rz.eat)); t.closest('.unitbtn').classList.toggle('on', rz.eatG > 0); const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
+  if (t.id === 'rs' && rz) { rz.serves = Math.max(0.5, num(t.value) || 1); rz.pieceG = 0; const pg = $('#rpg'); if (pg) { pg.value = ''; pg.placeholder = fmtG(Math.round(rzTotalG() / rz.serves)); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
+  if (t.id === 'rpg' && rz) { const g = num(t.value); if (g > 0) { rz.pieceG = g; rz.serves = Math.max(0.5, Math.round(rzTotalG() / g * 10) / 10); const rs = $('#rs'); if (rs) rs.value = fmtG(rz.serves); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
+  if (t.id === 'rzeg' && rz) { rz.eatG = num(t.value); const q = $('#rzeq'); if (q && rz.eatG > 0) q.value = ''; const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
+  if (t.id === 'rzeq' && rz) { const v = num(t.value); if (v > 0) { rz.eat = v; rz.eatG = 0; const g = $('#rzeg'); if (g) g.value = ''; } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.id === 'rzs' && rz) { rz.pq = t.value; const el = $('#rzres'); if (el) { const tmp = document.createElement('div'); tmp.innerHTML = rzPickHtml(+t.dataset.i); el.innerHTML = tmp.querySelector('#rzres').innerHTML; } }
-  if (t.classList && t.classList.contains('rzg') && rz) { rz.rows[+t.dataset.i].g = num(t.value); const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
+  if (t.classList && t.classList.contains('rzg') && rz) { rz.rows[+t.dataset.i].g = num(t.value); if (rz.pieceG) { rz.serves = Math.max(0.5, Math.round(rzTotalG() / rz.pieceG * 10) / 10); const rs = $('#rs'); if (rs) rs.value = fmtG(rz.serves); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.classList && t.classList.contains('fg') && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.g = num(t.value); fotoSumRefresh(); } }
   if (t.id === 'rq') { rezQ = t.value; const r = route(), el = $('#rzlist'); if (el) el.innerHTML = rezListHtml(r.d, r.ml); }
   if (t.id === 'zq') { zutatQ = t.value; const r = route(), el = $('#zlist'); if (el) el.innerHTML = zutatListHtml(r.d, r.ml); }
@@ -2042,6 +2053,8 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'grpq' || e.target.id === 'grpg') { const r = route(), items = r.v === 'group' ? grpEntries(r.d, r.id) : []; const v = num(e.target.value);
+    if (items.length && v > 0) { const k = e.target.id === 'grpq' ? v / (items[0].grpQ || 1) : v / (items.reduce((a, x) => a + (x.g || 0), 0) || v); e.target.defaultValue = e.target.value; grpScale(r.d, r.id, k); } }
   const t = e.target, a = t.dataset.act;
   if (a === 'addMeal') { const r = route(); location.replace(`#/neu/${r.d}/${t.value}`); }
   if (a === 'amtMeal') { amtMeal = t.value; const l = t.closest('.mealpick'); if (l) l.setAttribute('style', mealStyle(meal(t.value))); }
