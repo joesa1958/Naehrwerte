@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -559,6 +559,27 @@ async function startScan() {
     msg(/Permission|NotAllowed/i.test(e.name + e.message) ? 'Kein Zugriff auf die Kamera. In den Einstellungen erlauben oder die Nummer eintippen.' : 'Kamera nicht verfügbar – Nummer bitte eintippen.');
   }
 }
+/* Strichcode nur ablesen (im Lebensmittel-Formular): eigenes Fenster über der Seite, übersteht Neu-Zeichnen */
+let eanScanner = null;
+function closeEanScan() { if (eanScanner) { try { eanScanner.reset(); } catch (e) {} eanScanner = null; } const o = document.getElementById('eanov'); if (o) o.remove(); }
+async function openEanScan(target) {
+  closeEanScan();
+  const o = document.createElement('div'); o.id = 'eanov'; o.className = 'eanov';
+  o.innerHTML = `<div class="eanbox"><div class="scanbox"><video id="eanvideo" playsinline muted></video><div class="scanline"></div><div class="scanmsg" id="eanmsg">Kamera wird gestartet …</div></div><button type="button" class="secondary" id="eanclose">Abbrechen</button></div>`;
+  document.body.appendChild(o);
+  o.querySelector('#eanclose').onclick = closeEanScan;
+  const msg = t => { const m = document.getElementById('eanmsg'); if (m) m.textContent = t; };
+  try {
+    await loadScript('lib/zxing.min.js?v=1');
+    const hints = new Map(), F = ZXing.BarcodeFormat; hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E]);
+    eanScanner = new ZXing.BrowserMultiFormatReader(hints, 300);
+    await eanScanner.decodeFromConstraints({ video: { facingMode: 'environment' } }, 'eanvideo', res => {
+      if (!res || !eanScanner) return; const code = res.getText().replace(/\D/g, ''); if (navigator.vibrate) navigator.vibrate(30);
+      closeEanScan(); const el = typeof target === 'string' ? document.querySelector(target) : target; if (el) { el.value = code; el.dispatchEvent(new Event('input', { bubbles: true })); } toast('Strichcode ' + code + ' übernommen');
+    });
+    msg('Strichcode in den Rahmen halten');
+  } catch (e) { msg(/Permission|NotAllowed/i.test(e.name + e.message) ? 'Kein Zugriff auf die Kamera. In den Einstellungen erlauben oder die Nummer eintippen.' : 'Kamera nicht verfügbar – Nummer bitte eintippen.'); }
+}
 function stopScan() { if (scanner) { try { scanner.reset(); } catch (e) {} scanner = null; } }
 async function lookupEan(ean) {
   ean = String(ean).replace(/\D/g, ''); const r = route(); scanBusy = true;
@@ -955,7 +976,7 @@ function vFood(id, d, ml, ean) {
       <div class="field three">${fld('salt', 'Salz g', 6)}${fld('water', 'Wasser g', 7)}<div></div></div>
       <p class="hint" style="padding:0 14px 8px">Bleibt kcal leer, rechnet die App sie aus Fett, KH, Eiweiß und Ballaststoffen aus (grau angezeigt).</p>
       <div class="field"><label for="fpo">Eigene Einheiten, eine pro Zeile: Name und Menge in g, bei Getränken in ml, z. B. „Scheibe 45“ oder „Glas 200“</label><textarea id="fpo" name="portions" rows="3" placeholder="${esc(portionsOf({ name: f.name || '' }).map(p => p.n + ' ' + p.g).join('\n'))}">${esc((f.portions || []).map(p => p.n + ' ' + fmtG(p.g)).join('\n'))}</textarea></div>
-      <div class="field"><label for="fe">Strichcode (freiwillig)</label><input id="fe" name="ean" inputmode="numeric" value="${esc(f.ean || '')}" autocomplete="off"></div>
+      <div class="field"><label for="fe">Strichcode (freiwillig)</label><div class="eanrow"><input id="fe" name="ean" inputmode="numeric" pattern="[0-9]*" value="${esc(f.ean || '')}" autocomplete="off"><button type="button" class="secondary eanscan" data-act="eanScan" aria-label="Strichcode scannen">${I.barcode} Scannen</button></div></div>
     </form>
     ${!isNew && view.foods[id] ? (foodDel ? `<div class="btnrow" style="padding:0"><button class="secondary danger" data-act="foodDelYes" data-id="${esc(id)}">Wirklich entfernen</button><button class="secondary" data-act="foodDelNo">Behalten</button></div>`
       : `<button class="smallbtn" data-act="foodDel">Aus „Unsere Lebensmittel“ entfernen</button>`) : ''}
@@ -1161,6 +1182,7 @@ function render() {
   const keep = key === lastRouteKey ? saveFields() : null;
   $('#app').innerHTML = html;
   renderStatus(); initWheels();
+  document.querySelectorAll('#app input:not([autocomplete]), #app textarea:not([autocomplete]), #app form:not([autocomplete])').forEach(el => el.setAttribute('autocomplete', 'off'));
   if (keep) restoreFields(keep);
   window.scrollTo(0, sy);
   if (r.v === 'scan' && connected() && person() && key !== lastRouteKey && !scanBusy) startScan();
@@ -1783,6 +1805,7 @@ document.addEventListener('click', async e => {
       else commit({ t: 'set', p: who(), day: r.d, id, patch: { name, n, meal: amtMeal || (dayEntries(r.d).find(x => x.id === id) || {}).meal } }, true);
       location.hash = dayHref(r.d); break;
     }
+    case 'eanScan': openEanScan('#fe'); break;
     case 'funit': { const f = $('#foodform'); f.querySelector('[name="unit"]').value = b.dataset.unit; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); profPreview(); break; }
     case 'pset': { const f = $('#profform'); f.querySelector(`[name="${b.dataset.k}"]`).value = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); profPreview(); break; }
     case 'foodSave': saveFood(b); break;
@@ -1906,7 +1929,7 @@ async function boot() {
   if (connected()) setTimeout(() => loadBls().catch(() => {}), 1200); // vorab laden, damit die Suche sofort antwortet
 }
 let lastDay = dkey();
-window.addEventListener('hashchange', () => {
+window.addEventListener('hashchange', () => { closeEanScan();
   const r = route(), prev = lastRouteKey ? JSON.parse(lastRouteKey) : {};
   if (!['amount', 'entry', 'quick', 'combo', 'estimate', 'foto'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id) { amt = null; amtMeal = null; amtDay = null; }
   if (r.v !== 'food') foodDel = false;
