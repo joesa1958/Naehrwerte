@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 8;
+const APP_VERSION = 9;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -114,9 +114,11 @@ const ANALYSE_ORDER = ['kcal', 'f', 'c', 'sugar', 'fiber', 'p', 'salt', 'fluid']
 const HOME_ORDER = ANALYSE_ORDER; // Startseite ebenfalls klassisch (Wunsch Jörg)
 /* Ampel für Obergrenzen: bis 80 % grün, bis 90 gelb, bis 100 orange, bis 115 rot, darüber dunkelrot */
 const AMPEL = [[80, 'ok', '#6FB26A'], [90, 'warn', '#E5C04B'], [100, 'near', '#F0A35E'], [115, 'over', '#E0675A'], [Infinity, 'way', '#9E2419']];
+const AMPEL_STD = [80, 90, 100, 115];
+function ampelOf() { const p = person(), a = p && p.profile && p.profile.amp; return Array.isArray(a) && a.length === 4 ? a : AMPEL_STD; }
 function barColor(k, val, goal) {
   const n = nut(k), pct = goal > 0 ? val / goal * 100 : 0;
-  if (n.kind === 'max') return AMPEL.find(a => pct <= a[0])[2];
+  if (n.kind === 'max') { const t = ampelOf(); return AMPEL[[0, 1, 2, 3].find(i => pct <= t[i]) ?? 4][2]; }
   if (n.kind === 'min') return pct >= 100 ? '#6FB26A' : k === 'fluid' ? '#8EC5E8' : '#A9B7B0';
   return '#A9B7B0';
 }
@@ -166,6 +168,7 @@ const DRINKS = {
   'd-kaffee': { id: 'd-kaffee', name: 'Kaffee', n: [2, 0.2, 0, 0.3, 0, 0, 0, 98.6], unit: 'ml', drink: true, portions: [] }
 };
 const DRINK_SIZES = [100, 150, 200, 250, 330, 500];
+function drinkSizes() { const p = person(), a = p && p.profile && p.profile.drinks; return Array.isArray(a) && a.length ? a : DRINK_SIZES; }
 
 /* ---------- Bundeslebensmittelschlüssel ----------
    bls.json (aus BLS 4.0, Max Rubner-Institut, CC BY 4.0): rows = [code, name, kcal, eiweiss, fett, kh, zucker, ballaststoffe, salz, wasser] je 100 g.
@@ -646,7 +649,7 @@ function drinkRow(d) {
   const t = lsGet('drinkType', 'd-wasser');
   return `<section class="drinks" aria-label="Trinken">
     <div class="dtypes">${Object.values(DRINKS).map(x => `<button class="dtype ${x.id === t ? 'on' : ''}" data-act="drinkType" data-id="${x.id}">${x.name}</button>`).join('')}</div>
-    <div class="dsizes">${DRINK_SIZES.map(ml => `<button class="dsize" data-act="drink" data-ml="${ml}" data-d="${d}" aria-label="${ml} ml ${esc(DRINKS[t].name)}">${svg(NI.fluid, 11)}${ml}</button>`).join('')}</div></section>`;
+    <div class="dsizes">${drinkSizes().map(ml => `<button class="dsize" data-act="drink" data-ml="${ml}" data-d="${d}" aria-label="${ml} ml ${esc(DRINKS[t].name)}">${svg(NI.fluid, 11)}${ml}</button>`).join('')}</div></section>`;
 }
 function amountText(e) {
   if (e.g == null) return e.est ? 'geschätzt' : 'Schnelleintrag';
@@ -984,6 +987,11 @@ function vEdit() {
           <div class="field three">${goalField('salt', 'Salz max g')}${goalField('fluid', 'Flüssigkeit l')}<div></div></div>
           <p class="hint" style="padding:0 14px 12px">Leere Felder rechnet die App selbst aus (grau = berechneter Wert): Eiweiß 1,6 g je kg, Fett 30 % der Kalorien, Kohlenhydrate der Rest, Flüssigkeit 35 ml je kg.</p>
         </div></section>
+      <section class="group"><div class="grouphead"><span class="grouptitle">Anzeige</span></div>
+        <div class="card">
+          <div class="field"><label>Ampel für kcal, Fett, Zucker, Salz: bis wie viel % vom Soll grün, gelb, orange, rot (darüber dunkelrot)</label><div class="four">${(pr.amp || AMPEL_STD).map((v, i) => `<input name="amp${i}" inputmode="numeric" aria-label="Grenze ${i + 1} in Prozent" value="${esc(v)}" style="border-left:6px solid ${AMPEL[i][2]}">`).join('')}</div></div>
+          <div class="field"><label for="pdr">Trink-Tasten in ml (mit Komma getrennt)</label><input id="pdr" name="drinks" inputmode="numeric" value="${esc((pr.drinks || DRINK_SIZES).join(', '))}"></div>
+        </div></section>
       <button class="primary">Speichern</button>
     </form>
       <section class="group"><div class="grouphead"><span class="grouptitle">Lebensmittel</span></div>
@@ -1228,7 +1236,10 @@ document.addEventListener('submit', async e => {
     const v = readForm(f), p = person(), kg = Math.round(num(v.kg) * 10) / 10;
     if (!(kg > 30 && kg < 300) || !(num(v.cm) > 100) || !(num(v.born) > 1900)) { toast('Bitte Geburtsjahr, Größe und Gewicht prüfen'); return; }
     const custom = {}; ['kcal', 'p', 'f', 'c', 'sugar', 'fiber', 'salt', 'fluid'].forEach(k => { const x = num(v['c_' + k]); if (x > 0) custom[k] = x; });
-    commit({ t: 'profile', p: p.id, profile: { sex: v.sex, born: num(v.born), cm: num(v.cm), kg, pal: num(v.pal), deficit: Math.min(40, Math.max(0, num(v.deficit))), targetKg: num(v.targetKg) }, custom }, true);
+    const amp = [0, 1, 2, 3].map(i => Math.round(num(v['amp' + i])));
+    if (!amp.every((x, i) => x > 0 && (i === 0 || x > amp[i - 1]))) { toast('Ampel-Grenzen bitte aufsteigend eintragen, z. B. 80, 90, 100, 115'); return; }
+    const drinks = String(v.drinks || '').split(/[,; ]+/).map(x => Math.round(num(x))).filter(x => x >= 20 && x <= 2000).slice(0, 8);
+    commit({ t: 'profile', p: p.id, profile: { amp, drinks: drinks.length ? drinks : DRINK_SIZES, sex: v.sex, born: num(v.born), cm: num(v.cm), kg, pal: num(v.pal), deficit: Math.min(40, Math.max(0, num(v.deficit))), targetKg: num(v.targetKg) }, custom }, true);
     if (Math.abs(kg - goalsOf(p).kg) >= 0.05 || !(view.weight[p.id] || {})[dkey()]) commit({ t: 'weight', p: p.id, day: dkey(), kg }, true);
     toast(`Gespeichert: Tagesziel ${fmtK(goalsOf().kcal)} kcal`); location.hash = '#/'; return;
   }

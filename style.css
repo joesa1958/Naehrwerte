@@ -244,3 +244,4 @@ button.star { font-size: 26px; color: #C29200; }
 .goalbox span { font-size: 15px; font-weight: 600; color: var(--accent-dark); }
 .goalbox b { font-size: 30px; line-height: 1; color: var(--accent-dark); white-space: nowrap; }
 .goalbox small { font-size: 15px; font-weight: 600; }
+.four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
