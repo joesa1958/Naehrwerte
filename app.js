@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 41;
+const APP_VERSION = 42;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1246,7 +1246,7 @@ function vSettings() {
         </div>
         ${store.error && conn ? `<p class="hint">Letzter Fehler: ${esc(store.error)}</p>` : ''}</section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Apple Health</span></div>
-        <div class="card"><div class="para">${h ? `Zuletzt übernommen: aktive Energie ${fmtK(num(h.activeKcal))} kcal${h.weightKg ? ', Gewicht ' + esc(fmtG(num(h.weightKg))) + ' kg' : ''} (${esc(h.date || '')}).${h.raw != null ? `<br><span class="hint">Datei naehrwerte-health-${esc(who())}.txt enthält: „${esc(h.raw) || 'leer'}“</span>` : h.src === 'json' ? '<br><span class="hint">(aus der alten .json-Datei)</span>' : ''}` : 'Noch keine Daten. Ein Kurzbefehl schreibt aktive Energie und Gewicht in die Dropbox-Datei <b>naehrwerte-health-' + esc(who()) + '.txt</b>.'}</div>
+        <div class="card"><div class="para">${h ? `Zuletzt übernommen: aktive Energie ${fmtK(num(h.activeKcal))} kcal${h.weightKg ? ', Gewicht ' + esc(fmtG(num(h.weightKg))) + ' kg' : ''} (${esc(h.date || '')}).${h.raw != null && !num(h.activeKcal) && !num(h.weightKg) ? `<br><span class="hint">In der Datei naehrwerte-health-${esc(who())}.txt wurden keine Werte gefunden. Inhalt: „${esc(h.raw.slice(0, 120)) || 'leer'}“</span>` : ''}` : 'Noch keine Daten. Ein Kurzbefehl schreibt aktive Energie und Gewicht in die Dropbox-Datei <b>naehrwerte-health-' + esc(who()) + '.txt</b>.'}</div>
           <a class="row" href="#/kurzbefehle"><span class="label">Kurzbefehle einrichten (Health, Trink-Erinnerung)</span><span class="chev">${I.chev}</span></a></div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Foto-Schätzung (Claude)</span></div>
         <div class="card"><div class="para">${claudeKey ? `Ein API-Schlüssel ist eingetragen (…${esc(claudeKey.slice(-4))}). Er liegt nur auf euren iPhones und in eurer Dropbox.` : 'Für die Foto-Schätzung einmal einen eigenen API-Schlüssel von console.anthropic.com eintragen (Menü „API Keys“). Jede Schätzung kostet ein paar Cent über dieses Konto.'}</div>
@@ -1934,41 +1934,39 @@ function vShortcuts() {
   return `<div class="screen">${miniBar(dkey())}<header class="top">${topBar('#/einstellungen')}<h1>Kurzbefehle</h1></header>
     <main class="content guide">
       <section class="group"><div class="grouphead"><span class="grouptitle">1 · Apple Health: aktive Energie und Gewicht</span></div><div class="card"><div class="para">
-        <p>Der Kurzbefehl schreibt zwei Zeilen in eine Textdatei in deiner Dropbox, zum Beispiel:</p>
-        <pre>Energie: 12.5
-3.75
-…
-Gewicht: 82.3</pre>
-        <p>${esc(APP_NAME)} liest diese Datei beim Öffnen. Voraussetzung: Die <b>Dropbox-App</b> ist auf dem iPhone installiert (dann erscheint Dropbox in der Dateien-App).</p>
+        <p>Der Kurzbefehl liest Gewicht und aktive Energie aus Apple Health und schreibt sie in eine Textdatei in eurer Dropbox. ${esc(APP_NAME)} liest diese Datei beim Öffnen.</p>
+        <p>Voraussetzungen: Die <b>Dropbox-App</b> ist auf dem iPhone installiert (dann erscheint Dropbox in der Dateien-App). Und in den iPhone-<b>Einstellungen → Apps → Kurzbefehle → Erweitert</b> ist <b>„Teilen großer Datenmengen erlauben“</b> eingeschaltet (sonst bricht der Kurzbefehl bei den vielen Energie-Werten ab).</p>
         <p class="gstep"><b>A · Kurzbefehl anlegen</b></p>
         <ol><li>App <b>Kurzbefehle</b> öffnen → unten <b>Kurzbefehle</b> → oben rechts <b>+</b>.</li>
         <li>Oben auf den Namen tippen → <b>Umbenennen</b> → „${esc(APP_NAME)} Health“.</li></ol>
-        <p class="gstep"><b>B · Aktive Energie von heute</b></p>
+        <p class="gstep"><b>B · Letztes Gewicht</b></p>
         <ol><li>Unten in das Suchfeld „Health“ tippen → <b>Health-Messungen suchen</b> antippen.</li>
-        <li>Im Baustein auf den blauen Typ tippen → <b>Aktive Energie</b> wählen.</li>
-        <li>Auf das blaue Datum tippen → <b>ist heute</b> einstellen.</li>
-        <li><b>Gruppieren nach</b> und <b>Begrenzen</b> ausgeschaltet lassen. Dann kommen alle Einzelwerte von heute, ${esc(APP_NAME)} zählt sie selbst zusammen.</li></ol>
-        <p class="gstep"><b>C · Letztes Gewicht</b></p>
-        <ol><li>Noch einmal <b>Health-Messungen suchen</b> hinzufügen.</li>
-        <li>Typ → <b>Gewicht</b>. Den Datums-Filter mit dem roten Minus entfernen (oder „in den letzten 30 Tagen“).</li>
+        <li>Im Baustein auf den blauen Typ tippen → <b>Gewicht</b>.</li>
+        <li>Datum: <b>in den letzten 7 Tagen</b> (oder mehr, falls du dich seltener wiegst).</li>
         <li><b>Sortieren nach</b> → <b>Startdatum</b>, <b>Reihenfolge</b> → <b>Neueste zuerst</b>.</li>
         <li><b>Begrenzen</b> einschalten → <b>1</b> Health-Messung.</li></ol>
+        <p class="gstep"><b>C · Aktive Energie von heute</b></p>
+        <ol><li>Noch einmal <b>Health-Messungen suchen</b> hinzufügen (unter den Gewicht-Baustein).</li>
+        <li>Typ → <b>Aktivitätsenergie</b> (je nach iPhone auch „Aktive Energie“ oder „Active Calories“).</li>
+        <li>Datum: <b>ist heute</b>.</li>
+        <li><b>Gruppieren nach</b> und <b>Begrenzen</b> ausgeschaltet lassen. Dann kommen alle Einzelwerte von heute – ${esc(APP_NAME)} zählt sie selbst zusammen.</li></ol>
+        <p class="hint">Wichtig: Der Baustein muss „Health-Messungen <b>suchen</b>“ heißen. Wird er verschoben, macht das iPhone daraus manchmal „Health-Messungen <b>filtern</b>“ mit dem Gewicht als Eingabe – dann liefert er nichts. In dem Fall die Eingabe-Variable im Baustein antippen und <b>Löschen</b>, dann steht wieder „suchen“ da.</p>
         <p class="gstep"><b>D · Text zusammenbauen</b></p>
         <ol><li>Baustein <b>Text</b> hinzufügen.</li>
         <li>In das Textfeld tippen und <b>Energie: </b> schreiben (mit Leerzeichen).</li>
-        <li>Jetzt <b>nicht</b> abtippen, sondern einsetzen: In der Leiste über der Tastatur auf <b>Variable auswählen</b> tippen, dann auf den <b>ersten</b> Baustein „Health-Messungen“ (Aktive Energie) tippen. Es erscheint ein blaues Feld „Health-Messungen“.</li>
+        <li>Nicht abtippen, sondern einsetzen: In der Leiste über der Tastatur auf <b>Variable auswählen</b> tippen, dann auf den Baustein mit der <b>Aktivitätsenergie</b> tippen. Es erscheint ein blaues Feld „Health-Messungen“.</li>
         <li>Zeilenumbruch (Return), dann <b>Gewicht: </b> schreiben.</li>
-        <li>Wieder <b>Variable auswählen</b> → diesmal den <b>zweiten</b> Baustein (Gewicht) antippen.</li></ol>
-        <p class="hint">Die eckigen Klammern oder Variablen-Namen nie selbst tippen – immer über „Variable auswählen“ einsetzen.</p>
+        <li>Wieder <b>Variable auswählen</b> → diesmal den Baustein mit dem <b>Gewicht</b> antippen.</li></ol>
+        <p class="hint">Die Datei sieht dann etwa so aus: „Energie: 0.27 0.53 … Gewicht: 99.501“. Das ist richtig so.</p>
         <p class="gstep"><b>E · In Dropbox sichern</b></p>
-        <ol><li>Baustein <b>Datei sichern</b> hinzufügen (Suchfeld: „sichern“). Er zeigt „Text sichern in …“.</li>
+        <ol><li>Baustein <b>Datei sichern</b> hinzufügen (Suchfeld: „sichern“).</li>
         <li>Auf den Pfeil <b>›</b> im Baustein tippen. <b>Fragen, wo gesichert werden soll</b> ausschalten.</li>
         <li>Auf den blauen Ordner tippen → <b>Dropbox</b> → <b>Apps</b> → <b>Wohnmobil-Checkliste</b> → <b>Öffnen</b>.</li>
         <li>Bei <b>Unterpfad</b> eintragen: <code>naehrwerte-health-${id}.txt</code></li>
         <li><b>Überschreiben, wenn Datei existiert</b> einschalten.</li></ol>
         <p class="gstep"><b>F · Ausprobieren</b></p>
-        <ol><li>Unten rechts auf ▶ tippen. Beim ersten Mal fragt das iPhone nach Health-Zugriff → <b>Erlauben</b> (Aktive Energie und Gewicht).</li>
-        <li>${esc(APP_NAME)} neu öffnen → unter <b>Einstellungen</b> steht dann „Zuletzt übernommen: aktive Energie … kcal, Gewicht … kg“.</li></ol>
+        <ol><li>Unten rechts auf ▶ tippen. Beim ersten Mal fragt das iPhone nach Health-Zugriff → <b>Erlauben</b>.</li>
+        <li>${esc(APP_NAME)} neu öffnen → unter <b>Einstellungen → Apple Health</b> steht dann „Zuletzt übernommen: aktive Energie … kcal, Gewicht … kg“.</li></ol>
         <p class="gstep"><b>G · Automatisch laufen lassen</b></p>
         <ol><li>In Kurzbefehle unten <b>Automation</b> → oben rechts <b>+</b> → <b>Tageszeit</b>.</li>
         <li>Uhrzeit z. B. 12:00, <b>Täglich</b>, <b>Sofort ausführen</b> wählen → <b>Weiter</b> → „${esc(APP_NAME)} Health“ antippen.</li>
