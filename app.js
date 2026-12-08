@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 37;
+const APP_VERSION = 38;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1425,74 +1425,145 @@ function vRezepte(d, ml) {
     <main class="content"><div id="rzlist">${rezListHtml(d, ml)}</div>
       <p class="hint">Die Rezepte-App wird nur gelesen, dort ändert sich nichts.</p></main></div>`;
 }
-const UNIT_G = { g: 1, gr: 1, gramm: 1, kg: 1000, ml: 1, l: 1000, liter: 1000, cl: 10, dl: 100, el: 15, essloffel: 15, tl: 5, teeloffel: 5, prise: 0.5, prisen: 0.5, msp: 0.5, messerspitze: 0.5,
+const UNIT_G = { g: 1, gr: 1, gramm: 1, kg: 1000, ml: 1, l: 1000, liter: 1000, cl: 10, dl: 100, el: 15, essloffel: 15, tl: 5, teeloffel: 5, prise: 0.5, prisen: 0.5, pr: 0.5, msp: 0.5, messerspitze: 0.5,
   tasse: 150, tassen: 150, becher: 200, glas: 200, dose: 400, dosen: 400, pck: 10, pckg: 10, packchen: 10, pack: 250, packung: 250, packungen: 250, bund: 50, zehe: 4, zehen: 4, scheibe: 30, scheiben: 30,
-  stange: 60, stangen: 60, stuck: 0, stk: 0, handvoll: 30, schuss: 10, spritzer: 3, blatt: 0.5, blatter: 0.5, zweig: 1, zweige: 1 };
+  stange: 60, stangen: 60, stuck: 0, stk: 0, handvoll: 30, schuss: 10, spritzer: 3, blatt: 0.5, blatter: 0.5, zweig: 1, zweige: 1, wurfel: 42, kopf: 1000, kopfe: 1000, schote: 5, schoten: 5 };
+/* Einheiten, deren Gewicht vom Lebensmittel abhängt: [Einheit, Wort im Namen, Gramm] */
+const UNIT_BY_NAME = [['stange', /lauch|porree/, 250], ['stange', /zimt|vanille/, 3], ['stange', /sellerie/, 40], ['schote', /vanille/, 3], ['schote', /chili|peperoni|pfefferschote/, 10], ['schote', /paprika/, 150],
+  ['wurfel', /bruhe|bouillon/, 10], ['kopf', /knoblauch/, 50], ['kopf', /salat|eisberg|endivie|radicchio/, 300], ['dose', /tomatenmark/, 70]];
+/* Stückgewichte, wenn im Rezept nur eine Anzahl steht (z. B. „3 Knoblauchzehen“) */
+const PIECE_G = [[/zehe/, 4], [/pfefferkorn|pimentkorn|wacholder/, 0.05], [/nelke/, 0.1], [/lorbeer/, 0.2], [/blute/, 0.5], [/vanilleschote|vanille/, 3], [/zimtstange|zimt/, 3],
+  [/(getrocknet|back|trocken|dorr)\w*\s*(pflaume|aprikose|feige)|(pflaume|aprikose|feige)\w*\s*getrocknet|backpflaume/, 8], [/dattel/, 15],
+  [/gemusezwiebel/, 250], [/schalotte/, 25], [/fruhlingszwiebel|lauchzwiebel/, 20], [/zwiebel/, 80], [/lauch|porree/, 250], [/mettwurst/, 100], [/gansekeule|ganseschenkel|entenkeule|entenbrust/, 400], [/gans(?!e?schmalz|efett)/, 4000], [/ente\b/, 2000],
+  [/rotkohl|blaukraut|weisskohl|weisskraut|wirsing/, 1000], [/brotchen|semmel/, 60], [/salatgurke|gurke/, 400], [/endivie|kopfsalat/, 400], [/sardelle/, 4], [/medaillon/, 60], [/beinscheibe/, 350], [/mozzarella/, 125], [/selleriestange|staudensellerie|stangensellerie|bleichsellerie/, 40], [/sellerie/, 500], [/hahnchenschenkel|hahnchenkeule/, 250], [/ei$|eier$/, 60], [/eigelb|eidotter/, 20], [/eiweiss|eiklar/, 35], [/chili|peperoni/, 10]];
 function parseQty(s) {
   s = String(s).replace(',', '.').trim();
   const fr = { '½': 0.5, '¼': 0.25, '¾': 0.75 }; if (fr[s] != null) return fr[s];
-  let m = s.match(/^(\d+)\s*([½¼¾])$/); if (m) return +m[1] + fr[m[2]];
+  let m = s.match(/^(\d+)\s+(\d+)\/(\d+)$/); if (m) return +m[1] + +m[2] / +m[3];
+  m = s.match(/^(\d+)\s*([½¼¾])$/); if (m) return +m[1] + fr[m[2]];
   m = s.match(/^(\d+)\/(\d+)$/); if (m) return +m[1] / +m[2];
   m = s.match(/^(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)$/); if (m) return (+m[1] + +m[2]) / 2;
   return parseFloat(s) || null;
 }
 function parseIng(t) {
-  let s = String(t).replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim(), qty = null, unit = null;
-  const m = s.match(/^(?:ca\.?\s*|etwa\s+)?(\d+\s*[½¼¾]|\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?|[½¼¾]|\d+\/\d+)\s*(.*)$/i);
+  let s = String(t), wt = 0;
+  const pw = s.match(/\((?:[^)]*?\s)?(\d+(?:[.,]\d+)?)\s*(kg|g)\b[^)]*\)/i); if (pw) wt = num(pw[1]) * (pw[2].toLowerCase() === 'kg' ? 1000 : 1); // „1 Gans (ca. 4 kg)“
+  s = s.replace(/,?\s*\(?\s*typ(?:e)?\.?\s*(\d{3,4})\s*\)?/i, ' Type $1') // Mehltype behalten: „Mehl (Typ 550)“
+    .replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
+  let qty = null, unit = null;
+  const m = s.match(/^(?:ca\.?\s*|etwa\s+)?(\d+\s+\d+\/\d+|\d+\/\d+|\d+\s*[½¼¾]|\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?|[½¼¾])\s*(.*)$/i);
   if (m) { qty = parseQty(m[1]); s = m[2]; }
-  const um = s.match(/^([A-Za-zÄÖÜäöüß.]+)\.?\s+(.+)$/) || s.match(/^(g|kg|ml|l|el|tl)(\s*)(.+)$/i);
-  if (um) { const k = norm(um[1]).replace(/\./g, ''); if (k in UNIT_G) { unit = k; s = um[3] || um[2]; } }
-  const name = s.split(/,| oder | zum | für /)[0].replace(/^(etwas|frische?[nrs]?|große?[nrs]?|kleine?[nrs]?|mittelgroße?[nrs]?|reife?[nrs]?)\s+/i, '').trim();
-  return { text: t, qty, unit, name };
+  const um = s.match(/^([A-Za-zÄÖÜäöüß.]+)\.?\s+(.+)$/);
+  if (um) { const k = norm(um[1]).replace(/\./g, ''); if (k in UNIT_G) { unit = k; s = um[2]; } }
+  const name = s.split(/,(?! type)(?!\d)| oder | zum | für /)[0].replace(/^(etwas|frische?[nrs]?|große?[nrs]?|kleine?[nrs]?|mittelgroße?[nrs]?|reife?[nrs]?|kalte?[nrs]?)\s+/i, '').trim();
+  return { text: t, qty, unit, name, wt };
 }
+function unitG(p) {
+  const k = norm(p.name);
+  for (const [u, re, g] of UNIT_BY_NAME) if (p.unit === u || p.unit === u + 'n' || p.unit === u + 'e') { if (re.test(k)) return g; }
+  return UNIT_G[p.unit] || 0;
+}
+function pieceG(name) { const k = norm(name); for (const [re, g] of PIECE_G) if (re.test(k)) return g; return 0; }
 function ingGrams(p, f) {
-  if (p.unit && UNIT_G[p.unit]) return (p.qty || 1) * UNIT_G[p.unit];
-  if (p.qty && f) { const po = portionsOf(f)[0]; return p.qty * (po && po.g ? po.g : 100); }
+  if (p.wt > 0 && !(p.unit && UNIT_G[p.unit])) return p.wt; // Gewicht in Klammern ist das Gesamtgewicht
+  if (p.unit && unitG(p)) return (p.qty || 1) * unitG(p);
+  if (p.qty) { const pg = pieceG(p.name); if (pg) return p.qty * pg; if (f) { const po = portionsOf(f)[0]; return p.qty * (po && po.g ? po.g : 100); } }
   return 0; // ohne Menge (Salz, Pfeffer …)
 }
 /* Grundzutaten: feste Zuordnung zu einfachen BLS-Einträgen (sonst landet „Butter“ beim Butterpilz) */
 const BASICS = {
   'salz': 'Speisesalz/Siedesalz/Tafelsalz', 'speisesalz': 'Speisesalz/Siedesalz/Tafelsalz', 'meersalz': 'Speisesalz/Siedesalz/Tafelsalz', 'jodsalz': 'Speisesalz jodiert/Jodsalz',
   'zucker': 'Zucker weiß (Raffinadezucker/Weißzucker)', 'kristallzucker': 'Zucker weiß (Raffinadezucker/Weißzucker)', 'weisser zucker': 'Zucker weiß (Raffinadezucker/Weißzucker)', 'brauner zucker': 'Zucker braun (Kandisfarin/Rohzucker)', 'rohrzucker': 'Zucker braun (Kandisfarin/Rohzucker)',
-  'mehl': 'Weizen Mehl, Type 405', 'weizenmehl': 'Weizen Mehl, Type 405', 'weizenmehl type 405': 'Weizen Mehl, Type 405', 'weizenmehl type 550': 'Weizen Mehl, Type 550', 'weizenmehl type 1050': 'Weizen Mehl, Type 1050', 'vollkornmehl': 'Weizen Vollkornmehl', 'weizenvollkornmehl': 'Weizen Vollkornmehl',
-  'dinkelmehl': 'Dinkel Mehl, Type 630', 'dinkelmehl type 630': 'Dinkel Mehl, Type 630', 'dinkelvollkornmehl': 'Dinkel Vollkornmehl',
+  'gelierzucker': 'Zucker weiß (Raffinadezucker/Weißzucker)', 'gelierzucker 2 1': 'Zucker weiß (Raffinadezucker/Weißzucker)', 'gelierzucker 1 1': 'Zucker weiß (Raffinadezucker/Weißzucker)',
+  'mehl': 'Weizen Mehl, Type 405', 'weizenmehl': 'Weizen Mehl, Type 405', 'vollkornmehl': 'Weizen Vollkornmehl', 'weizenvollkornmehl': 'Weizen Vollkornmehl', 'vollkorn weizenmehl': 'Weizen Vollkornmehl', 'emmer vollkornmehl': 'Emmer Vollkornmehl', 'emmervollkornmehl': 'Emmer Vollkornmehl', 'emmermehl': 'Emmer Vollkornmehl',
+  'dinkelmehl': 'Dinkel Mehl, Type 630', 'dinkelvollkornmehl': 'Dinkel Vollkornmehl', 'roggenmehl': 'Roggen Mehl, Type 1150', 'roggenvollkornmehl': 'Roggen Vollkornmehl', 'gerstenmehl': 'Gerste Mehl',
+  'hartweizenmehl': 'Hartweizen Grieß', 'hartweizengriess': 'Hartweizen Grieß', 'griess': 'Weichweizen Grieß', 'weichweizengriess': 'Weichweizen Grieß', 'spatzlemehl': 'Weizen Mehl, Type 405', 'dinnetemehl': 'Weizen Mehl, Type 550', 'dinnete mehl': 'Weizen Mehl, Type 550',
   'ei': 'Hühnerei roh', 'eier': 'Hühnerei roh', 'eigelb': 'Hühnerei Eigelb, roh', 'eidotter': 'Hühnerei Eigelb, roh', 'eiweiss': 'Hühnerei Eiklar, roh', 'eiklar': 'Hühnerei Eiklar, roh',
-  'milch': 'Vollmilch frisch, 3,5 % Fett, pasteurisiert', 'vollmilch': 'Vollmilch frisch, 3,5 % Fett, pasteurisiert', 'butter': 'Butter mild gesäuert', 'weiche butter': 'Butter mild gesäuert', 'kalte butter': 'Butter mild gesäuert',
-  'hefe': 'Backhefe frisch (Frischbackhefe)', 'frische hefe': 'Backhefe frisch (Frischbackhefe)', 'trockenhefe': 'Backhefe getrocknet (Trockenbackhefe)',
-  'zwiebel': 'Speisezwiebel roh', 'zwiebeln': 'Speisezwiebel roh', 'sahne': 'Schlagsahne mind. 30 % Fett', 'schlagsahne': 'Schlagsahne mind. 30 % Fett', 'saure sahne': 'Sauerrahm/Schmand, mind. 20 % Fett', 'schmand': 'Sauerrahm/Schmand, mind. 20 % Fett', 'creme fraiche': 'Sauerrahm/Creme fraiche, 30 % Fett',
-  'quark': 'Speisequark Magerstufe, Magerquark < 10 % Fett i. Tr.', 'magerquark': 'Speisequark Magerstufe, Magerquark < 10 % Fett i. Tr.', 'kartoffel': 'Kartoffel geschält, roh', 'kartoffeln': 'Kartoffel geschält, roh',
-  'hackfleisch': 'Rind Hackfleisch, roh', 'rinderhack': 'Rind Hackfleisch, roh', 'rinderhackfleisch': 'Rind Hackfleisch, roh', 'schweinehack': 'Schwein Hackfleisch, roh',
+  'milch': 'Vollmilch frisch, 3,5 % Fett, pasteurisiert', 'vollmilch': 'Vollmilch frisch, 3,5 % Fett, pasteurisiert', 'milch 1 5': 'Milch fettarm, frisch, 1,5 % Fett, pasteurisiert', 'fettarme milch': 'Milch fettarm, frisch, 1,5 % Fett, pasteurisiert', 'milch 3 5': 'Vollmilch frisch, 3,5 % Fett, pasteurisiert', 'buttermilch': 'Buttermilch',
+  'butter': 'Butter mild gesäuert', 'weiche butter': 'Butter mild gesäuert', 'kalte butter': 'Butter mild gesäuert',
+  'hefe': 'Backhefe frisch (Frischbackhefe)', 'frische hefe': 'Backhefe frisch (Frischbackhefe)', 'frischhefe': 'Backhefe frisch (Frischbackhefe)', 'trockenhefe': 'Backhefe getrocknet (Trockenbackhefe)',
+  'zwiebel': 'Speisezwiebel roh', 'zwiebeln': 'Speisezwiebel roh', 'gemusezwiebel': 'Speisezwiebel roh', 'rote zwiebel': 'Speisezwiebel roh', 'schalotte': 'Schalotte roh', 'schalotten': 'Schalotte roh', 'fruhlingszwiebel': 'Frühlingszwiebel/Lauchzwiebel, roh', 'lauchzwiebel': 'Frühlingszwiebel/Lauchzwiebel, roh',
+  'sahne': 'Schlagsahne mind. 30 % Fett', 'schlagsahne': 'Schlagsahne mind. 30 % Fett', 'saure sahne': 'Sauerrahm/Saure Sahne, mind. 10 % Fett', 'schmand': 'Sauerrahm/Schmand, mind. 20 % Fett', 'creme fraiche': 'Sauerrahm/Creme fraiche, 30 % Fett',
+  'quark': 'Speisequark Magerstufe, Magerquark < 10 % Fett i. Tr.', 'magerquark': 'Speisequark Magerstufe, Magerquark < 10 % Fett i. Tr.', 'speisequark 20': 'Speisequark Halbfettstufe, 20 % Fett i. Tr.', 'quark 20': 'Speisequark Halbfettstufe, 20 % Fett i. Tr.', 'speisequark 20 fett': 'Speisequark Halbfettstufe, 20 % Fett i. Tr.',
+  'kartoffel': 'Kartoffel geschält, roh', 'kartoffeln': 'Kartoffel geschält, roh',
+  'hackfleisch': 'Rind Hackfleisch, roh', 'hackfleisch gemischt': 'Schwein Hackfleisch, roh', 'gemischtes hackfleisch': 'Schwein Hackfleisch, roh', 'rinderhack': 'Rind Hackfleisch, roh', 'rinderhackfleisch': 'Rind Hackfleisch, roh', 'schweinehack': 'Schwein Hackfleisch, roh', 'schweinehackfleisch': 'Schwein Hackfleisch, roh',
+  'gehacktes rindfleisch': 'Rind Hackfleisch, roh', 'gehacktes schweinefleisch': 'Schwein Hackfleisch, roh', 'gehacktes': 'Schwein Hackfleisch, roh', 'lammhack': 'Lamm Muskelfleisch, roh', 'lammhackfleisch': 'Lamm Muskelfleisch, roh',
   'paniermehl': 'Paniermehl/Semmelbrösel/Semmelmehl', 'semmelbrosel': 'Paniermehl/Semmelbrösel/Semmelmehl', 'backpulver': 'Backpulver', 'speisestarke': 'Mais Stärke', 'starke': 'Mais Stärke', 'maisstarke': 'Mais Stärke',
-  'knoblauch': 'Knoblauch roh', 'knoblauchzehe': 'Knoblauch roh', 'knoblauchzehen': 'Knoblauch roh', 'tomate': 'Tomate roh', 'tomaten': 'Tomate roh', 'tomatenmark': 'Tomatenmark',
+  'knoblauch': 'Knoblauch roh', 'knoblauchzehe': 'Knoblauch roh', 'knoblauchzehen': 'Knoblauch roh', 'tomate': 'Tomate roh', 'tomaten': 'Tomate roh', 'tomatenmark': 'Tomatenmark', 'passierte tomaten': 'Tomaten passiert/Tomatenpüree', 'geschalte tomaten': 'Tomate geschält, Konserve',
   'karotte': 'Karotte/Möhre, roh', 'karotten': 'Karotte/Möhre, roh', 'mohre': 'Karotte/Möhre, roh', 'mohren': 'Karotte/Möhre, roh', 'paprika': 'Gemüsepaprika rot, roh', 'paprikaschote': 'Gemüsepaprika rot, roh',
-  'ol': 'Rapsöl/Rüböl', 'speiseol': 'Rapsöl/Rüböl', 'rapsol': 'Rapsöl/Rüböl', 'pflanzenol': 'Rapsöl/Rüböl', 'sonnenblumenol': 'Sonnenblumenöl', 'olivenol': 'Olivenöl', 'margarine': 'Pflanzenmargarine Vollfett, angereichert mit Vitaminen',
-  'mandeln': 'Mandel süß', 'gemahlene mandeln': 'Mandel süß', 'haselnusse': 'Haselnuss', 'gemahlene haselnusse': 'Haselnuss gemahlen', 'walnusse': 'Walnuss', 'walnusskerne': 'Walnuss',
+  'ol': 'Rapsöl/Rüböl', 'speiseol': 'Rapsöl/Rüböl', 'rapsol': 'Rapsöl/Rüböl', 'pflanzenol': 'Rapsöl/Rüböl', 'sonnenblumenol': 'Sonnenblumenöl', 'olivenol': 'Olivenöl', 'sesamol': 'Sesamöl', 'margarine': 'Pflanzenmargarine Vollfett, angereichert mit Vitaminen',
+  'schmalz': 'Schweinefett/Schweineschmalz', 'schweineschmalz': 'Schweinefett/Schweineschmalz', 'ganseschmalz': 'Gänsefett/Gänseschmalz', 'gansefett': 'Gänsefett/Gänseschmalz',
+  'mandeln': 'Mandel süß', 'gemahlene mandeln': 'Mandel süß', 'haselnusse': 'Haselnuss', 'gemahlene haselnusse': 'Haselnuss gemahlen', 'walnusse': 'Walnuss', 'walnusskerne': 'Walnuss', 'walnussmehl': 'Walnuss gemahlen', 'gemahlene walnusse': 'Walnuss gemahlen',
   'rosinen': 'Rosine/Sultanine (Weinbeere getrocknet)', 'sultaninen': 'Rosine/Sultanine (Weinbeere getrocknet)', 'zitrone': 'Zitrone roh', 'zitronensaft': 'Zitronensaft',
-  'apfel': 'Apfel roh', 'apfel roh': 'Apfel roh', 'reis': 'Reis poliert, roh', 'nudeln': 'Teigwaren eifrei, roh', 'spaghetti': 'Teigwaren eifrei, roh',
+  'apfel': 'Apfel roh', 'apfel roh': 'Apfel roh', 'reis': 'Reis poliert, roh', 'nudeln': 'Teigwaren eifrei, roh', 'spaghetti': 'Teigwaren eifrei, roh', 'penne': 'Teigwaren eifrei, roh', 'fusilli': 'Teigwaren eifrei, roh', 'makkaroni': 'Teigwaren eifrei, roh', 'farfalle': 'Teigwaren eifrei, roh', 'bandnudeln': 'Eierteigwaren roh', 'tagliatelle': 'Eierteigwaren roh', 'eiernudeln': 'Eierteigwaren roh', 'lasagneplatten': 'Eierteigwaren roh', 'gnocchi': 'Gnocchi roh',
+  'brokkoli': 'Broccoli roh', 'broccoli': 'Broccoli roh', 'rindergulasch': 'Rind Gulasch (Bug) roh', 'gulasch': 'Rind Gulasch (Bug) roh', 'schweinegulasch': 'Schwein Gulasch (Restbug) roh', 'schweineschnitzel': 'Schwein Schnitzel (Oberschale) roh', 'schnitzel': 'Schwein Schnitzel (Oberschale) roh', 'kalbsschnitzel': 'Kalb Schnitzel (Keule) roh',
+  'rum': 'Rum 37,5/40 % vol', 'huttenkase': 'Körniger Frischkäse mind. 20 % Fett i. Tr.', 'korniger frischkase': 'Körniger Frischkäse mind. 20 % Fett i. Tr.', 'mandelblattchen': 'Mandel süß', 'mandelstifte': 'Mandel süß', 'gehobelte mandeln': 'Mandel süß', 'ketchup': 'Tomatenketchup', 'tomatenketchup': 'Tomatenketchup',
+  'hahnchenschenkel': 'Hähnchen Oberschenkel, mit Haut, roh', 'hahnchenkeulen': 'Hähnchen Oberschenkel, mit Haut, roh', 'hahnchenkeule': 'Hähnchen Oberschenkel, mit Haut, roh', 'ziegenkase': 'Weichkäse aus Ziegenmilch, mind. 45 % Fett i. Tr.', 'ziegenfrischkase': 'Frischkäse aus Ziegenmilch, Natur, mind. 45 % Fett i. Tr.',
   'pfeffer': 'Pfeffer schwarz, getrocknet', 'kakao': 'Kakaopulver schwach entölt', 'kakaopulver': 'Kakaopulver schwach entölt', 'zartbitterschokolade': 'Zartbitter-/Halbbitterschokolade', 'schokolade': 'Schokolade',
-  'joghurt': 'Joghurt mild, mind. 3,5 % Fett', 'banane': 'Banane roh', 'bananen': 'Banane roh', 'erdbeeren': 'Erdbeere roh', 'spinat': 'Spinat roh', 'champignons': 'Champignon roh', 'zucchini': 'Zucchini roh',
-  'lachs': 'Lachs roh', 'hahnchenbrust': 'Hähnchen Brustfilet, roh', 'hahnchenbrustfilet': 'Hähnchen Brustfilet, roh', 'honig': 'Honig', 'haferflocken': 'Hafer Flocken', 'zarte haferflocken': 'Hafer Flocken', 'kernige haferflocken': 'Hafer Flocken', 'marmelade': 'Konfitüre extra', 'konfiture': 'Konfitüre extra',
-  'parmesan': 'Parmesan mind. 30 % Fett i. Tr.', 'mohn': 'Mohn', 'vanillezucker': 'Vanillezucker', 'vanillinzucker': 'Vanillinzucker', 'puderzucker': 'Puderzucker', 'gurke': 'Gurke roh',
-  'senf': 'Senf mittelscharf', 'petersilie': 'Petersilienblatt roh', 'schnittlauch': 'Schnittlauch roh', 'kokosraspeln': 'Kokos Fruchtfleisch, geraspelt, getrocknet', 'gemusebruhe': 'Gemüsebrühe', 'fleischbruhe': 'Fleischbrühe (Rind)', 'rinderbruhe': 'Fleischbrühe (Rind)'
+  'kuverture': 'Zartbitter-/Halbbitter-Kuvertüre', 'zartbitterkuverture': 'Zartbitter-/Halbbitter-Kuvertüre', 'zartbitter kuverture': 'Zartbitter-/Halbbitter-Kuvertüre', 'vollmilchkuverture': 'Vollmilchschokolade', 'vollmilch kuverture': 'Vollmilchschokolade',
+  'joghurt': 'Joghurt mild, mind. 3,5 % Fett', 'naturjoghurt': 'Joghurt mild, mind. 3,5 % Fett', 'naturjoghurt fettarm': 'Joghurt fettarm, mind. 1,5 % bis max. 1,8 % Fett', 'fettarmer joghurt': 'Joghurt fettarm, mind. 1,5 % bis max. 1,8 % Fett', 'joghurt fettarm': 'Joghurt fettarm, mind. 1,5 % bis max. 1,8 % Fett',
+  'banane': 'Banane roh', 'bananen': 'Banane roh', 'erdbeeren': 'Erdbeere roh', 'spinat': 'Spinat roh', 'champignons': 'Champignon roh', 'zucchini': 'Zucchini roh',
+  'lachs': 'Lachs roh', 'lachsfilet': 'Lachs roh', 'hahnchenbrust': 'Hähnchen Brustfilet, roh', 'hahnchenbrustfilet': 'Hähnchen Brustfilet, roh', 'huhnerklein': 'Hähnchen ganz, entbeint, mit Haut, roh', 'suppenhuhn': 'Hähnchen ganz, entbeint, mit Haut, roh',
+  'honig': 'Honig', 'haferflocken': 'Hafer Flocken', 'zarte haferflocken': 'Hafer Flocken', 'kernige haferflocken': 'Hafer Flocken', 'marmelade': 'Konfitüre extra', 'konfiture': 'Konfitüre extra',
+  'parmesan': 'Parmesan mind. 30 % Fett i. Tr.', 'mohn': 'Mohn', 'vanillezucker': 'Vanillezucker', 'vanillinzucker': 'Vanillinzucker', 'puderzucker': 'Puderzucker', 'gurke': 'Gurke roh', 'salatgurke': 'Gurke roh',
+  'senf': 'Senf mittelscharf', 'petersilie': 'Petersilienblatt roh', 'schnittlauch': 'Schnittlauch roh', 'basilikum': 'Basilikum roh', 'kokosraspeln': 'Kokos Fruchtfleisch, geraspelt, getrocknet', 'kokosmilch': 'Kokosmilch/Kokosnussmilch',
+  'gemusebruhe': 'Gemüsebrühe', 'bruhe': 'Gemüsebrühe', 'fleischbruhe': 'Fleischbrühe (Rind)', 'rinderbruhe': 'Fleischbrühe (Rind)', 'huhnerbruhe': 'Hühnerbrühe', 'bouillon': 'Gemüsebrühe',
+  'wasser': 'Trinkwasser', 'lauwarmes wasser': 'Trinkwasser', 'warmes wasser': 'Trinkwasser', 'kaltes wasser': 'Trinkwasser', 'mineralwasser': 'Natürliches Mineralwasser mit Kohlensäure',
+  'essig': 'Branntweinessig', 'branntweinessig': 'Branntweinessig', 'weinessig': 'Weinessig', 'rotweinessig': 'Weinessig', 'weissweinessig': 'Weinessig', 'krauteressig': 'Kräuteressig', 'apfelessig': 'Apfelessig',
+  'balsamico': 'Balsamicoessig', 'balsamicoessig': 'Balsamicoessig', 'aceto balsamico': 'Balsamicoessig', 'weisser balsamico': 'Balsamicoessig', 'heller balsamico': 'Balsamicoessig',
+  'weisswein': 'Weißwein trocken', 'trockener weisswein': 'Weißwein trocken', 'rotwein': 'Rotwein trocken', 'trockener rotwein': 'Rotwein trocken', 'kaffee': 'Kaffee (Getränk)', 'espresso': 'Kaffee (Getränk)', 'kaffee espresso': 'Kaffee (Getränk)',
+  'ingwer': 'Ingwer/Ingwerwurzel, roh', 'rotkohl': 'Rotkohl roh', 'blaukraut': 'Rotkohl roh', 'rotkraut': 'Rotkohl roh', 'weisskohl': 'Weißkohl roh', 'weisskraut': 'Weißkohl roh',
+  'sellerie': 'Knollensellerie roh', 'knollensellerie': 'Knollensellerie roh', 'staudensellerie': 'Bleichsellerie roh', 'selleriestange': 'Bleichsellerie roh', 'selleriestangen': 'Bleichsellerie roh', 'stangensellerie': 'Bleichsellerie roh', 'bleichsellerie': 'Bleichsellerie roh',
+  'lauch': 'Porree/Lauch, roh', 'porree': 'Porree/Lauch, roh', 'peperoni': 'Pfefferschote rot, roh', 'peperoni schote': 'Pfefferschote rot, roh', 'chili': 'Pfefferschote rot, roh', 'chilischote': 'Pfefferschote rot, roh', 'chili schote': 'Pfefferschote rot, roh', 'pfefferschote': 'Pfefferschote rot, roh',
+  'rucola': 'Rucola roh', 'ruccola': 'Rucola roh', 'rauke': 'Rucola roh', 'endivie': 'Endivie/Escariol, roh', 'endiviensalat': 'Endivie/Escariol, roh', 'kopfsalat': 'Kopfsalat roh',
+  'brotchen': 'Weizenbrötchen', 'semmel': 'Weizenbrötchen', 'sardellen': 'Sardelle roh', 'sardellenfilets': 'Sardelle roh', 'sardellenfilet': 'Sardelle roh',
+  'sauerkirschen': 'Sauerkirsche gezuckert, Konserve, abgetropft', 'backpflaumen': 'Pflaume getrocknet', 'getrocknete pflaumen': 'Pflaume getrocknet', 'trockenpflaumen': 'Pflaume getrocknet', 'getrocknete aprikosen': 'Aprikose getrocknet', 'aprikosen getrocknet': 'Aprikose getrocknet', 'getrocknete feigen': 'Feige getrocknet',
+  'weizenkorner': 'Weizen ganzes Korn, roh', 'roggenkorner': 'Roggen ganzes Korn, roh', 'dinkelkorner': 'Dinkel ganzes Korn, roh', 'kichererbsen': 'Kichererbse reif, gekocht', 'trockenerbsen': 'Erbse reif', 'getrocknete erbsen': 'Erbse reif', 'linsen': 'Linse reif',
+  'maronen': 'Edelkastanie/Marone, gekocht', 'esskastanien': 'Edelkastanie/Marone, gekocht', 'johannisbeeren': 'Johannisbeere rot, roh', 'datteln': 'Dattel getrocknet', 'medjool datteln': 'Dattel getrocknet',
+  'tafelspitz': 'Rind Hüfte, roh', 'rinderhufte': 'Rind Hüfte, roh', 'rindfleisch': 'Rind Hüfte, roh', 'roastbeef': 'Rind Roastbeef (Rücken) roh', 'beinscheibe': 'Rind Keule, roh', 'beinscheiben': 'Rind Keule, roh', 'rinderbeinscheibe': 'Rind Keule, roh', 'suppenfleisch': 'Rind Keule, roh',
+  'rehkeule': 'Reh Keule, roh', 'rehrucken': 'Reh Rücken, roh', 'lammkeule': 'Lamm Muskelfleisch, roh', 'lammfleisch': 'Lamm Muskelfleisch, roh',
+  'schweinelende': 'Schwein Filet/Lende, roh', 'schweinefilet': 'Schwein Filet/Lende, roh', 'schweinemedaillons': 'Schwein Filetmedaillon, roh',
+  'schinkenwurfel': 'Schwein Kochschinken, Kochpökelware', 'kochschinken': 'Schwein Kochschinken, Kochpökelware', 'speck': 'Schwein Speck, ohne Schwartenzug (S VII) roh', 'speckwurfel': 'Schwein Speck, ohne Schwartenzug (S VII) roh', 'pancetta': 'Schwein Speck, ohne Schwartenzug (S VII) roh', 'bauchspeck': 'Schwein Speck, ohne Schwartenzug (S VII) roh',
+  'ente': 'Ente Fleisch, mit Haut, roh', 'gans': 'Gans Fleisch, mit Haut, roh', 'ganse': 'Gans Fleisch, mit Haut, roh', 'gansekeulen': 'Gans Schenkel, mit Haut, roh', 'gansekeule': 'Gans Schenkel, mit Haut, roh', 'mettwurst': 'Mettwurst luftgetrocknet', 'mettwurste': 'Mettwurst luftgetrocknet',
+  'schafskase': 'Feta mind. 45 % Fett i. Tr.', 'feta': 'Feta mind. 45 % Fett i. Tr.', 'hirtenkase': 'Feta mind. 45 % Fett i. Tr.', 'doppelrahmfrischkase': 'Frischkäsezubereitung Natur, mind. 60 % Fett i. Tr.', 'frischkase': 'Frischkäsezubereitung Natur, mind. 60 % Fett i. Tr.',
+  'mozzarella': 'Mozzarella mind. 45 % Fett i. Tr.', 'buffelmozzarella': 'Mozzarella mind. 45 % Fett i. Tr.', 'geriebener kase': 'Emmentaler mind. 45 % Fett i. Tr.', 'reibekase': 'Emmentaler mind. 45 % Fett i. Tr.', 'emmentaler': 'Emmentaler mind. 45 % Fett i. Tr.', 'gouda': 'Gouda 48 % Fett i. Tr.', 'mascarpone': 'Mascarpone mind. 80 % Fett i. Tr.'
 };
+/* Gewürze, Kräuter, Triebmittel: nicht zählen (fast 0 kcal) – nie mit Gerichten wie „Zimtschnecken“ verknüpfen */
+const NOCOUNT = /(^|[^a-z])(zimt|vanille(?!zucker|pudding|eis|sauce|sosse)|vanilleschote|koriander|kreuzkummel|kummel|anis|sternanis|fenchelsamen|fenchel samen|thymian|rosmarin|dill|minze|pfefferminze|(?<!\w)krauter(?!essig|quark|butter|frischkase)|krauter der provence|oregano|majoran|muskat\w*|nelke\w*|lorbeer\w*|wacholder\w*|piment\w*|kardamom|paprikapulver|paprika edelsuss|paprika rosenscharf|edelsusspaprika|curry\w*|kurkuma|salbei|estragon|bohnenkraut|liebstockel|zitronenmelisse|chiliflocken|cayenne\w*|pfefferkorn\w*|schwarzer pfeffer|natron|hirschhornsalz|pottasche|anstellgut|sauerteig|roggensauerteig|zwiebelsuppe|krauterbutter? ?mischung|gewurz\w*|safran|zitronenschale|orangenschale|abrieb)($|[^a-z])/;
+function noCount(name) { const k = norm(name).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); return NOCOUNT.test(k) && !BASICS[k]; }
+/* Mehl nach Type: „Mehl Type 550“, „Weizenmehl 550“, „Roggenmehl Type 1150“ */
+function flourFood(k) {
+  if (!/mehl/.test(k)) return null;
+  const n = (k.match(/\b(405|550|630|812|815|997|1050|1150|1370|1600|1740)\b/) || [])[1];
+  if (/vollkorn/.test(k)) return /roggen/.test(k) ? 'Roggen Vollkornmehl' : /dinkel/.test(k) ? 'Dinkel Vollkornmehl' : /emmer/.test(k) ? 'Emmer Vollkornmehl' : 'Weizen Vollkornmehl';
+  if (!n) return null;
+  const g = /roggen/.test(k) ? 'Roggen' : /dinkel/.test(k) ? 'Dinkel' : 'Weizen', nm = g + ' Mehl, Type ' + n;
+  return basicIdx[nm] ? nm : null;
+}
 let basicIdx = null;
 function basicFood(name, loose) {
   if (!BLS) return null;
   if (!basicIdx) { basicIdx = {}; BLS.forEach(b => { basicIdx[b.name] = b; }); }
   let k = norm(name).replace(/\(.*?\)/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const fl = flourFood(k); if (fl) return blsFood('bls-' + basicIdx[fl].code);
   const tries = [k, k.replace(/(n|en|e|s)$/, '')]; if (loose) tries.push(k.split(' ').slice(-1)[0], k.split(' ')[0]);
   for (const t of tries) { const nm = BASICS[t]; if (nm && basicIdx[nm]) return blsFood('bls-' + basicIdx[nm].code); }
   return null;
 }
 function ingBest(name) {
+  const exact = basicFood(name); if (exact) return exact;
+  if (noCount(name)) return null;
   const bf = basicFood(name, true); if (bf) return bf;
   const k0 = norm(name), first = k0.split(' ')[0].replace(/(en|n|e)$/, '');
   const seen = new Set(), list = [...searchBls(name, 150), ...(first.length >= 3 ? searchBls(first, 150) : [])].filter(f => !seen.has(f.id) && seen.add(f.id));
   if (!list.length) return null;
-  const BAD = ['gekocht', 'gebraten', 'gedunstet', 'eintopf', 'suppe', 'salat', 'bolognese', 'kuchen', 'torte', ' mit ', 'konserve', 'gebacken', 'frittiert', 'uberbacken', 'bratling', 'platzchen', 'sauce', 'sosse', 'pulver', 'mehl', 'sprossen', 'keimling'];
+  // fertige Gerichte bei Rohzutaten stark abwerten
+  const BAD = ['gekocht', 'gebraten', 'gedunstet', 'geschmort', 'gegrillt', 'eintopf', 'suppe', 'salat', 'bolognese', 'kuchen', 'torte', ' mit ', ' in ', ' und ', 'konserve', 'gebacken', 'frittiert', 'uberbacken', 'bratling', 'platzchen', 'sauce', 'sosse', 'pulver', 'mehl', 'sprossen', 'keimling',
+    'paniert', 'puree', 'creme', 'krem', 'dip', 'schnecke', 'eis)', 'eiscreme', 'pizza', 'auflauf', 'gratin', 'ragout', 'marinade', 'gezuckert', 'kandiert', 'gesusst', 'teig)', 'radler', 'pudding', 'kompott', 'gefullt', 'zubereitung', 'nach art', 'tiefgefroren'];
   const w0 = k0.split(' ')[0], sc = f => { const k = norm(f.name); let x = 0; if (k.startsWith(first)) x += 4; if (k === k0 || k.startsWith(k0 + ' ')) x += 5; else if (k.split(' ')[0] === w0) x += 3; if (/\b(roh|reif|getrocknet|natur)\b/.test(k)) x += 3;
-    BAD.forEach(w => { if (k.includes(w) && !k0.includes(w.trim())) x -= 3; }); return x - k.length / 40; };
-  return list.sort((a, b) => sc(b) - sc(a))[0];
+    if (!k.startsWith(k0)) BAD.forEach(w => { if (k.includes(w) && !k0.includes(w.trim())) x -= 6; }); return x - k.length / 40; };
+  const best = list.sort((a, b) => sc(b) - sc(a))[0];
+  return sc(best) < 0 ? null : best; // nichts Brauchbares: lieber nicht zählen als ein falsches Gericht
 }
 function ingCandidates(name, cur) {
   const ids = []; if (cur) ids.push(cur);
@@ -1506,10 +1577,9 @@ function rzInit(d, ml, rid) {
   const x = (rezepte || []).find(y => y.id === rid); if (!x) return null;
   const map = view.ingMap || {};
   const rows = x.ingredients.filter(t => !/:\s*$/.test(t)).map(t => {
-    const p = parseIng(t), k = norm(p.name);
+    const p = parseIng(t), k = '2:' + norm(p.name); // „2:“ = Zuordnung ab Version 38 (ältere automatische Fehlzuordnungen werden nicht mehr benutzt)
     let fid = map[k];
-    if (fid && fid.startsWith('bls-')) { const bf = basicFood(p.name), cur = foodAny(fid); if (bf && cur && bf.id !== fid && norm(cur.name).split(/[^a-z]+/)[0] !== norm(bf.name).split(/[^a-z]+/)[0]) fid = bf.id; } // frühere Fehlzuordnung (z. B. Butter → Butterpilz) korrigieren
-    if (fid === undefined) { const c = p.qty == null && !p.unit ? null : ingBest(p.name); fid = c ? c.id : ''; } // ohne Menge (Salz, Pfeffer) nicht zählen
+    if (fid === undefined) { const c = p.qty == null && !p.unit && !p.wt ? null : ingBest(p.name); fid = c ? c.id : ''; } // ohne Menge (Salz, Pfeffer) nicht zählen
     const f = fid ? foodAny(fid) : null, g = f ? Math.round(ingGrams(p, f)) : 0;
     return { ...p, key: k, food: fid || '', g };
   });
