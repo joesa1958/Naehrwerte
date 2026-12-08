@@ -351,3 +351,5 @@ button.star { font-size: 26px; color: #C29200; }
 .mghint { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: 2px; }
 .mghint i { display: inline-block; width: 18px; height: 8px; border-radius: 3px; border: 1px dashed rgba(28,36,33,.35); background: rgba(28,36,33,.05); }
 @media (prefers-color-scheme: dark) { .mghint i { border-color: rgba(255,255,255,.35); } }
+.newcombo .label { display: inline-flex; align-items: center; gap: 8px; color: var(--accent); font-weight: 600; }
+.newcombo .label svg { width: 18px; height: 18px; }

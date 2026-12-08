@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 46;
+const APP_VERSION = 47;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1345,9 +1345,10 @@ function comboList(d, ml, q) {
   if (q) { const toks = norm(q).split(' ').filter(Boolean); list = list.filter(c => toks.every(t => norm(c.name).includes(t))); }
   const sc = c => ((c.byMeal || {})[ml] || 0) * 3 + (c.used || 0);
   list.sort((a, b) => sc(b) - sc(a) || a.name.localeCompare(b.name, 'de'));
-  if (!list.length) return '';
+  if (!list.length && q) return '';
+  const neu = q ? '' : `<a class="row newcombo" href="#/mahlzeit/${d}/${ml}/leer"><span class="label">${I.plus} Neue Mahlzeit zusammenstellen</span><span class="chev">${I.chev}</span></a>`;
   return `<section class="group"><div class="grouphead"><span class="grouptitle">Unsere Mahlzeiten</span></div><div class="card">${list.map(c => `<div class="row food"><a class="listtext" href="#/mahlzeit/${d}/${ml}/${encodeURIComponent(c.id)}"><span class="fname">${I.bowl} ${esc(c.name)}</span><span class="liststat">${c.items.length} ${c.items.length === 1 ? 'Zutat' : 'Zutaten'} · ${fmtK(comboVals(c).kcal)} kcal</span></a>
-    <button class="qadd" data-act="comboAdd" data-id="${esc(c.id)}" aria-label="${esc(c.name)} eintragen">${I.plus}</button></div>`).join('')}</div></section>`;
+    <button class="qadd" data-act="comboAdd" data-id="${esc(c.id)}" aria-label="${esc(c.name)} eintragen">${I.plus}</button></div>`).join('')}${neu}</div></section>`;
 }
 let combo = null; // Entwurf auf der Mahlzeit-Seite
 function comboDraft(r) {
