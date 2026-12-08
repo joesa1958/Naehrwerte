@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 20;
+const APP_VERSION = 21;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -753,7 +753,17 @@ function vAnalyse(d) {
 }
 
 /* ---------- Eintragen ---------- */
-let searchText = '', offRes = null, offBusy = false, offErr = '';
+let searchText = '', offRes = null, offBusy = false, offErr = '', offQ = '', offT = null;
+const offMem = new Map();
+/* Open Food Facts automatisch mitsuchen (nach kurzer Tipp-Pause); ältere Antworten werden verworfen */
+async function runOff(q) {
+  if (!q || q.length < 3) return;
+  if (offMem.has(q)) { offRes = { q, list: offMem.get(q) }; refreshResults(); return; }
+  offQ = q; offBusy = true; offErr = ''; refreshResults();
+  try { const list = await offSearch(q); offMem.set(q, list); list.forEach(f => { if (!view.foods[f.id]) offCache[f.id] = f; }); if (offQ === q) offRes = { q, list }; }
+  catch (err) { if (offQ === q) offErr = navigator.onLine === false ? 'Keine Verbindung zum Internet' : err.message; }
+  if (offQ === q) { offBusy = false; refreshResults(); }
+}
 /* Zuletzt/Häufig je Person: aus dem eigenen Tagebuch (letzte 120 Tage). Lebensmittel und Favoriten sind gemeinsam. */
 let statsCache = {};
 function myStats() {
@@ -800,7 +810,9 @@ function addResults(d, ml) {
       ${!BLS ? '<div class="card"><div class="empty">Lebensmittel werden geladen …</div></div>' : bls.length ? `<div class="card">${bls.map(f => foodRow(f, d, ml)).join('')}</div>` : '<div class="card"><div class="empty">Nichts gefunden</div></div>'}</section>
     <section class="group"><div class="grouphead"><span class="grouptitle">Markenprodukte (Open Food Facts)</span></div>
       ${offRes && offRes.q === q ? (offRes.list.length ? `<div class="card">${offRes.list.map(f => foodRow(f, d, ml)).join('')}</div>` : '<div class="card"><div class="empty">Kein Produkt gefunden</div></div>')
-        : `<button class="dashed" data-act="offSearch" ${offBusy ? 'disabled' : ''}>${I.search} ${offBusy ? 'Suche läuft …' : `„${esc(q)}“ bei Open Food Facts suchen`}</button>`}
+        : offBusy && offQ === q ? '<div class="card"><div class="empty"><span class="spinner"></span> Suche bei Open Food Facts …</div></div>'
+        : q.length < 3 ? '<div class="card"><div class="empty">Ab 3 Buchstaben wird hier mitgesucht</div></div>'
+        : `<button class="dashed" data-act="offSearch">${I.search} ${offErr ? 'Nochmal versuchen' : `„${esc(q)}“ bei Open Food Facts suchen`}</button>`}
       ${offErr ? `<p class="hint">${esc(offErr)}</p>` : ''}</section>
     <a class="dashed" href="#/lebensmittel/neu/${d}/${ml}">${I.plus} „${esc(q)}“ als eigenes Lebensmittel anlegen</a>`;
 }
@@ -1736,13 +1748,7 @@ document.addEventListener('click', async e => {
       render(); toast(`${ys.length} ${ys.length === 1 ? 'Eintrag' : 'Einträge'} von gestern übernommen`); break;
     }
     case 'pause': commit({ t: 'pause', p: who(), day: r.d, on: b.dataset.on === '1' }); break;
-    case 'offSearch': {
-      const q = searchText.trim(); if (!q) break;
-      offBusy = true; offErr = ''; refreshResults();
-      try { offRes = { q, list: await offSearch(q) }; offRes.list.forEach(f => { if (!view.foods[f.id]) offCache[f.id] = f; }); }
-      catch (err) { offErr = navigator.onLine === false ? 'Keine Verbindung zum Internet' : err.message; }
-      offBusy = false; refreshResults(); break;
-    }
+    case 'offSearch': runOff(searchText.trim()); break;
     case 'quickSave': case 'quickUpdate': {
       const v = readForm($('#quickform')), kcal = num(v.kcal);
       if (!(kcal > 0)) { toast('Bitte die Kalorien eingeben'); break; }
@@ -1779,7 +1785,7 @@ document.addEventListener('input', e => {
   if (t.id === 'rq') { rezQ = t.value; const r = route(), el = $('#rzlist'); if (el) el.innerHTML = rezListHtml(r.d, r.ml); }
   if (t.id === 'zq') { zutatQ = t.value; const r = route(), el = $('#zlist'); if (el) el.innerHTML = zutatListHtml(r.d, r.ml); }
   if (t.id === 'eq') { est.q = t.value; const el = $('#estlist'); if (el) el.innerHTML = estListHtml(); }
-  if (t.id === 'q') { searchText = t.value; offErr = ''; clearTimeout(searchT); searchT = setTimeout(refreshResults, 120); }
+  if (t.id === 'q') { searchText = t.value; offErr = ''; clearTimeout(searchT); searchT = setTimeout(refreshResults, 120); clearTimeout(offT); const q = t.value.trim(); offT = setTimeout(() => { if (searchText.trim() === q) runOff(q); }, 700); }
   if (t.id === 'grams' && amt) {
     amt.g = num(t.value);
     const c = currentFood(); if (!c) return;
