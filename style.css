@@ -233,3 +233,9 @@ button.star { font-size: 26px; color: #C29200; }
 .scanline { position: absolute; left: 10%; right: 10%; top: 50%; height: 2px; background: #E5484D; box-shadow: 0 0 8px #E5484D; }
 .scanmsg { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px; color: #fff; font-size: 14px; text-align: center; background: linear-gradient(transparent, rgba(0,0,0,.6)); }
 .addform .textbtn { min-height: 44px; }
+
+/* Tagesziel im Profil */
+.goalbox { margin: 4px 14px 10px; padding: 12px 16px; border-radius: 16px; background: var(--accent-soft); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.goalbox span { font-size: 15px; font-weight: 600; color: var(--accent-dark); }
+.goalbox b { font-size: 30px; line-height: 1; color: var(--accent-dark); white-space: nowrap; }
+.goalbox small { font-size: 15px; font-weight: 600; }

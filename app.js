@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 6;
+const APP_VERSION = 7;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -236,7 +236,7 @@ function currentKg(p) {
   return last ? num(W[last]) : num(p.profile.kg);
 }
 function goalsOf(p = person()) {
-  const pr = p.profile, kg = currentKg(p), bmr = bmrOf(pr, kg), tdee = bmr * num(pr.pal || 1.4);
+  const pr = p.profile, kg = p._kg || currentKg(p), bmr = bmrOf(pr, kg), tdee = bmr * num(pr.pal || 1.4);
   const floor = Math.max(bmr, pr.sex === 'w' ? 1200 : 1500);
   const kcal = Math.round(Math.max(tdee * (1 - num(pr.deficit) / 100), floor) / 10) * 10;
   const auto = { kcal, p: Math.round(1.6 * kg), f: Math.round(kcal * 0.3 / 9), sugar: 50, fiber: 30, salt: 6, fluid: Math.round(35 * kg / 100) / 10 };
@@ -792,6 +792,7 @@ function previewRows(d, f, g, entry) {
       <span class="pval">${fmt(b)} → <b style="color:${textColor(ca)}">${fmt(a)}</b></span></div>`;
   }).join('');
 }
+const nutGridInner = v => `<div><b>${fmtK(v.kcal)}</b><span>kcal</span></div><div><b>${fmtG(v.f)}</b><span>Fett g</span></div><div><b>${fmtG(v.c)}</b><span>KH g</span></div><div><b>${fmtG(v.sugar)}</b><span>Zucker g</span></div><div><b>${fmtG(v.fiber)}</b><span>Ballast. g</span></div><div><b>${fmtG(v.p)}</b><span>Eiweiß g</span></div>`;
 function amountInner(d, f, entry) {
   const a = amt, unit = f.unit || 'g', v = entryVals({ n: f.n, g: a.g, unit });
   return `<section class="units">${[...portionsOf(f), { n: 'g', g: null }].map(p => `<button class="unitbtn ${a.u === p.n ? 'on' : ''}" data-act="unit" data-u="${esc(p.n)}" data-g="${p.g || ''}">${p.n === 'g' ? (unit === 'ml' ? 'Milliliter' : 'Gramm') : esc(p.n)}<small>${p.g ? fmtG(p.g) + ' ' + unit : 'frei'}</small></button>`).join('')}</section>
@@ -799,7 +800,7 @@ function amountInner(d, f, entry) {
       <button class="cbtn" data-act="step" data-dir="-1" aria-label="Weniger">−</button>
       <div class="cval">${a.u === 'g' ? `<input id="grams" inputmode="decimal" value="${esc(fmtG(a.g))}" aria-label="Menge in ${unit}"><small>${unit}</small>` : `<b>${fmtQ(a.q)}</b><small>${esc(a.u)} · ${fmtG(a.g)} ${unit}</small>`}</div>
       <button class="cbtn" data-act="step" data-dir="1" aria-label="Mehr">+</button></section>
-    <section class="nutgrid card"><div><b>${fmtK(v.kcal)}</b><span>kcal</span></div><div><b>${fmtG(v.f)}</b><span>Fett g</span></div><div><b>${fmtG(v.c)}</b><span>KH g</span></div><div><b>${fmtG(v.sugar)}</b><span>Zucker g</span></div><div><b>${fmtG(v.fiber)}</b><span>Ballast. g</span></div><div><b>${fmtG(v.p)}</b><span>Eiweiß g</span></div></section>
+    <section class="nutgrid card">${nutGridInner(v)}</section>
     <section class="card preview"><div class="ahead">Danach</div>${previewRows(amtDay || d, f, a.g, entry)}</section>`;
 }
 function vAmount(d, ml, fid, entry) {
@@ -921,8 +922,26 @@ function vHistory(d) {
 
 /* ---------- Bearbeiten: Profil und Ziele ---------- */
 const PALS = [[1.2, 'kaum Bewegung'], [1.4, 'wenig'], [1.6, 'mittel'], [1.8, 'viel']];
+function goalBox(p) {
+  const g = goalsOf(p), fc = forecast(p), own = !!(p.custom || {}).kcal;
+  return `<div class="goalbox"><span>Dein Tagesziel${own ? ' (eigener Wert)' : ''}</span><b>${fmtK(g.kcal)} <small>kcal</small></b></div>
+    <p class="hint" style="padding:0 14px 12px">Empfohlen sind 15–20 % Unterdeckung. Grundumsatz ${fmtK(g.bmr)} kcal, Gesamtumsatz ${fmtK(g.tdee)} kcal, berechnet ${fmtK(g.auto.kcal)} kcal (nie unter ${fmtK(g.floor)}).${fc ? ` Zielgewicht etwa am ${esc(dparse(fc.date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }))} (rund ${fmtG(fc.perWeek)} kg pro Woche).` : ''}</p>`;
+}
+/* Profil-Formular live nachrechnen, ohne zu speichern */
+function draftPerson() {
+  const f = $('#profform'); if (!f) return null;
+  const v = readForm(f), p = person(), custom = {};
+  ['kcal', 'p', 'f', 'c', 'sugar', 'fiber', 'salt', 'fluid'].forEach(k => { const x = num(v['c_' + k]); if (x > 0) custom[k] = x; });
+  const kg = num(v.kg);
+  return { ...p, _kg: kg > 30 && kg < 300 ? kg : 0, profile: { ...p.profile, sex: v.sex, born: num(v.born) || p.profile.born, cm: num(v.cm) || p.profile.cm, pal: num(v.pal), deficit: Math.min(40, Math.max(0, num(v.deficit))), targetKg: num(v.targetKg) }, custom };
+}
+function profPreview() {
+  const d = draftPerson(); if (!d) return;
+  const g = goalsOf(d), box = $('#goalbox'); if (box) box.innerHTML = goalBox(d);
+  ['kcal', 'p', 'f', 'c', 'sugar', 'fiber', 'salt', 'fluid'].forEach(k => { const i = $('#g' + k); if (i) i.placeholder = k === 'fluid' ? fmtG(g.auto[k]) : fmtK(g.auto[k] ?? g[k]); });
+}
 function vEdit() {
-  const p = person(), pr = p.profile, g = goalsOf(p), c = p.custom || {}, h = healthOf(p.id), fc = forecast(p);
+  const p = person(), pr = p.profile, g = goalsOf(p), c = p.custom || {}, h = healthOf(p.id);
   const goalField = (k, lb) => `<div><label for="g${k}">${lb}</label><input id="g${k}" name="c_${k}" inputmode="decimal" value="${c[k] ? esc(fmtG(c[k])) : ''}" placeholder="${esc(k === 'fluid' ? fmtG(g.auto[k]) : fmtK(g.auto[k] ?? g[k]))}"></div>`;
   return `<div class="screen">
     ${miniBar(dkey())}
@@ -935,7 +954,7 @@ function vEdit() {
           ${h && h.weightKg ? `<p class="hint" style="padding:0 14px 8px">Gewicht kommt aus Apple Health (${esc(fmtG(num(h.weightKg)))} kg${h.weightDate ? ', ' + esc(dayShort(h.weightDate)) : ''}).</p>` : ''}
           <div class="field"><label>Aktivität (PAL)</label><div class="seg4">${PALS.map(([v, l]) => `<button type="button" class="${num(pr.pal) === v ? 'on' : ''}" data-act="pset" data-k="pal" data-v="${v}">${String(v).replace('.', ',')}<small>${l}</small></button>`).join('')}</div><input type="hidden" name="pal" value="${pr.pal}"></div>
           <div class="field three"><div><label for="pd">Unterdeckung %</label><input id="pd" name="deficit" inputmode="numeric" value="${esc(pr.deficit)}"></div><div><label for="pt">Zielgewicht kg</label><input id="pt" name="targetKg" inputmode="decimal" value="${num(pr.targetKg) ? esc(fmtG(num(pr.targetKg))) : ''}"></div><div></div></div>
-          <p class="hint" style="padding:0 14px 12px">Empfohlen sind 15–20 % Unterdeckung. Grundumsatz ${fmtK(g.bmr)} kcal, Gesamtumsatz ${fmtK(g.tdee)} kcal, Tagesziel <b>${fmtK(g.auto.kcal)} kcal</b> (nie unter ${fmtK(g.floor)}).${fc ? ` Zielgewicht etwa am ${esc(dparse(fc.date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }))}.` : ''}</p>
+          <div id="goalbox">${goalBox(p)}</div>
         </div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Sollwerte</span></div>
         <div class="card">
@@ -956,7 +975,7 @@ function vEdit() {
 function vLogin() {
   const code = isStandalone() || (lsGet('verifier', null) && !lsGet('withRedirect', false));
   return `<div class="screen"><div class="login">
-    <img src="apple-touch-icon.png?v=2" alt="" style="width:96px;height:96px;border-radius:22px">
+    <img src="apple-touch-icon.png?v=${APP_VERSION}" alt="" style="width:96px;height:96px;border-radius:22px">
     <h2 style="margin:0;font-size:28px">${APP_NAME}</h2>
     <p class="sub" style="max-width:320px">Das Tagebuch liegt in eurer Dropbox. Ohne Verbindung wird nichts angezeigt.</p>
     <a class="primary" data-act="login" href="${esc(loginHref(!isStandalone()))}" ${isStandalone() ? 'target="_blank" rel="noopener"' : ''} style="max-width:340px">Verbindung zur Dropbox herstellen</a>
@@ -1144,8 +1163,8 @@ document.addEventListener('click', async e => {
       else commit({ t: 'set', p: who(), day: r.d, id, patch: { name, n, meal: amtMeal || (dayEntries(r.d).find(x => x.id === id) || {}).meal } }, true);
       location.hash = dayHref(r.d); break;
     }
-    case 'funit': { const f = $('#foodform'); f.querySelector('[name="unit"]').value = b.dataset.unit; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); break; }
-    case 'pset': { const f = $('#profform'); f.querySelector(`[name="${b.dataset.k}"]`).value = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); break; }
+    case 'funit': { const f = $('#foodform'); f.querySelector('[name="unit"]').value = b.dataset.unit; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); profPreview(); break; }
+    case 'pset': { const f = $('#profform'); f.querySelector(`[name="${b.dataset.k}"]`).value = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); profPreview(); break; }
     case 'foodSave': saveFood(b); break;
     case 'foodDel': foodDel = true; render(); break;
     case 'foodDelNo': foodDel = false; render(); break;
@@ -1162,13 +1181,14 @@ function refreshResults() { const r = route(), c = $('#results'); if (r.v === 'a
 let searchT = null;
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.closest && t.closest('#profform')) profPreview();
   if (t.id === 'q') { searchText = t.value; offErr = ''; clearTimeout(searchT); searchT = setTimeout(refreshResults, 120); }
   if (t.id === 'grams' && amt) {
     amt.g = num(t.value);
     const c = currentFood(); if (!c) return;
     const box = $('.preview'); if (box) box.innerHTML = '<div class="ahead">Danach</div>' + previewRows(amtDay || route().d, c.f, amt.g, c.e);
     const v = entryVals({ n: c.f.n, g: amt.g, unit: c.f.unit }), ng = $('.nutgrid');
-    if (ng) ng.innerHTML = `<div><b>${fmtK(v.kcal)}</b><span>kcal</span></div><div><b>${fmtG(v.sugar)}</b><span>Zucker g</span></div><div><b>${fmtG(v.fiber)}</b><span>Ballast. g</span></div><div><b>${fmtG(v.p)}</b><span>Eiweiß g</span></div>`;
+    if (ng) ng.innerHTML = nutGridInner(v);
     const b = $('.bottom .primary'); if (b) b.textContent = (c.e ? 'Speichern' : 'Eintragen') + ' · ' + fmtK(c.f.n[0] * amt.g / 100) + ' kcal';
   }
 });
