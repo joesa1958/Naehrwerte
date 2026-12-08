@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 45;
+const APP_VERSION = 46;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -884,7 +884,7 @@ function vAnalyse(d) {
   const mk = ids => sumVals(all.filter(e => ids.includes(mealId(e.meal)))).kcal, MAXP = 50;
   const mealGuide = [['Frühstück', ['frueh'], 25, 30, 'orange'], ['Mittag', ['mittag'], 30, 35, 'gruen'], ['Abend', ['abend'], 25, 30, 'blau'], ['Zwischendurch', MEALS.filter(m => !m.anchor).map(m => m.id), 0, 15, 'gelb']].map(([n, ids, lo, hi, c]) => {
     const v = mk(ids), pc = g.kcal > 0 ? v / g.kcal * 100 : 0;
-    return `<div class="mgrow"><span class="mgname">${n}</span><span class="mgtrack"><em style="left:${lo / MAXP * 100}%;width:${(hi - lo) / MAXP * 100}%"></em><span style="width:${Math.min(100, pc / MAXP * 100)}%;background:${FARBEN[c][1]}"></span></span><span class="mgval">${fmtK(v)} <small>${r0(pc)} %</small></span></div>`;
+    return `<div class="mgrow"><span class="mgname">${n}</span><span class="mgtrack"><em style="left:${lo / MAXP * 100}%;width:${(hi - lo) / MAXP * 100}%"></em><span style="width:${Math.min(100, pc / MAXP * 100)}%;background:${FARBEN[c][1]}"></span></span><span class="mgval"><b>${fmtK(v)}</b><small>/${lo ? fmtK(g.kcal * lo / 100) + '–' + fmtK(g.kcal * hi / 100) : '≤' + fmtK(g.kcal * hi / 100)}</small></span></div>`;
   }).join('');
   const miss = Math.max(0, g.fluid - s.fluid);
   const fluidSegs = [{ n: 'Getränke', v: s.drink / 1000, c: '#8EC5E8', l: fmtG(s.drink / 1000) + ' l' }, { n: 'aus Lebensmitteln', v: s.foodWater / 1000, c: '#C7E0F6', l: fmtG(s.foodWater / 1000) + ' l' }, { n: 'fehlt', v: miss, c: 'var(--line2)', l: fmtG(miss) + ' l' }];

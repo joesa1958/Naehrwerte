@@ -340,7 +340,7 @@ button.star { font-size: 26px; color: #C29200; }
 @media print { #toast { display: none !important; } }
 /* Kalorien je Mahlzeit: Richtwert-Spannen */
 .mguide { margin-top: 10px; display: grid; gap: 5px; }
-.mgrow { display: grid; grid-template-columns: 92px 1fr 78px; align-items: center; gap: 8px; font-size: 12px; }
+.mgrow { display: grid; grid-template-columns: 92px 1fr 104px; align-items: center; gap: 8px; font-size: 12px; }
 .mgname { color: var(--muted); }
 .mgtrack { position: relative; height: 6px; border-radius: 3px; background: var(--track); }
 .mgtrack > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; opacity: .55; }
