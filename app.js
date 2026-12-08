@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 34;
+const APP_VERSION = 35;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -686,11 +686,12 @@ function route() {
   switch (h[0]) {
     case 'tag': return { v: 'day', d };
     case 'analyse': return { v: 'analyse', d };
-    case 'neu': return { v: 'add', d, ml };
+    case 'neu': return { v: 'add', d, ml, grp: h[3] || '' };
     case 'scan': return { v: 'scan', d, ml };
     case 'schnell': return { v: 'quick', d, ml };
     case 'menge': return { v: 'amount', d, ml, food: h[3] };
     case 'eintrag': return { v: 'entry', d, id: h[2] };
+    case 'gruppe': return { v: 'group', d, id: (h[2] || '').split('?')[0] };
     case 'lebensmittel': return h[1] ? { v: 'food', id: h[1], d: isDay(h[2]) ? h[2] : '', ml: h[3] || '', ean: h[4] || '' } : { v: 'foods' };
     case 'verlauf': return { v: 'history', d };
     case 'bearbeiten': return { v: 'edit' };
@@ -765,6 +766,35 @@ function entryRow(e, d) {
   return `<a class="row entry${sl ? ' sug' : ''}" ${sl ? `style="--sug:${sl[1]}" title="Zucker ${sl[2]}"` : ''} href="#/eintrag/${d}/${encodeURIComponent(e.id)}"><span class="listtext"><span class="fname">${esc(e.name)}</span><span class="liststat">${e.grpName ? esc(e.grpName) + ' · ' : ''}${esc(amountText(e))}</span></span><span class="kcal">${e.est ? '≈ ' : ''}${fmtK(v.kcal)}</span></a>`;
 }
 
+/* Gerichte (Mahlzeit, Rezept, Foto) erscheinen als EIN Eintrag; die Zutaten bleiben einzelne Einträge mit gleichem grp */
+function groupItems(es) {
+  const out = [], by = {};
+  es.forEach(e => { if (!e.grp || e.grp.startsWith('f-')) { out.push(e); return; } const k = e.grp; if (!by[k]) { by[k] = { grp: k, name: e.grpName || 'Mahlzeit', items: [] }; out.push(by[k]); } by[k].items.push(e); });
+  return out.map(x => x.items && x.items.length === 1 && !x.items[0].grpName ? x.items[0] : x);
+}
+function groupRow(x, d) {
+  const v = sumVals(x.items), lim = goalsOf().sugar, pct = lim > 0 ? v.sugar / lim * 100 : 0, sl = lim > 0 ? SUGAR_STEPS.find(y => pct <= y[0]) : null;
+  const g = x.items.reduce((a, e) => a + (e.g || 0), 0), amt = x.items[0].grpAmt;
+  return `<a class="row entry grp${sl ? ' sug' : ''}" ${sl ? `style="--sug:${sl[1]}"` : ''} href="#/gruppe/${d}/${encodeURIComponent(x.grp)}"><span class="listtext"><span class="fname">${esc(x.name)}</span><span class="liststat">${amt ? esc(amt) + ' · ' : ''}${x.items.length} Zutaten${g ? ' · ' + fmtG(g) + ' g' : ''}</span></span><span class="kcal">${x.items.some(e => e.est) ? '≈ ' : ''}${fmtK(v.kcal)}</span></a>`;
+}
+const GRP_Q = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
+function vGroup(d, grp) {
+  const items = dayEntries(d).filter(e => e.grp === grp); if (!items.length) return vMissing(dayHref(d));
+  const e0 = items[0], v = sumVals(items), q = e0.grpQ || 1;
+  return `<div class="screen">${miniBar(d)}<header class="top">${topBar(dayHref(d))}<div class="titlerow"><h1 class="foodtitle">${esc(e0.grpName || 'Mahlzeit')}</h1>${mealSelect(amtMeal || mealId(e0.meal), 'grpMeal')}</div>
+      <div class="sub">${esc(e0.grpAmt || '')}${e0.grpAmt ? ' · ' : ''}${esc(dayLabel(d))}</div></header>
+    <main class="content">
+      <section class="nutgrid card">${nutGridInner(v)}</section>
+      <div class="card"><div class="field"><label>Menge ändern (alle Zutaten zusammen)</label><div class="units">${GRP_Q.map(([f, l]) => `<button type="button" class="unitbtn ${Math.abs(f - q) < 0.01 ? 'on' : ''}" data-act="grpQ" data-f="${f}"><span>${l}</span><small>${e0.grpU === 'p' ? 'Portion' + (f > 1 ? 'en' : '') : '× so viel'}</small></button>`).join('')}</div></div></div>
+      <section class="group"><div class="grouphead"><span class="grouptitle">Zutaten – antippen zum Ändern</span></div>
+        <div class="mlist card">${items.map(e => swipeWrap(e, d, entryRow({ ...e, grpName: '' }, d))).join('')}</div></section>
+      <a class="dashed" href="#/neu/${d}/${mealId(e0.meal)}/${encodeURIComponent(grp)}">${I.plus} Zutat ergänzen</a>
+      <div class="btnrow" style="padding:12px 0">${grpDelAsk ? `<button class="secondary danger" data-act="grpDel">Wirklich ganz löschen</button><button class="secondary" data-act="grpDelNo">Behalten</button>` : `<button class="secondary danger" data-act="grpDelAsk">Ganzes Gericht löschen</button>`}</div>
+    </main></div>`;
+}
+let grpDelAsk = false;
+function grpEntries(d, grp) { return dayEntries(d).filter(e => e.grp === grp); }
+
 /* ---------- Startseite ---------- */
 function vDay(d) {
   const all = dayEntries(d), prev = dadd(d, -1), next = dadd(d, 1), y = dayEntries(prev);
@@ -781,7 +811,7 @@ function vDay(d) {
         const es = all.filter(e => mealId(e.meal) === m.id), s = sumVals(es), ys = y.filter(e => mealId(e.meal) === m.id);
         return `<section class="mealcard" style="${mealStyle(m)}"><div class="mhead"><span class="mname">${m.name}</span>
           <span class="msum">${es.length ? (es.some(e => e.est) ? '≈ ' : '') + fmtK(s.kcal) + ' kcal' : ''}</span><a class="iconbtn small mplus" href="#/neu/${d}/${m.id}" aria-label="${m.name} eintragen">${I.plus}</a></div>
-          ${es.length ? `<div class="mlist">${es.map(e => swipeWrap(e, d, entryRow(e, d))).join('')}</div>${es.filter(e => e.g != null).length >= 2 ? `<a class="mlink" href="#/mahlzeit/${d}/${m.id}/neu">${I.bowl} Als Mahlzeit speichern</a>` : ''}`
+          ${es.length ? `<div class="mlist">${groupItems(es).map(x => x.items ? swipeWrap({ id: 'g:' + x.grp, meal: x.items[0].meal }, d, groupRow(x, d)) : swipeWrap(x, d, entryRow(x, d))).join('')}</div>${es.filter(e => e.g != null).length >= 2 ? `<a class="mlink" href="#/mahlzeit/${d}/${m.id}/neu">${I.bowl} Als Mahlzeit speichern</a>` : ''}`
             : ys.length ? `<button class="mempty" data-act="likeYesterday" data-meal="${m.id}">Wie gestern: ${esc(ys.map(e => e.name).slice(0, 2).join(', '))}${ys.length > 2 ? ' …' : ''} (${fmtK(sumVals(ys).kcal)} kcal)</button>`
             : `<a class="mempty" href="#/neu/${d}/${m.id}">+ eintragen</a>`}</section>`;
       }).join('')}
@@ -908,7 +938,8 @@ function wheelMark(w, id) {
 function wheelApply(w, id) {
   if (w.dataset.cur === id) return;
   w.dataset.cur = id; wheelMark(w, id);
-  if (w.dataset.wheel === 'addMeal') { const r = route(); history.replaceState(null, '', `#/neu/${r.d}/${id}`); lastRouteKey = JSON.stringify(route()); document.querySelectorAll('.tools a').forEach(a => { a.href = a.getAttribute('href').replace(/\/[a-z]+$/, '/' + id); }); }
+  if (w.dataset.wheel === 'addMeal') { const r = route(); history.replaceState(null, '', `#/neu/${r.d}/${id}${r.grp ? '/' + encodeURIComponent(r.grp) : ''}`); lastRouteKey = JSON.stringify(route()); document.querySelectorAll('.tools a').forEach(a => { a.href = a.getAttribute('href').replace(/\/[a-z]+$/, '/' + id); }); }
+  else if (w.dataset.wheel === 'grpMeal') { const r = route(); if (r.v === 'group') { const items = grpEntries(r.d, r.id); items.forEach((e, i) => commit({ t: 'set', p: who(), day: r.d, id: e.id, patch: { meal: id } }, true)); toast('In ' + meal(id).name + ' verschoben'); } }
   else amtMeal = id;
 }
 let wheelT = null;
@@ -1240,7 +1271,7 @@ function render() {
   const sy = key === lastRouteKey ? window.scrollY : 0;
   if (r.v !== 'scan') stopScan();
   const html = !connected() ? vLogin() : !person() ? vWho()
-    : r.v === 'add' ? vAdd(r.d, r.ml) : r.v === 'amount' ? vAmount(r.d, r.ml, r.food) : r.v === 'entry' ? entryView(r)
+    : r.v === 'add' ? vAdd(r.d, r.ml) : r.v === 'amount' ? vAmount(r.d, r.ml, r.food) : r.v === 'entry' ? entryView(r) : r.v === 'group' ? vGroup(r.d, r.id)
     : r.v === 'quick' ? vQuick(r.d, r.ml) : r.v === 'scan' ? vScan(r.d, r.ml) : r.v === 'foods' ? vFoods() : r.v === 'food' ? vFood(r.id, r.d, r.ml, r.ean)
     : r.v === 'combo' ? vCombo(r) : r.v === 'combos' ? vCombos() : r.v === 'rezepte' ? vRezepte(r.d, r.ml) : r.v === 'rezept' ? vRezept(r.d, r.ml, r.id)
     : r.v === 'estimate' ? vEstimate(r.d, r.ml) : r.v === 'foto' ? vFoto(r.d, r.ml) : r.v === 'report' ? vReport(r.mon) : r.v === 'shortcuts' ? vShortcuts() : r.v === 'zutat' ? vZutat(r.d, r.ml)
@@ -1338,11 +1369,12 @@ function comboRefresh() {
   const p = $('#cprev'); if (p) p.innerHTML = '<div class="ahead">Danach</div>' + previewRowsVals(r.d, v);
   const b = $('#cbtn'); if (b) b.textContent = 'Eintragen · ' + fmtK(v.kcal) + ' kcal';
 }
-function comboEntries(c, ml, fac) {
-  return c.items.filter(it => it.g > 0).map(it => ({ id: uid(), meal: ml, food: it.food, name: it.name, g: Math.round(it.g * fac * 10) / 10, u: it.u && it.u !== 'g' ? it.u : 'g', q: it.u && it.u !== 'g' ? Math.round((it.q || 1) * fac * 2) / 2 || 0.5 : 1, unit: it.unit || 'g', n: it.n, grp: c.id, grpName: c.name || 'Mahlzeit' }));
+function comboEntries(c, ml, fac, amt, q) {
+  const grp = (c.id || 'c') + '~' + uid(), gq = amt || fmtQ(Math.round(fac * 2) / 2 || fac) + ' Portion' + (fac > 1 ? 'en' : '');
+  return c.items.filter(it => it.g > 0).map(it => ({ id: uid(), meal: ml, food: it.food, name: it.name, g: Math.round(it.g * fac * 10) / 10, u: it.u && it.u !== 'g' ? it.u : 'g', q: it.u && it.u !== 'g' ? Math.round((it.q || 1) * fac * 2) / 2 || 0.5 : 1, unit: it.unit || 'g', n: it.n, grp, grpName: c.name || 'Mahlzeit', grpQ: q === null ? 1 : q === undefined ? fac : q, grpU: q === null ? 'x' : 'p', grpAmt: gq }));
 }
-function comboEnter(c, d, ml, fac = 1) {
-  const es = comboEntries(c, ml, fac); if (!es.length) { toast('Keine Zutaten mit Menge'); return false; }
+function comboEnter(c, d, ml, fac = 1, amt, q) {
+  const es = comboEntries(c, ml, fac, amt, q); if (!es.length) { toast('Keine Zutaten mit Menge'); return false; }
   commit({ t: 'addCombo', p: who(), day: d, meal: ml, id: c.id, es }, true);
   toast(`${c.name || 'Mahlzeit'}: ${fmtK(sumVals(es).kcal)} kcal eingetragen`);
   return true;
@@ -1711,6 +1743,9 @@ document.addEventListener('click', e => {
 }, true);
 function swipeMove(s, patch, moveTo) {
   swipeClose();
+  if (s.dataset.id.startsWith('g:')) { const d = s.dataset.d, items = grpEntries(d, s.dataset.id.slice(2));
+    items.forEach((e, i) => commit({ t: 'set', p: who(), day: d, id: e.id, patch, moveTo: moveTo || null }, i < items.length - 1));
+    toast(moveTo && moveTo !== d ? 'Verschoben auf ' + dayLabel(moveTo) : 'Verschoben'); return; }
   const d = s.dataset.d, id = s.dataset.id;
   commit({ t: 'set', p: who(), day: d, id, patch, moveTo: moveTo || null }, false);
   toast(moveTo && moveTo !== d ? 'Verschoben auf ' + dayLabel(moveTo) : 'Verschoben');
@@ -1794,8 +1829,10 @@ function readForm(f) { return Object.fromEntries(new FormData(f).entries()); }
 function newEntry(f, ml, a) {
   return { id: uid(), meal: ml, food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: Math.round(a.g * 10) / 10, u: a.u, q: a.q, unit: f.unit || 'g', n: nOf(f) };
 }
+let addGrp = null; // „Zutat ergänzen“ in einem Gericht: neue Einträge kommen in diese Gruppe
 function addEntryFor(d, ml, f, a) {
   const e = newEntry(f, ml, a);
+  if (addGrp && addGrp.d === d) { const g0 = grpEntries(d, addGrp.grp)[0]; if (g0) Object.assign(e, { grp: g0.grp, grpName: g0.grpName, grpAmt: g0.grpAmt, grpQ: g0.grpQ, meal: g0.meal }); }
   commit({ t: 'add', p: who(), day: d, e, copy: view.foods[f.id] || f.drink ? null : foodCopy(f) }, true);
   return e;
 }
@@ -1837,7 +1874,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, r = route();
   if (a === 'login') { if (!rememberLogin(!isStandalone())) { e.preventDefault(); toast('Einen Moment …'); } return; }
-  if (b.tagName === 'INPUT' || b.tagName === 'SELECT' || b.tagName === 'FORM' || ['code', 'search', 'ean', 'profile', 'quick', 'addMeal', 'amtMeal', 'amtDay', 'rzFood', 'fotoFood', 'fotoAdd', 'swMeal', 'swDay'].includes(a)) return;
+  if (b.tagName === 'INPUT' || b.tagName === 'SELECT' || b.tagName === 'FORM' || ['code', 'search', 'ean', 'profile', 'quick', 'addMeal', 'amtMeal', 'amtDay', 'rzFood', 'fotoFood', 'fotoAdd', 'grpMeal', 'swMeal', 'swDay'].includes(a)) return;
   e.preventDefault();
   switch (a) {
     case 'refresh': sync(true); break;
@@ -1865,7 +1902,7 @@ document.addEventListener('click', async e => {
       if (!ok.length || !(fr > 0)) { toast(ok.length ? 'Bitte eine Menge wählen' : 'Bitte mindestens eine Zutat zuordnen'); break; }
       rz.rows.forEach(x => { if (x.key && (view.ingMap || {})[x.key] !== x.food) commit({ t: 'ingMap', key: x.key, food: x.food }, true); });
       const c = { id: 'rz-' + rz.rid, name: rz.name, items: ok.map(x => { const f = foodAny(x.food); return { food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: x.g, u: 'g', q: 1, unit: f.unit || 'g', n: nOf(f) }; }) };
-      const ml = amtMeal || r.ml; if (comboEnter(c, r.d, ml, fr)) { rz = null; location.hash = dayHref(r.d); } break;
+      const ml = amtMeal || r.ml, lab = rz.eatG > 0 ? fmtG(rz.eatG) + ' g' : fmtQ(rz.eat) + ' Portion' + (rz.eat > 1 ? 'en' : ''); if (comboEnter(c, r.d, ml, fr, lab, rz.eatG > 0 ? null : rz.eat)) { rz = null; location.hash = dayHref(r.d); } break;
     }
     case 'rzTake': {
       if (!rz) break; const ok = rz.rows.filter(x => x.food && x.g > 0);
@@ -1891,7 +1928,16 @@ document.addEventListener('click', async e => {
       toast(`${rows.length} Teile eingetragen · ≈ ${fmtK(v.kcal)} kcal`); foto = { busy: false, img: '', res: null, rows: null, err: '' }; location.hash = dayHref(r.d); break; }
     case 'fotoDel': foto.rows.splice(+b.dataset.i, 1); render(); break;
     case 'fotoStep': { const x = foto.rows[+b.dataset.i]; if (!x) break; x.g = Math.max(0, Math.round((x.g + +b.dataset.d) / 5) * 5); const inp = document.querySelector(`.fg[data-i="${b.dataset.i}"]`); if (inp) inp.value = fmtG(x.g); fotoSumRefresh(); break; }
-    case 'swDel': { const s = b.closest('.swipe'); commit({ t: 'del', p: who(), day: s.dataset.d, id: s.dataset.id }, false); toast('Gelöscht'); break; }
+    case 'grpQ': { const items = grpEntries(r.d, r.id); if (!items.length) break; const old = items[0].grpQ || 1, f = +b.dataset.f, k = f / old; if (Math.abs(k - 1) < 0.001) break;
+      const amt = items[0].grpU === 'p' ? fmtQ(f) + ' Portion' + (f > 1 ? 'en' : '') : '';
+      items.forEach((e, i) => commit({ t: 'set', p: who(), day: r.d, id: e.id, patch: { g: e.g != null ? Math.round(e.g * k * 10) / 10 : e.g, q: e.u && e.u !== 'g' ? Math.round((e.q || 1) * k * 2) / 2 || 0.5 : e.q, n: e.g == null ? nOf(e).map(x => Math.round(x * k * 10) / 10) : e.n, grpQ: f, grpAmt: amt } }, i < items.length - 1));
+      toast('Menge geändert'); break; }
+    case 'grpDelAsk': grpDelAsk = true; render(); break;
+    case 'grpDelNo': grpDelAsk = false; render(); break;
+    case 'grpDel': { const items = grpEntries(r.d, r.id); items.forEach((e, i) => commit({ t: 'del', p: who(), day: r.d, id: e.id }, i < items.length - 1)); grpDelAsk = false; toast('Gelöscht'); location.hash = dayHref(r.d); break; }
+    case 'swDel': { const s0 = b.closest('.swipe'); if (s0.dataset.id.startsWith('g:')) { swipeClose(); const items = grpEntries(s0.dataset.d, s0.dataset.id.slice(2)); items.forEach((e, i) => commit({ t: 'del', p: who(), day: s0.dataset.d, id: e.id }, i < items.length - 1)); toast('Gelöscht'); break; } }
+    // eslint-disable-next-line no-fallthrough
+    case 'swDelOne': { const s = b.closest('.swipe'); commit({ t: 'del', p: who(), day: s.dataset.d, id: s.dataset.id }, false); toast('Gelöscht'); break; }
     case 'print': window.print(); break;
     case 'keySave': { const k = ($('#ckey').value || '').trim(); if (!/^sk-ant-/.test(k)) { toast('Der Schlüssel beginnt mit „sk-ant-“'); break; } claudeKey = k; lsSet('claudeKey', k);
       try { await dbxPutJson('/naehrwerte-claude.json', { key: k }); toast('Gespeichert, gilt auch auf dem anderen iPhone'); } catch (err) { toast('Auf diesem iPhone gespeichert'); } render(); break; }
@@ -1916,7 +1962,7 @@ document.addEventListener('click', async e => {
     case 'addEntry': {
       const c = currentFood(); if (!c || !(amt.g > 0)) { toast('Bitte eine Menge eingeben'); break; }
       const ml = amtMeal || r.ml; addEntryFor(r.d, ml, c.f, amt); searchText = ''; offRes = null;
-      toast(`${c.f.name}: ${fmtK(c.f.n[0] * amt.g / 100)} kcal eingetragen`); location.hash = dayHref(r.d); break;
+      toast(`${c.f.name}: ${fmtK(c.f.n[0] * amt.g / 100)} kcal eingetragen`); location.hash = addGrp && addGrp.d === r.d ? '#/gruppe/' + r.d + '/' + encodeURIComponent(addGrp.grp) : dayHref(r.d); break;
     }
     case 'saveEntry': {
       const c = currentFood(); if (!c || !(amt.g > 0)) { toast('Bitte eine Menge eingeben'); break; }
@@ -1926,7 +1972,7 @@ document.addEventListener('click', async e => {
     case 'quickAdd': {
       const f = foodAny(id); if (!f) break; const ml = r.ml, a2 = lastAmount(f);
       addEntryFor(r.d, ml, { ...f, n: nOf(f) }, a2); searchText = ''; offRes = null;
-      toast(`${f.name}: ${amtLabel(a2, f.unit)} eingetragen`); location.hash = dayHref(r.d); break;
+      toast(`${f.name}: ${amtLabel(a2, f.unit)} eingetragen`); location.hash = addGrp && addGrp.d === r.d ? '#/gruppe/' + r.d + '/' + encodeURIComponent(addGrp.grp) : dayHref(r.d); break;
     }
     case 'delAsk': delAsk = true; render(); break;
     case 'delNo': delAsk = false; render(); break;
@@ -2002,6 +2048,7 @@ document.addEventListener('change', e => {
   if (a === 'amtDay' && isDay(t.value)) { amtDay = t.value <= dkey() ? t.value : dkey(); refreshAmount(); }
   if (a === 'rzFood' && rz) { const x = rz.rows[+t.dataset.i]; x.food = t.value; const f = t.value ? foodAny(t.value) : null; if (f && !x.g) x.g = Math.round(ingGrams(x, f)); render(); }
   if (a === 'fotoFood' && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.food = t.value; fotoSumRefresh(); } }
+  if (a === 'grpMeal') { const r = route(); if (r.v === 'group') { const items = grpEntries(r.d, r.id); items.forEach((e, i) => commit({ t: 'set', p: who(), day: r.d, id: e.id, patch: { meal: t.value } }, true)); amtMeal = null; } }
   if (a === 'swMeal') { const s = t.closest('.swipe'); swipeMove(s, { meal: t.value }); }
   if (a === 'swDay' && isDay(t.value)) { const s = t.closest('.swipe'); const to = t.value <= dkey() ? t.value : dkey(); if (to !== s.dataset.d) swipeMove(s, {}, to); }
   if ((t.id === 'labelin' || t.id === 'labelin2') && t.files && t.files[0]) {
@@ -2080,7 +2127,7 @@ async function boot() {
   if (connected()) setTimeout(() => loadBls().catch(() => {}), 1200); // vorab laden, damit die Suche sofort antwortet
 }
 let lastDay = dkey();
-window.addEventListener('hashchange', () => { closeEanScan();
+window.addEventListener('hashchange', () => { closeEanScan(); { const rr = route(); if (rr.v === 'add' && rr.grp) addGrp = { d: rr.d, grp: rr.grp }; else if (!['add', 'amount', 'scan', 'food'].includes(rr.v)) addGrp = null; if (rr.v !== 'group') grpDelAsk = false; }
   const r = route(), prev = lastRouteKey ? JSON.parse(lastRouteKey) : {};
   if (!['amount', 'entry', 'quick', 'combo', 'estimate', 'foto'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id) { amt = null; amtMeal = null; amtDay = null; }
   if (r.v !== 'food') foodDel = false;
