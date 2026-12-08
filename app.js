@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 30;
+const APP_VERSION = 31;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1104,7 +1104,10 @@ function vEdit() {
   return `<div class="screen">
     ${miniBar(dkey())}
     <header class="top">${topBar('#/')}<h1>Bearbeiten</h1></header>
-    <main class="content"><form id="profform" data-act="profile">
+    <main class="content">
+      <section class="group"><div class="grouphead"><span class="grouptitle">Schriftgröße für ${esc(p.name)}</span></div>
+        <div class="card"><div class="seg">${FONT_SIZES.map(([z, l]) => `<button type="button" class="${fontZoom() === z ? 'on' : ''}" data-act="font" data-z="${z}">${l}</button>`).join('')}</div></div></section>
+    <form id="profform" data-act="profile">
       <section class="group"><div class="grouphead"><span class="grouptitle">Profil von ${esc(p.name)}</span></div>
         <div class="card">
           <div class="field"><label>Geschlecht</label><div class="seg" style="padding:0">${[['m', 'Mann'], ['w', 'Frau']].map(([v, l]) => `<button type="button" class="${pr.sex === v ? 'on' : ''}" data-act="pset" data-k="sex" data-v="${v}">${l}</button>`).join('')}</div><input type="hidden" name="sex" value="${pr.sex}"></div>
@@ -1132,6 +1135,8 @@ function vEdit() {
         <div class="card"><a class="row" href="#/lebensmittel"><span class="label">Unsere Lebensmittel und Favoriten</span><span class="chev">${I.chev}</span></a>
         <a class="row" href="#/lebensmittel/neu"><span class="label">Neues Lebensmittel anlegen</span><span class="chev">${I.chev}</span></a>
         <a class="row" href="#/mahlzeiten"><span class="label">Unsere Mahlzeiten</span><span class="chev">${I.chev}</span></a></div></section>
+      <section class="group"><div class="grouphead"><span class="grouptitle">Weitere Einstellungen</span></div>
+        <div class="card"><a class="row" href="#/einstellungen"><span class="label">Person, Dropbox, Foto-Schlüssel, Kurzbefehle …</span><span class="chev">${I.chev}</span></a></div></section>
     </main>
     ${foot()}</div>`;
 }
@@ -1220,7 +1225,7 @@ function restoreFields(list) {
     if (el.type === 'checkbox' || el.type === 'radio') el.checked = x.c; else el.value = x.v;
     if (x.f) { try { el.focus({ preventScroll: true }); if (x.s) el.setSelectionRange(x.s[0], x.s[1]); } catch (e) {} } });
   const ff = $('#foodform'); if (ff) { const u = ff.querySelector('[name="unit"]'); if (u) ff.querySelectorAll('[data-act="funit"]').forEach(b => b.classList.toggle('on', b.dataset.unit === u.value)); if (typeof foodKcalHint === 'function') foodKcalHint(); }
-  const pf = $('#profform'); if (pf) { pf.querySelectorAll('[data-act="pset"]').forEach(b => { const h = pf.querySelector(`[name="${b.dataset.k}"]`); if (h) b.classList.toggle('on', String(num(h.value)) === String(num(b.dataset.v)) || h.value === b.dataset.v); }); if (typeof profPreview === 'function') profPreview(); }
+  const pf = $('#profform'); if (pf) { pf.querySelectorAll('[data-act="pset"]').forEach(b => { const h = pf.querySelector(`[name="${b.dataset.k}"]`); if (h) b.classList.toggle('on', h.value === b.dataset.v || (/^[\d.,]+$/.test(h.value) && /^[\d.,]+$/.test(b.dataset.v) && num(h.value) === num(b.dataset.v))); }); if (typeof profPreview === 'function') profPreview(); }
 }
 /* Schriftgröße je Person (auf diesem Gerät): vergrößert die ganze Ansicht, das Layout passt sich an */
 const FONT_SIZES = [[1, 'Normal'], [1.15, 'Groß'], [1.3, 'Sehr groß']];
