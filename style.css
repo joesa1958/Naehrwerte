@@ -338,3 +338,16 @@ button.star { font-size: 26px; color: #C29200; }
 .ptable tr.psum td { font-size: 10.5px; color: var(--muted); }
 @media print { .ptable tr { break-inside: avoid; } }
 @media print { #toast { display: none !important; } }
+/* Kalorien je Mahlzeit: Richtwert-Spannen */
+.mguide { margin-top: 10px; display: grid; gap: 5px; }
+.mgrow { display: grid; grid-template-columns: 92px 1fr 78px; align-items: center; gap: 8px; font-size: 12px; }
+.mgname { color: var(--muted); }
+.mgtrack { position: relative; height: 6px; border-radius: 3px; background: var(--track); }
+.mgtrack > span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; opacity: .55; }
+.mgtrack > em { position: absolute; top: -3px; bottom: -3px; border-radius: 3px; border: 1px dashed rgba(28,36,33,.35); background: rgba(28,36,33,.05); }
+@media (prefers-color-scheme: dark) { .mgtrack > em { border-color: rgba(255,255,255,.35); background: rgba(255,255,255,.06); } }
+.mgval { text-align: right; font-variant-numeric: tabular-nums; }
+.mgval small { color: var(--muted); }
+.mghint { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.mghint i { display: inline-block; width: 18px; height: 8px; border-radius: 3px; border: 1px dashed rgba(28,36,33,.35); background: rgba(28,36,33,.05); }
+@media (prefers-color-scheme: dark) { .mghint i { border-color: rgba(255,255,255,.35); } }

@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 44;
+const APP_VERSION = 45;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -880,6 +880,12 @@ function vAnalyse(d) {
   const sc = ['#F0A35E', '#F6C28E', '#F9D3AE', '#FBE1C6', '#FDEBDB'];
   const sugarSegs = [...top.map((x, i) => ({ n: x.n.split(/[ ,(]/)[0], v: x.v, c: sc[i], l: r0(x.v) + ' g' })), ...(rest ? [{ n: 'Rest', v: rest, c: sc[4], l: r0(rest) + ' g' }] : [])];
   const mealSegs = MEALS.map(m => ({ n: m.name, v: sumVals(all.filter(e => mealId(e.meal) === m.id)).kcal, c: FARBEN[m.c][0], t: FARBEN[m.c][1] })).map(x => ({ ...x, l: fmtK(x.v) }));
+  // Richtwerte je Mahlzeit (Anteil am Tagesziel, nur Orientierung): Frühstück 25–30 %, Mittag 30–35 %, Abend 25–30 %, zwischendurch zusammen bis 15 %
+  const mk = ids => sumVals(all.filter(e => ids.includes(mealId(e.meal)))).kcal, MAXP = 50;
+  const mealGuide = [['Frühstück', ['frueh'], 25, 30, 'orange'], ['Mittag', ['mittag'], 30, 35, 'gruen'], ['Abend', ['abend'], 25, 30, 'blau'], ['Zwischendurch', MEALS.filter(m => !m.anchor).map(m => m.id), 0, 15, 'gelb']].map(([n, ids, lo, hi, c]) => {
+    const v = mk(ids), pc = g.kcal > 0 ? v / g.kcal * 100 : 0;
+    return `<div class="mgrow"><span class="mgname">${n}</span><span class="mgtrack"><em style="left:${lo / MAXP * 100}%;width:${(hi - lo) / MAXP * 100}%"></em><span style="width:${Math.min(100, pc / MAXP * 100)}%;background:${FARBEN[c][1]}"></span></span><span class="mgval">${fmtK(v)} <small>${r0(pc)} %</small></span></div>`;
+  }).join('');
   const miss = Math.max(0, g.fluid - s.fluid);
   const fluidSegs = [{ n: 'Getränke', v: s.drink / 1000, c: '#8EC5E8', l: fmtG(s.drink / 1000) + ' l' }, { n: 'aus Lebensmitteln', v: s.foodWater / 1000, c: '#C7E0F6', l: fmtG(s.foodWater / 1000) + ' l' }, { n: 'fehlt', v: miss, c: 'var(--line2)', l: fmtG(miss) + ' l' }];
   return `<div class="screen">
@@ -889,7 +895,7 @@ function vAnalyse(d) {
       ${sugarSegs.length ? `<section class="card ablock"><div class="ahead">${nIcon('sugar', 14)} Zuckerquellen</div>${stack(sugarSegs)}</section>` : ''}
       <p class="hint">Zucker aus frischem Obst und Gemüse zählt nur halb (das Limit gilt für freien Zucker). Trockenobst, Saft und gezuckerte Konserven zählen voll.${s.sugarAll - s.sugar >= 0.5 ? ` Heute: ${r0(s.sugar)} g zählen, Zucker gesamt ${r0(s.sugarAll)} g.` : ''}</p>
       <p class="hint">Der farbige Strich unter jedem Eintrag zeigt, wie viel dieser Eintrag von deinem Tages-Zuckerlimit (${fmtK(g.sugar)} g) ausmacht: ${SUGAR_STEPS.map((x, i) => `<span style="white-space:nowrap"><i style="display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:3px;background:${x[1]}"></i>${i < 3 ? 'bis ' + x[0] + ' %' : 'mehr'}</span>`).join(' · ')}.</p>
-      ${s.kcal ? `<section class="card ablock"><div class="ahead">${nIcon('kcal', 14)} Kalorien je Mahlzeit</div>${stack(mealSegs)}</section>` : ''}
+      ${s.kcal ? `<section class="card ablock"><div class="ahead">${nIcon('kcal', 14)} Kalorien je Mahlzeit</div>${stack(mealSegs)}<div class="mguide">${mealGuide}<div class="mghint"><i></i>Richtwert (Anteil am Tagesziel ${fmtK(g.kcal)} kcal)</div></div></section>` : ''}
       <section class="card ablock"><div class="ahead">${nIcon('fluid', 14)} Flüssigkeit</div>${stack(fluidSegs, g.fluid)}</section>
     </main></div>`;
 }
