@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 40;
+const APP_VERSION = 41;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -288,16 +288,16 @@ async function dbxDownloadText(path) {
   return { text, modified: meta && meta.server_modified ? new Date(meta.server_modified) : new Date() };
 }
 // Zahl aus Kurzbefehl-Text: „1.234,5 kcal“, „82,3 kg“, „523 kcal“
-const deNum = t => { let x = (String(t).match(/\d[\d.,]*/) || [''])[0]; if (/,/.test(x)) x = x.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(x)) x = x.replace(/\./g, ''); return parseFloat(x) || 0; };
+const deNum = t => { let x = (String(t).match(/\d[\d.,]*/) || [''])[0]; if (/,/.test(x)) x = x.replace(/\./g, '').replace(',', '.'); return parseFloat(x) || 0; }; // Kurzbefehle schreiben Punkt als Komma: „99.501“ = 99,501
 function healthFromText(text, when) {
   const raw = String(text || '').replace(/\r/g, '').trim(), d = dkey(when);
   if (raw[0] === '{') { try { return { ...JSON.parse(raw), raw: raw.slice(0, 300), src: 'txt' }; } catch (e) {} }
-  const t = raw.replace(/\u00a0|\u202f/g, ' ');
-  // zuerst nach Einheit suchen („523 kcal“, „82,3 kg“), sonst nach Beschriftung (auch Zahl in der nächsten Zeile)
-  const byUnit = re => { const m = t.match(re); return m ? deNum(m[1]) : 0; };
-  const byLabel = re => { const m = t.match(re); return m ? deNum(m[1]) : 0; };
-  let kcal = byUnit(/(\d[\d.,]*)\s*(?:kcal|kilokalorien|cal\b)/i) || byLabel(/(?:energie|aktiv)(?:(?!gewicht)[^\d])*?(\d[\d.,]*)/i);
-  let kg = byUnit(/(\d[\d.,]*)\s*(?:kg|kilogramm)\b/i) || byLabel(/gewicht[^\d]*?(\d[\d.,]*)/i);
+  const t = raw.replace(/\u00a0|\u202f/g, ' '), gi = t.search(/gewicht/i);
+  // Energie-Teil: alle Zahlen zusammenzählen (der Kurzbefehl kann viele einzelne Messungen liefern); Gewicht: erste Zahl
+  const ePart = gi >= 0 ? t.slice(0, gi) : t, wPart = gi >= 0 ? t.slice(gi) : '';
+  const nums = x => (x.match(/\d[\d.,]*/g) || []).map(deNum);
+  const kcal = nums(ePart.replace(/^[^:\n]*energie[^:\n]*:?/i, '')).reduce((a, b) => a + b, 0);
+  const kg = nums(wPart)[0] || 0;
   return { date: d, activeKcal: Math.round(kcal), weightKg: kg > 20 && kg < 400 ? Math.round(kg * 10) / 10 : 0, weightDate: d, raw: raw.slice(0, 300), src: 'txt' };
 }
 const activeToday = (pid, d) => { const h = healthOf(pid); return h && h.date === d ? num(h.activeKcal) : 0; };
@@ -1935,8 +1935,10 @@ function vShortcuts() {
     <main class="content guide">
       <section class="group"><div class="grouphead"><span class="grouptitle">1 · Apple Health: aktive Energie und Gewicht</span></div><div class="card"><div class="para">
         <p>Der Kurzbefehl schreibt zwei Zeilen in eine Textdatei in deiner Dropbox, zum Beispiel:</p>
-        <pre>Energie: 523 kcal
-Gewicht: 82,3 kg</pre>
+        <pre>Energie: 12.5
+3.75
+…
+Gewicht: 82.3</pre>
         <p>${esc(APP_NAME)} liest diese Datei beim Öffnen. Voraussetzung: Die <b>Dropbox-App</b> ist auf dem iPhone installiert (dann erscheint Dropbox in der Dateien-App).</p>
         <p class="gstep"><b>A · Kurzbefehl anlegen</b></p>
         <ol><li>App <b>Kurzbefehle</b> öffnen → unten <b>Kurzbefehle</b> → oben rechts <b>+</b>.</li>
@@ -1945,7 +1947,7 @@ Gewicht: 82,3 kg</pre>
         <ol><li>Unten in das Suchfeld „Health“ tippen → <b>Health-Messungen suchen</b> antippen.</li>
         <li>Im Baustein auf den blauen Typ tippen → <b>Aktive Energie</b> wählen.</li>
         <li>Auf das blaue Datum tippen → <b>ist heute</b> einstellen.</li>
-        <li>Auf <b>Gruppieren nach</b> tippen → <b>Tag</b>. (So kommt eine Summe für den ganzen Tag heraus.)</li></ol>
+        <li><b>Gruppieren nach</b> und <b>Begrenzen</b> ausgeschaltet lassen. Dann kommen alle Einzelwerte von heute, ${esc(APP_NAME)} zählt sie selbst zusammen.</li></ol>
         <p class="gstep"><b>C · Letztes Gewicht</b></p>
         <ol><li>Noch einmal <b>Health-Messungen suchen</b> hinzufügen.</li>
         <li>Typ → <b>Gewicht</b>. Den Datums-Filter mit dem roten Minus entfernen (oder „in den letzten 30 Tagen“).</li>
