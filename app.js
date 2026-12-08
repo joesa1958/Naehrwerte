@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 32;
+const APP_VERSION = 33;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -673,7 +673,9 @@ function searchBls(q, max = 40) {
     if (/\b(pulver|getrocknet|konserve|glutenfrei|laktosefrei|entkoffeiniert)\b/.test(b.key)) s += 1.5;
     hits.push([s, b]);
   }
-  return hits.sort((a, b) => a[0] - b[0]).slice(0, max).map(x => blsFood('bls-' + x[1].code));
+  const out = hits.sort((a, b) => a[0] - b[0]).slice(0, max).map(x => blsFood('bls-' + x[1].code));
+  const bf = basicFood(q); if (bf && !mine.has(bf.id)) { const i = out.findIndex(f => f.id === bf.id); if (i > 0) out.splice(i, 1); if (i !== 0) out.unshift(bf); }
+  return out.slice(0, max);
 }
 const nutLine = f => `${r0(f.n[0])} kcal · Zu ${fmtG(f.n[4] || 0)} · Ew ${fmtG(f.n[1])} je 100 ${f.unit || 'g'}`;
 
@@ -1408,7 +1410,42 @@ function ingGrams(p, f) {
   if (p.qty && f) { const po = portionsOf(f)[0]; return p.qty * (po && po.g ? po.g : 100); }
   return 0; // ohne Menge (Salz, Pfeffer …)
 }
+/* Grundzutaten: feste Zuordnung zu einfachen BLS-Einträgen (sonst landet „Butter“ beim Butterpilz) */
+const BASICS = {
+  'salz': 'Speisesalz/Siedesalz/Tafelsalz', 'speisesalz': 'Speisesalz/Siedesalz/Tafelsalz', 'meersalz': 'Speisesalz/Siedesalz/Tafelsalz', 'jodsalz': 'Speisesalz jodiert/Jodsalz',
+  'zucker': 'Zucker weiß (Raffinadezucker/Weißzucker)', 'kristallzucker': 'Zucker weiß (Raffinadezucker/Weißzucker)', 'weisser zucker': 'Zucker weiß (Raffinadezucker/Weißzucker)', 'brauner zucker': 'Zucker braun (Kandisfarin/Rohzucker)', 'rohrzucker': 'Zucker braun (Kandisfarin/Rohzucker)',
+  'mehl': 'Weizen Mehl, Type 405', 'weizenmehl': 'Weizen Mehl, Type 405', 'weizenmehl type 405': 'Weizen Mehl, Type 405', 'weizenmehl type 550': 'Weizen Mehl, Type 550', 'weizenmehl type 1050': 'Weizen Mehl, Type 1050', 'vollkornmehl': 'Weizen Vollkornmehl', 'weizenvollkornmehl': 'Weizen Vollkornmehl',
+  'dinkelmehl': 'Dinkel Mehl, Type 630', 'dinkelmehl type 630': 'Dinkel Mehl, Type 630', 'dinkelvollkornmehl': 'Dinkel Vollkornmehl',
+  'ei': 'Hühnerei roh', 'eier': 'Hühnerei roh', 'eigelb': 'Hühnerei Eigelb, roh', 'eidotter': 'Hühnerei Eigelb, roh', 'eiweiss': 'Hühnerei Eiklar, roh', 'eiklar': 'Hühnerei Eiklar, roh',
+  'milch': 'Vollmilch frisch, 3,5 % Fett, pasteurisiert', 'vollmilch': 'Vollmilch frisch, 3,5 % Fett, pasteurisiert', 'butter': 'Butter mild gesäuert', 'weiche butter': 'Butter mild gesäuert', 'kalte butter': 'Butter mild gesäuert',
+  'hefe': 'Backhefe frisch (Frischbackhefe)', 'frische hefe': 'Backhefe frisch (Frischbackhefe)', 'trockenhefe': 'Backhefe getrocknet (Trockenbackhefe)',
+  'zwiebel': 'Speisezwiebel roh', 'zwiebeln': 'Speisezwiebel roh', 'sahne': 'Schlagsahne mind. 30 % Fett', 'schlagsahne': 'Schlagsahne mind. 30 % Fett', 'saure sahne': 'Sauerrahm/Schmand, mind. 20 % Fett', 'schmand': 'Sauerrahm/Schmand, mind. 20 % Fett', 'creme fraiche': 'Sauerrahm/Creme fraiche, 30 % Fett',
+  'quark': 'Speisequark Magerstufe, Magerquark < 10 % Fett i. Tr.', 'magerquark': 'Speisequark Magerstufe, Magerquark < 10 % Fett i. Tr.', 'kartoffel': 'Kartoffel geschält, roh', 'kartoffeln': 'Kartoffel geschält, roh',
+  'hackfleisch': 'Rind Hackfleisch, roh', 'rinderhack': 'Rind Hackfleisch, roh', 'rinderhackfleisch': 'Rind Hackfleisch, roh', 'schweinehack': 'Schwein Hackfleisch, roh',
+  'paniermehl': 'Paniermehl/Semmelbrösel/Semmelmehl', 'semmelbrosel': 'Paniermehl/Semmelbrösel/Semmelmehl', 'backpulver': 'Backpulver', 'speisestarke': 'Mais Stärke', 'starke': 'Mais Stärke', 'maisstarke': 'Mais Stärke',
+  'knoblauch': 'Knoblauch roh', 'knoblauchzehe': 'Knoblauch roh', 'knoblauchzehen': 'Knoblauch roh', 'tomate': 'Tomate roh', 'tomaten': 'Tomate roh', 'tomatenmark': 'Tomatenmark',
+  'karotte': 'Karotte/Möhre, roh', 'karotten': 'Karotte/Möhre, roh', 'mohre': 'Karotte/Möhre, roh', 'mohren': 'Karotte/Möhre, roh', 'paprika': 'Gemüsepaprika rot, roh', 'paprikaschote': 'Gemüsepaprika rot, roh',
+  'ol': 'Rapsöl/Rüböl', 'speiseol': 'Rapsöl/Rüböl', 'rapsol': 'Rapsöl/Rüböl', 'pflanzenol': 'Rapsöl/Rüböl', 'sonnenblumenol': 'Sonnenblumenöl', 'olivenol': 'Olivenöl', 'margarine': 'Pflanzenmargarine Vollfett, angereichert mit Vitaminen',
+  'mandeln': 'Mandel süß', 'gemahlene mandeln': 'Mandel süß', 'haselnusse': 'Haselnuss', 'gemahlene haselnusse': 'Haselnuss gemahlen', 'walnusse': 'Walnuss', 'walnusskerne': 'Walnuss',
+  'rosinen': 'Rosine/Sultanine (Weinbeere getrocknet)', 'sultaninen': 'Rosine/Sultanine (Weinbeere getrocknet)', 'zitrone': 'Zitrone roh', 'zitronensaft': 'Zitronensaft',
+  'apfel': 'Apfel roh', 'apfel roh': 'Apfel roh', 'reis': 'Reis poliert, roh', 'nudeln': 'Teigwaren eifrei, roh', 'spaghetti': 'Teigwaren eifrei, roh',
+  'pfeffer': 'Pfeffer schwarz, getrocknet', 'kakao': 'Kakaopulver schwach entölt', 'kakaopulver': 'Kakaopulver schwach entölt', 'zartbitterschokolade': 'Zartbitter-/Halbbitterschokolade', 'schokolade': 'Schokolade',
+  'joghurt': 'Joghurt mild, mind. 3,5 % Fett', 'banane': 'Banane roh', 'bananen': 'Banane roh', 'erdbeeren': 'Erdbeere roh', 'spinat': 'Spinat roh', 'champignons': 'Champignon roh', 'zucchini': 'Zucchini roh',
+  'lachs': 'Lachs roh', 'hahnchenbrust': 'Hähnchen Brustfilet, roh', 'hahnchenbrustfilet': 'Hähnchen Brustfilet, roh', 'honig': 'Honig', 'haferflocken': 'Hafer Flocken', 'zarte haferflocken': 'Hafer Flocken', 'kernige haferflocken': 'Hafer Flocken', 'marmelade': 'Konfitüre extra', 'konfiture': 'Konfitüre extra',
+  'parmesan': 'Parmesan mind. 30 % Fett i. Tr.', 'mohn': 'Mohn', 'vanillezucker': 'Vanillezucker', 'vanillinzucker': 'Vanillinzucker', 'puderzucker': 'Puderzucker', 'gurke': 'Gurke roh',
+  'senf': 'Senf mittelscharf', 'petersilie': 'Petersilienblatt roh', 'schnittlauch': 'Schnittlauch roh', 'kokosraspeln': 'Kokos Fruchtfleisch, geraspelt, getrocknet', 'gemusebruhe': 'Gemüsebrühe', 'fleischbruhe': 'Fleischbrühe (Rind)', 'rinderbruhe': 'Fleischbrühe (Rind)'
+};
+let basicIdx = null;
+function basicFood(name, loose) {
+  if (!BLS) return null;
+  if (!basicIdx) { basicIdx = {}; BLS.forEach(b => { basicIdx[b.name] = b; }); }
+  let k = norm(name).replace(/\(.*?\)/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const tries = [k, k.replace(/(n|en|e|s)$/, '')]; if (loose) tries.push(k.split(' ').slice(-1)[0], k.split(' ')[0]);
+  for (const t of tries) { const nm = BASICS[t]; if (nm && basicIdx[nm]) return blsFood('bls-' + basicIdx[nm].code); }
+  return null;
+}
 function ingBest(name) {
+  const bf = basicFood(name, true); if (bf) return bf;
   const k0 = norm(name), first = k0.split(' ')[0].replace(/(en|n|e)$/, '');
   const seen = new Set(), list = [...searchBls(name, 150), ...(first.length >= 3 ? searchBls(first, 150) : [])].filter(f => !seen.has(f.id) && seen.add(f.id));
   if (!list.length) return null;
@@ -1430,29 +1467,48 @@ function rzInit(d, ml, rid) {
   const map = view.ingMap || {};
   const rows = x.ingredients.filter(t => !/:\s*$/.test(t)).map(t => {
     const p = parseIng(t), k = norm(p.name);
-    let fid = map[k]; if (fid === undefined) { const c = p.qty == null && !p.unit ? null : ingBest(p.name); fid = c ? c.id : ''; } // ohne Menge (Salz, Pfeffer) nicht zählen
+    let fid = map[k];
+    if (fid && fid.startsWith('bls-')) { const bf = basicFood(p.name), cur = foodAny(fid); if (bf && cur && bf.id !== fid && norm(cur.name).split(/[^a-z]+/)[0] !== norm(bf.name).split(/[^a-z]+/)[0]) fid = bf.id; } // frühere Fehlzuordnung (z. B. Butter → Butterpilz) korrigieren
+    if (fid === undefined) { const c = p.qty == null && !p.unit ? null : ingBest(p.name); fid = c ? c.id : ''; } // ohne Menge (Salz, Pfeffer) nicht zählen
     const f = fid ? foodAny(fid) : null, g = f ? Math.round(ingGrams(p, f)) : 0;
     return { ...p, key: k, food: fid || '', g };
   });
   rz = { key, rid, name: x.name, serves: num(x.serves) || 1, rows };
   return rz;
 }
-function rzVals() { return sumVals(rz.rows.filter(r => r.food && r.g > 0).map(r => { const f = foodAny(r.food); return { n: nOf(f), g: r.g / rz.serves, unit: f.unit || 'g' }; })); }
+function rzTotalG() { return rz.rows.filter(r => r.food && r.g > 0).reduce((a, r) => a + r.g, 0); }
+// Anteil des ganzen Rezepts, der gegessen wird: Portionen ÷ Portionszahl oder Gramm ÷ Gesamtgewicht
+function rzFrac() { if (rz.eatG > 0) { const t = rzTotalG(); return t > 0 ? rz.eatG / t : 0; } return (rz.eat || 1) / rz.serves; }
+function rzVals(frac) { const fr = frac == null ? 1 / rz.serves : frac; return sumVals(rz.rows.filter(r => r.food && r.g > 0).map(r => { const f = foodAny(r.food); return { n: nOf(f), g: r.g * fr, unit: f.unit || 'g' }; })); }
+const RZ_EAT = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
+function rzPickHtml(i) {
+  const r = rz.rows[i], q = rz.pq != null ? rz.pq : r.name, list = q.trim() ? [...searchMine(q).slice(0, 4), ...searchBls(q, 12)] : [];
+  return `<div class="rzsearch"><input id="rzs" data-i="${i}" type="search" value="${esc(q)}" placeholder="Lebensmittel suchen" autocomplete="off">
+    <div id="rzres">${list.map(f => `<button type="button" class="row food estrow" data-act="rzSel" data-i="${i}" data-id="${esc(f.id)}"><span class="listtext"><span class="fname">${esc(f.name)}${f.brand ? ` <span class="brand">${esc(f.brand)}</span>` : ''}</span><span class="liststat">${nutLine(f)}</span></span></button>`).join('') || '<div class="empty">Nichts gefunden</div>'}
+    <button type="button" class="row food estrow" data-act="rzSel" data-i="${i}" data-id=""><span class="listtext"><span class="fname">– nicht zählen –</span></span></button></div></div>`;
+}
+function rzSumHtml() {
+  const v = rzVals(rzFrac()), t = rzTotalG();
+  return `<b>${fmtK(v.kcal)} kcal</b> für ${rz.eatG > 0 ? fmtG(rz.eatG) + ' g' : (RZ_EAT.find(x => x[0] === rz.eat) || [0, fmtG(rz.eat)])[1] + ' Portion' + (rz.eat > 1 ? 'en' : '')}<br><small>Ganzes Rezept: ${fmtK(rzVals(1).kcal)} kcal · ${fmtG(t)} g</small>`;
+}
 function vRezept(d, ml, rid) {
   if (!rezepte && !rezErr) { loadRezepte().then(render).catch(e => { rezErr = e.message; render(); }); return `<div class="screen"><div class="login"><p class="sub">Rezepte werden geladen …</p></div></div>`; }
   if (!BLS) { loadBls().then(render); return `<div class="screen"><div class="login"><p class="sub">Lebensmittel werden geladen …</p></div></div>`; }
   const R = rzInit(d, ml, rid); if (!R) return vMissing('#/rezepte/' + d + '/' + ml);
-  const v = rzVals();
-  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/rezepte/' + d + '/' + ml)}<h1 class="foodtitle">${esc(R.name)}</h1>
-      <div class="sub">Jede Zutat einmal zuordnen, die App merkt sich das.</div></header>
+  if (R.eat == null) R.eat = 1;
+  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/rezepte/' + d + '/' + ml)}<div class="titlerow"><h1 class="foodtitle">${esc(R.name)}</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div>
+      <div class="sub">Tipp auf eine Zuordnung, um sie zu ändern. Die App merkt sich das.</div></header>
     <main class="content" id="rezept">
-      <div class="card"><div class="field three"><div><label for="rs">Portionen</label><input id="rs" inputmode="numeric" value="${esc(R.serves)}"></div><div style="grid-column:span 2;align-self:end"><b id="rsum">${fmtK(v.kcal)} kcal</b> je Portion</div></div></div>
-      <section class="card">${R.rows.map((r, i) => `<div class="rzrow"><div class="rztext">${esc(r.text)}</div>
-        <div class="rzpick"><select data-act="rzFood" data-i="${i}" aria-label="Lebensmittel für ${esc(r.name)}"><option value="">– nicht zählen –</option>${ingCandidates(r.name, r.food).map(f => `<option value="${esc(f.id)}" ${f.id === r.food ? 'selected' : ''}>${esc(f.name)}${f.brand ? ' (' + esc(f.brand) + ')' : ''}</option>`).join('')}</select>
-        <input class="rzg" data-i="${i}" inputmode="decimal" value="${r.g ? esc(fmtG(r.g)) : ''}" placeholder="0" aria-label="Gramm ${esc(r.name)}"><small>g</small></div></div>`).join('')}</section>
-      <p class="hint">Passt kein Vorschlag, such das Lebensmittel einmal über „Eintragen“ und markiere es mit dem Stern; dann erscheint es hier oben.</p>
+      <div class="card"><div class="field"><label for="rs">Das Rezept ergibt wie viele Portionen (Stück, Teller …)?</label><input id="rs" inputmode="decimal" value="${esc(fmtG(R.serves))}"></div>
+        <div class="field"><label>Davon eintragen</label><div class="units">${RZ_EAT.map(([v, l]) => `<button type="button" class="unitbtn ${!(R.eatG > 0) && R.eat === v ? 'on' : ''}" data-act="rzEat" data-v="${v}"><span>${l}</span><small>Portion${v > 1 ? 'en' : ''}</small></button>`).join('')}
+          <label class="unitbtn ${R.eatG > 0 ? 'on' : ''}"><input id="rzeg" inputmode="decimal" placeholder="g" value="${R.eatG > 0 ? esc(fmtG(R.eatG)) : ''}" style="width:100%;border:0;background:transparent;text-align:center;font:inherit;font-weight:700"><small>Gramm</small></label></div></div>
+        <div class="field" id="rsum">${rzSumHtml()}</div></div>
+      <section class="card">${R.rows.map((r, i) => { const f = r.food ? foodAny(r.food) : null; return `<div class="rzrow"><div class="rztext">${esc(r.text)}</div>
+        <div class="rzpick"><button type="button" class="rzbtn ${f ? '' : 'none'}" data-act="rzOpen" data-i="${i}">${f ? esc(f.name) + (f.brand ? ' (' + esc(f.brand) + ')' : '') : '– nicht gezählt –'}<span class="chev">${I.chev}</span></button>
+        <input class="rzg" data-i="${i}" inputmode="decimal" value="${r.g ? esc(fmtG(r.g)) : ''}" placeholder="0" aria-label="Gramm ${esc(r.name)}"><small>g</small></div>
+        ${rz.pick === i ? rzPickHtml(i) : ''}</div>`; }).join('')}</section>
     </main>
-    <div class="bottom"><button class="primary" data-act="rzTake">Als Mahlzeit übernehmen (1 Portion)</button></div></div>`;
+    <div class="bottom"><div class="btnrow" style="padding:0"><button class="secondary" data-act="rzTake">Als Mahlzeit speichern</button><button class="primary" data-act="rzEnter">Eintragen</button></div></div></div>`;
 }
 
 /* ---------- Gericht-Schätzer ---------- */
@@ -1801,6 +1857,16 @@ document.addEventListener('click', async e => {
     case 'comboEnter': { if (combo) { const nm = $('#cn'); if (nm && nm.value.trim()) combo.name = nm.value.trim(); if (comboEnter(combo, r.d, amtMeal || r.ml, combo.fac)) { if (combo.isNew && combo.name) comboStore(combo); combo = null; location.hash = dayHref(r.d); } } break; }
     case 'comboSave': { if (combo) { const c = comboStore(combo); if (c) { toast(`„${c.name}“ gespeichert`); const back = combo.fromDay ? dayHref(r.d) : '#/neu/' + r.d + '/' + r.ml; combo = null; location.hash = back; } } break; }
     case 'comboDel': { if (combo) { commit({ t: 'delCombo', p: who(), id: combo.id }, true); toast('Mahlzeit gelöscht'); combo = null; location.hash = '#/neu/' + r.d + '/' + r.ml; } break; }
+    case 'rzEat': if (rz) { rz.eat = +b.dataset.v; rz.eatG = 0; const g = $('#rzeg'); if (g) g.remove(); render(); } break;
+    case 'rzOpen': if (rz) { const i = +b.dataset.i, o = $('#rzs'); if (o) o.remove(); rz.pick = rz.pick === i ? null : i; rz.pq = null; render(); const el = $('#rzs'); if (el) { el.focus(); el.select(); } } break;
+    case 'rzSel': if (rz) { const o = $('#rzs'); if (o) o.remove(); const x = rz.rows[+b.dataset.i]; x.food = b.dataset.id; const f = x.food ? foodAny(x.food) : null; if (f && !x.g) x.g = Math.round(ingGrams(x, f)); rz.pick = null; rz.pq = null; render(); } break;
+    case 'rzEnter': {
+      if (!rz) break; const ok = rz.rows.filter(x => x.food && x.g > 0), fr = rzFrac();
+      if (!ok.length || !(fr > 0)) { toast(ok.length ? 'Bitte eine Menge wählen' : 'Bitte mindestens eine Zutat zuordnen'); break; }
+      rz.rows.forEach(x => { if (x.key && (view.ingMap || {})[x.key] !== x.food) commit({ t: 'ingMap', key: x.key, food: x.food }, true); });
+      const c = { id: 'rz-' + rz.rid, name: rz.name, items: ok.map(x => { const f = foodAny(x.food); return { food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: x.g, u: 'g', q: 1, unit: f.unit || 'g', n: nOf(f) }; }) };
+      const ml = amtMeal || r.ml; if (comboEnter(c, r.d, ml, fr)) { rz = null; location.hash = dayHref(r.d); } break;
+    }
     case 'rzTake': {
       if (!rz) break; const ok = rz.rows.filter(x => x.food && x.g > 0);
       if (!ok.length) { toast('Bitte mindestens eine Zutat zuordnen'); break; }
@@ -1911,8 +1977,10 @@ document.addEventListener('input', e => {
   if (t.closest && t.closest('#foodform')) foodKcalHint();
   if (t.classList && t.classList.contains('cg') && combo) { const it = combo.items[+t.dataset.i]; if (it) { it.g = num(t.value) / (combo.fac || 1); comboRefresh(); } }
   if (t.id === 'cn' && combo) combo.name = t.value;
-  if (t.id === 'rs' && rz) { rz.serves = Math.max(1, num(t.value) || 1); const el = $('#rsum'); if (el) el.textContent = fmtK(rzVals().kcal) + ' kcal'; }
-  if (t.classList && t.classList.contains('rzg') && rz) { rz.rows[+t.dataset.i].g = num(t.value); const el = $('#rsum'); if (el) el.textContent = fmtK(rzVals().kcal) + ' kcal'; }
+  if (t.id === 'rs' && rz) { rz.serves = Math.max(0.5, num(t.value) || 1); const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
+  if (t.id === 'rzeg' && rz) { rz.eatG = num(t.value); document.querySelectorAll('[data-act="rzEat"]').forEach(x => x.classList.toggle('on', !(rz.eatG > 0) && +x.dataset.v === rz.eat)); t.closest('.unitbtn').classList.toggle('on', rz.eatG > 0); const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
+  if (t.id === 'rzs' && rz) { rz.pq = t.value; const el = $('#rzres'); if (el) { const tmp = document.createElement('div'); tmp.innerHTML = rzPickHtml(+t.dataset.i); el.innerHTML = tmp.querySelector('#rzres').innerHTML; } }
+  if (t.classList && t.classList.contains('rzg') && rz) { rz.rows[+t.dataset.i].g = num(t.value); const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.classList && t.classList.contains('fg') && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.g = num(t.value); fotoSumRefresh(); } }
   if (t.id === 'rq') { rezQ = t.value; const r = route(), el = $('#rzlist'); if (el) el.innerHTML = rezListHtml(r.d, r.ml); }
   if (t.id === 'zq') { zutatQ = t.value; const r = route(), el = $('#zlist'); if (el) el.innerHTML = zutatListHtml(r.d, r.ml); }
