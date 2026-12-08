@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 28;
+const APP_VERSION = 29;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -708,7 +708,7 @@ function route() {
 const dayHref = d => d === dkey() ? '#/' : '#/tag/' + d;
 function topBar(backHref, right = '') {
   const left = backHref ? `<a class="iconbtn backbtn" href="${backHref}" aria-label="Zurück">${I.back}</a>`
-    : `<a class="who" href="#/einstellungen">${person() ? esc(person().name) : 'Wer bist du?'}</a>`;
+    : (person() ? `<button class="who" data-act="whoNext" aria-label="Person wechseln, jetzt ${esc(person().name)}">${esc(person().name)} <span class="whoswap">⇄</span></button>` : `<a class="who" href="#/einstellungen">Wer bist du?</a>`);
   return `<div class="bar">${left}<div class="icons">${right}</div></div>`;
 }
 const foot = () => `<a class="foot" href="#/einstellungen" data-status></a>`;
@@ -1775,6 +1775,7 @@ document.addEventListener('click', async e => {
     case 'refresh': sync(true); break;
     case 'logout': logout(); break;
     case 'who': lsSet('who', id); render(); break;
+    case 'whoNext': { const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; lsSet('who', nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
     case 'tab': lsSet('tab', id); refreshResults(); break;
     case 'drinkType': lsSet('drinkType', id); document.querySelectorAll('.dtype').forEach(x => x.classList.toggle('on', x === b)); break;
     case 'comboAdd': { const c = ((view.combos || {}).alle || {})[id]; if (c && comboEnter(c, r.d, r.ml)) { searchText = ''; location.hash = dayHref(r.d); } break; }
