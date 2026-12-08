@@ -11,6 +11,11 @@ Unser Ernährungstagebuch fürs iPhone – gebaut nach dem Vorbild von [Einkauf]
 - **Apple Health:** ein Kurzbefehl schreibt aktive Energie und Gewicht nach `naehrwerte-health-<person>.json`; Aktivität wird angezeigt, ändert das Ziel aber nicht
 - **Verlauf:** Woche, Bilanz, Tage im Soll, Durchschnitt, Prognose Zielgewicht
 - Hell und Dunkel nach iPhone-Einstellung
+- **Eigene Mahlzeiten** („Mein Müsli“): aus einer eingetragenen Mahlzeit speichern oder aus Zutaten zusammenstellen, mit ½/1/1½/2× eintragen
+- **Rezepte** aus der Rezepte-App (`rezepte.json`, nur lesen) übernehmen; Zuordnung Zutat → Lebensmittel wird gemerkt
+- **Gericht-Schätzer** (Restaurant), **Foto-Schätzung** mit Claude (eigener API-Schlüssel, nur auf den Geräten und in der Dropbox)
+- **Wischen** auf Einträgen: andere Mahlzeit, anderer Tag, löschen
+- **Monatsbericht** zum Drucken/als PDF, **Kurzbefehle**-Anleitung (Apple Health, Trink-Erinnerung)
 
 ## Wo liegt was?
 
@@ -46,6 +51,9 @@ Ohne Dropbox-Verbindung zeigt die Seite nur „Verbindung zur Dropbox herstellen
 - `eintrag`: `{ id, meal, food, name, g, u, q, unit, n, est }` – `meal`: `zeitig|frueh|vormittag|mittag|nachmittag|abend|spaet` (alt `snack` = nachmittag); `u`/`q` = Einheit und Anzahl; `n` wird beim Eintragen kopiert. Bei `g: null` (Schnelleintrag/Schätzung, `est: true`) ist `n` absolut.
 - v1-Dateien werden beim Laden automatisch umgestellt (n auf 8 Werte, `goals` entfällt).
 - Health-Datei: `{ "date", "activeKcal", "weightKg", "weightDate" }`
+- `combos`: `{ "<person>": { "<id>": { id, name, items: [{ food, name, g, u, q, unit, n }], src, used, last, byMeal } } }`; Einträge aus einer Mahlzeit tragen `grp` und `grpName`
+- `ingMap`: `{ "<Zutat normalisiert>": "<food-id>" }` (Rezept-Import)
+- Weitere Dateien im App-Ordner: `naehrwerte-status-<person>.json` (Tagesstand für die Trink-Erinnerung, schreibt die App), `naehrwerte-claude.json` (`{ key }`, Claude-API-Schlüssel), `naehrwerte-health-<person>.json` (schreibt der Kurzbefehl)
 - Personen: `joerg`, `anne`. Nur zurückschreiben, wenn die Datei seit dem Lesen unverändert ist (Dropbox `rev`).
 
 Neue Version: `APP_VERSION` in `app.js`, `version.json` und die `?v=`-Angaben in `index.html` erhöhen.

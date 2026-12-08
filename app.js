@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 11;
+const APP_VERSION = 12;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -61,6 +61,11 @@ const I = {
   bolt: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'),
   own: svg('<path d="M5 4h10l4 4v12H5z M14 4v5h5M9 13h6M12 10v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>'),
   pause: svg('<path d="M9 6v12M15 6v12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>', 18),
+  bowl: svg('<path d="M4 11h16a8 8 0 0 1-16 0zM9 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>', 16),
+  book: svg('<path d="M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'),
+  camera: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/>'),
+  dish: svg('<path d="M3 15h18M5 15a7 7 0 0 1 14 0M12 8V6M9 19h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+  x: svg('<path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>', 16),
   trash: svg('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>', 17)
 };
 /* Nährwert-Symbole (Startseite, Analyse) */
@@ -204,7 +209,7 @@ function ensureDoc(doc) {
     if (!p.custom || typeof p.custom !== 'object') p.custom = {};
     delete p.goals; // Version 1: feste Ziele, jetzt berechnet
   });
-  for (const k of ['foods', 'log', 'weight', 'pause']) if (!doc[k] || typeof doc[k] !== 'object') doc[k] = {};
+  for (const k of ['foods', 'log', 'weight', 'pause', 'combos', 'ingMap']) if (!doc[k] || typeof doc[k] !== 'object') doc[k] = {};
   doc.v = 2;
   return doc;
 }
@@ -297,6 +302,15 @@ function applyOp(doc, op) {
       if (e.food && doc.foods[e.food] && e.g) { doc.foods[e.food].lastG = e.g; doc.foods[e.food].lastU = e.u || ''; }
       break;
     }
+    case 'combo': { const C = doc.combos[op.p] || (doc.combos[op.p] = {}); C[op.combo.id] = { ...(C[op.combo.id] || {}), ...clone(op.combo) }; break; }
+    case 'delCombo': { const C = doc.combos[op.p]; if (C) delete C[op.id]; break; }
+    case 'addCombo': {
+      op.es.forEach(e => applyOp(doc, { t: 'add', p: op.p, day: op.day, e, at: op.at }));
+      const c = (doc.combos[op.p] || {})[op.id];
+      if (c) { c.used = (c.used || 0) + 1; c.last = op.at; const bm = c.byMeal || (c.byMeal = {}); bm[op.meal] = (bm[op.meal] || 0) + 1; }
+      break;
+    }
+    case 'ingMap': doc.ingMap[op.key] = op.food; break;
     case 'del': { const day = (doc.log[op.p] || {})[op.day]; if (day) { const i = day.findIndex(x => x.id === op.id); if (i >= 0) day.splice(i, 1); if (!day.length) delete doc.log[op.p][op.day]; } break; }
     case 'food': {
       const old = doc.foods[op.f.id] || {};
@@ -325,7 +339,7 @@ function computeView() { const d = ensureDoc(clone(store.base)); store.pending.f
 function persist() { lsSet('base', store.base); lsSet('rev', store.rev); lsSet('pending', store.pending); lsSet('lastSync', store.lastSync); }
 function commit(op, noRender) {
   op.at = op.at || new Date().toISOString();
-  store.pending.push(op); persist(); view = computeView(); if (!noRender) render(); scheduleSync();
+  store.pending.push(op); persist(); view = computeView(); if (!noRender) render(); scheduleSync(); scheduleStatus();
 }
 const who = () => lsGet('who', '');
 
@@ -567,7 +581,7 @@ const SYN = { ei: 'huhnerei', eier: 'huhnerei', spiegelei: 'huhnerei gebraten', 
   brotchen: 'weizenbrotchen', semmel: 'weizenbrotchen', kartoffeln: 'kartoffel', tomaten: 'tomate', mohren: 'mohre', karotte: 'mohre', karotten: 'mohre', mohrrube: 'mohre',
   huhn: 'hahnchen', quark: 'speisequark' };
 const wordRe = t => new RegExp('(^|[^a-z0-9])' + t.replace(/[^a-z0-9]/g, '') + '($|[^a-z0-9])');
-function searchBls(q) {
+function searchBls(q, max = 40) {
   if (!BLS) return [];
   const k = norm(q), raw = k.split(' ').filter(Boolean); if (!raw.length) return [];
   const toks = raw.map(t => [...(SYN[t] ? [SYN[t].split(' ')[0]] : []), t]); // je Wort: zuerst sein BLS-Wort, sonst es selbst
@@ -588,7 +602,7 @@ function searchBls(q) {
     if (/\b(pulver|getrocknet|konserve|glutenfrei|laktosefrei|entkoffeiniert)\b/.test(b.key)) s += 1.5;
     hits.push([s, b]);
   }
-  return hits.sort((a, b) => a[0] - b[0]).slice(0, 40).map(x => blsFood('bls-' + x[1].code));
+  return hits.sort((a, b) => a[0] - b[0]).slice(0, max).map(x => blsFood('bls-' + x[1].code));
 }
 const nutLine = f => `${r0(f.n[0])} kcal · Zu ${fmtG(f.n[4] || 0)} · Ew ${fmtG(f.n[1])} je 100 ${f.unit || 'g'}`;
 
@@ -607,6 +621,15 @@ function route() {
     case 'lebensmittel': return h[1] ? { v: 'food', id: h[1], d: isDay(h[2]) ? h[2] : '', ml: h[3] || '', ean: h[4] || '' } : { v: 'foods' };
     case 'verlauf': return { v: 'history', d };
     case 'bearbeiten': return { v: 'edit' };
+    case 'mahlzeit': return { v: 'combo', d, ml, id: h[3] || 'neu' };
+    case 'mahlzeiten': return { v: 'combos' };
+    case 'rezepte': return { v: 'rezepte', d, ml };
+    case 'rezept': return { v: 'rezept', d, ml, id: h[3] };
+    case 'schaetzen': return { v: 'estimate', d, ml };
+    case 'foto': return { v: 'foto', d, ml };
+    case 'bericht': return { v: 'report', mon: h[1] || '' };
+    case 'kurzbefehle': return { v: 'shortcuts' };
+    case 'zutat': return { v: 'zutat', d, ml };
     case 'einstellungen': return { v: 'settings' };
   }
   return { v: 'day', d: dkey() };
@@ -660,7 +683,7 @@ function amountText(e) {
 }
 function entryRow(e, d) {
   const v = entryVals(e);
-  return `<a class="row entry" href="#/eintrag/${d}/${encodeURIComponent(e.id)}"><span class="listtext"><span class="fname">${esc(e.name)}</span><span class="liststat">${esc(amountText(e))}</span></span><span class="kcal">${e.est ? '≈ ' : ''}${fmtK(v.kcal)}</span></a>`;
+  return `<a class="row entry" href="#/eintrag/${d}/${encodeURIComponent(e.id)}"><span class="listtext"><span class="fname">${esc(e.name)}</span><span class="liststat">${e.grpName ? esc(e.grpName) + ' · ' : ''}${esc(amountText(e))}</span></span><span class="kcal">${e.est ? '≈ ' : ''}${fmtK(v.kcal)}</span></a>`;
 }
 
 /* ---------- Startseite ---------- */
@@ -679,7 +702,7 @@ function vDay(d) {
         const es = all.filter(e => mealId(e.meal) === m.id), s = sumVals(es), ys = y.filter(e => mealId(e.meal) === m.id);
         return `<section class="mealcard" style="${mealStyle(m)}"><div class="mhead"><span class="mname">${m.name}</span>
           <span class="msum">${es.length ? (es.some(e => e.est) ? '≈ ' : '') + fmtK(s.kcal) + ' kcal' : ''}</span><a class="iconbtn small mplus" href="#/neu/${d}/${m.id}" aria-label="${m.name} eintragen">${I.plus}</a></div>
-          ${es.length ? `<div class="mlist">${es.map(e => entryRow(e, d)).join('')}</div>`
+          ${es.length ? `<div class="mlist">${es.map(e => swipeWrap(e, d, entryRow(e, d))).join('')}</div>${es.filter(e => e.g != null).length >= 2 ? `<a class="mlink" href="#/mahlzeit/${d}/${m.id}/neu">${I.bowl} Als Mahlzeit speichern</a>` : ''}`
             : ys.length ? `<button class="mempty" data-act="likeYesterday" data-meal="${m.id}">Wie gestern: ${esc(ys.map(e => e.name).slice(0, 2).join(', '))}${ys.length > 2 ? ' …' : ''} (${fmtK(sumVals(ys).kcal)} kcal)</button>`
             : `<a class="mempty" href="#/neu/${d}/${m.id}">+ eintragen</a>`}</section>`;
       }).join('')}
@@ -749,14 +772,14 @@ function quickList(d, ml) {
   else if (tab === 'recent') list = mine.filter(f => f.last).sort((a, b) => String(b.last).localeCompare(String(a.last))).slice(0, 25);
   else list = mine.filter(f => f.used).sort((a, b) => (forMeal(b) * 3 + (b.used || 0)) - (forMeal(a) * 3 + (a.used || 0))).slice(0, 25);
   const empty = { fav: 'Noch keine Favoriten. Tippe beim Eintragen auf den Stern.', recent: 'Noch nichts eingetragen.', often: 'Noch nichts eingetragen.' }[tab];
-  return `<div class="seg3" role="tablist">${[['fav', 'Favoriten'], ['recent', 'Zuletzt'], ['often', 'Häufig']].map(([id, n]) => `<button role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}" data-act="tab" data-id="${id}">${n}</button>`).join('')}</div>
+  return `${comboList(d, ml)}<div class="seg3" role="tablist">${[['fav', 'Favoriten'], ['recent', 'Zuletzt'], ['often', 'Häufig']].map(([id, n]) => `<button role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}" data-act="tab" data-id="${id}">${n}</button>`).join('')}</div>
     ${list.length ? `<div class="card">${list.map(f => quickRow(f, d, ml)).join('')}</div><p class="hint center">Plus trägt die zuletzt gegessene Menge ein.</p>` : `<div class="card"><div class="empty">${empty}</div></div>`}`;
 }
 function addResults(d, ml) {
   const q = searchText.trim();
   if (!q) return quickList(d, ml);
   const mine = searchMine(q), bls = searchBls(q);
-  return `${mine.length ? `<section class="group"><div class="grouphead"><span class="grouptitle">Meine Lebensmittel</span></div><div class="card">${mine.map(f => quickRow(f, d, ml)).join('')}</div></section>` : ''}
+  return `${comboList(d, ml, q)}${mine.length ? `<section class="group"><div class="grouphead"><span class="grouptitle">Meine Lebensmittel</span></div><div class="card">${mine.map(f => quickRow(f, d, ml)).join('')}</div></section>` : ''}
     <section class="group"><div class="grouphead"><span class="grouptitle">Bundeslebensmittelschlüssel</span></div>
       ${!BLS ? '<div class="card"><div class="empty">Lebensmittel werden geladen …</div></div>' : bls.length ? `<div class="card">${bls.map(f => foodRow(f, d, ml)).join('')}</div>` : '<div class="card"><div class="empty">Nichts gefunden</div></div>'}</section>
     <section class="group"><div class="grouphead"><span class="grouptitle">Markenprodukte (Open Food Facts)</span></div>
@@ -794,7 +817,7 @@ function vAdd(d, ml) {
     <header class="top">${topBar(dayHref(d))}
       <div class="titlerow"><h1>Eintragen</h1>${mealSelect(ml, 'addMeal')}</div>
       <form class="addform" data-act="search" role="search">${I.search}<input id="q" type="search" placeholder="Lebensmittel suchen" value="${esc(searchText)}" autocomplete="off" autocorrect="off" enterkeyhint="search"></form>
-      <div class="tools"><a class="tool" href="#/scan/${d}/${ml}">${I.barcode}Strichcode</a><a class="tool" href="#/schnell/${d}/${ml}">${I.bolt}Nur kcal</a><a class="tool" href="#/lebensmittel/neu/${d}/${ml}">${I.own}Eigenes</a></div>
+      <div class="tools four"><a class="tool" href="#/scan/${d}/${ml}">${I.barcode}Strichcode</a><a class="tool" href="#/schaetzen/${d}/${ml}">${I.dish}Schätzen</a><a class="tool" href="#/rezepte/${d}/${ml}">${I.book}Rezept</a><a class="tool" href="#/lebensmittel/neu/${d}/${ml}">${I.own}Eigenes</a></div>
     </header>
     <main class="content" id="results">${addResults(d, ml)}</main>
   </div>`;
@@ -808,9 +831,9 @@ function initAmt(f, entry) {
   else amt = lastAmount(f);
   return amt;
 }
-function previewRows(d, f, g, entry) {
-  const go = goalsOf(), base = sumVals(dayEntries(d).filter(e => !entry || e.id !== entry.id));
-  const add = entryVals({ n: f.n, g, unit: f.unit || 'g' });
+function previewRows(d, f, g, entry) { return previewRowsVals(d, entryVals({ n: f.n, g, unit: f.unit || 'g' }), entry ? entry.id : null); }
+function previewRowsVals(d, add, skipId) {
+  const go = goalsOf(), base = sumVals(dayEntries(d).filter(e => e.id !== skipId));
   return ['kcal', 'f', 'c', 'sugar', 'fiber', 'p', 'salt'].map(k => {
     const b = base[k], a = b + add[k], cb = barColor(k, b, go[k]), ca = barColor(k, a, go[k]);
     const wb = pctW(b, go[k]), wa = Math.max(0, pctW(a, go[k]) - wb), fmt = k === 'salt' ? fmtG : fmtK;
@@ -938,9 +961,10 @@ function vHistory(d) {
       </section>
       <section class="card">
         <div class="kpis"><div><b>${used.length ? (bal >= 0 ? '−' : '+') + fmtK(Math.abs(bal)) : '–'}</b><span>kcal Bilanz der Woche</span></div><div><b>${st}</b><span>${st === 1 ? 'Tag' : 'Tage'} in Folge im Soll</span></div></div>
-        ${avg ? `<div class="nutgrid"><div><b>${fmtK(avg.kcal)}</b><span>kcal</span></div><div><b>${r0(avg.sugar)}</b><span>Zucker g</span></div><div><b>${r0(avg.fiber)}</b><span>Ballast. g</span></div><div><b>${fmtG(avg.fluid)}</b><span>Liter</span></div></div>
+        ${avg ? `<div class="nutgrid">${nutGridInner(avg)}</div><p class="hint" style="padding:0 14px">Salz ${fmtG(avg.salt)} g · Flüssigkeit ${fmtG(avg.fluid)} l im Schnitt</p>
           <p class="hint" style="padding:0 14px 12px">Durchschnitt aus ${used.length} ${used.length === 1 ? 'Tag' : 'Tagen'} mit Einträgen; Pausentage zählen nicht. „Im Soll“ heißt: Kalorien und Zucker nicht über dem Ziel.</p>` : '<div class="empty">Diese Woche noch nichts eingetragen</div>'}
       </section>
+      <a class="dashed" href="#/bericht/${d.slice(0, 7)}">${I.chart} Monatsbericht (zum Drucken oder als PDF)</a>
       ${fc ? `<p class="hint center">Bei diesem Ziel erreichst du ${fmtG(num(person().profile.targetKg))} kg etwa am ${esc(dparse(fc.date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }))} (rund ${fmtG(fc.perWeek)} kg pro Woche).</p>` : ''}
     </main>
     ${foot()}</div>`;
@@ -998,7 +1022,8 @@ function vEdit() {
     </form>
       <section class="group"><div class="grouphead"><span class="grouptitle">Lebensmittel</span></div>
         <div class="card"><a class="row" href="#/lebensmittel"><span class="label">Meine Lebensmittel und Favoriten</span><span class="chev">${I.chev}</span></a>
-        <a class="row" href="#/lebensmittel/neu"><span class="label">Neues Lebensmittel anlegen</span><span class="chev">${I.chev}</span></a></div></section>
+        <a class="row" href="#/lebensmittel/neu"><span class="label">Neues Lebensmittel anlegen</span><span class="chev">${I.chev}</span></a>
+        <a class="row" href="#/mahlzeiten"><span class="label">Meine Mahlzeiten</span><span class="chev">${I.chev}</span></a></div></section>
     </main>
     ${foot()}</div>`;
 }
@@ -1042,7 +1067,12 @@ function vSettings() {
         </div>
         ${store.error && conn ? `<p class="hint">Letzter Fehler: ${esc(store.error)}</p>` : ''}</section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Apple Health</span></div>
-        <div class="card"><div class="para">${h ? `Zuletzt übernommen: aktive Energie ${fmtK(num(h.activeKcal))} kcal${h.weightKg ? ', Gewicht ' + esc(fmtG(num(h.weightKg))) + ' kg' : ''} (${esc(h.date || '')}).` : 'Noch keine Daten. Ein Kurzbefehl schreibt aktive Energie und Gewicht in die Dropbox-Datei <b>naehrwerte-health-' + esc(who()) + '.json</b>; die Anleitung folgt.'}</div></div></section>
+        <div class="card"><div class="para">${h ? `Zuletzt übernommen: aktive Energie ${fmtK(num(h.activeKcal))} kcal${h.weightKg ? ', Gewicht ' + esc(fmtG(num(h.weightKg))) + ' kg' : ''} (${esc(h.date || '')}).` : 'Noch keine Daten. Ein Kurzbefehl schreibt aktive Energie und Gewicht in die Dropbox-Datei <b>naehrwerte-health-' + esc(who()) + '.json</b>.'}</div>
+          <a class="row" href="#/kurzbefehle"><span class="label">Kurzbefehle einrichten (Health, Trink-Erinnerung)</span><span class="chev">${I.chev}</span></a></div></section>
+      <section class="group"><div class="grouphead"><span class="grouptitle">Foto-Schätzung (Claude)</span></div>
+        <div class="card"><div class="para">${claudeKey ? `Ein API-Schlüssel ist eingetragen (…${esc(claudeKey.slice(-4))}). Er liegt nur auf euren iPhones und in eurer Dropbox.` : 'Für die Foto-Schätzung einmal einen eigenen API-Schlüssel von console.anthropic.com eintragen (Menü „API Keys“). Jede Schätzung kostet ein paar Cent über dieses Konto.'}</div>
+          <div class="field"><label for="ckey">API-Schlüssel</label><input id="ckey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${claudeKey ? 'neuen Schlüssel einfügen' : 'sk-ant-…'}"></div>
+          <div class="btnrow"><button class="secondary" data-act="keySave">Speichern</button>${claudeKey ? '<button class="secondary danger" data-act="keyDel">Entfernen</button>' : ''}</div></div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Sicherung</span></div>
         <div class="card"><div class="para">Dropbox hebt frühere Versionen von <b>naehrwerte.json</b> auf. Zusätzlich als Datei sichern:</div>
           <div class="btnrow"><button class="secondary" data-act="export">Exportieren</button></div></div></section>
@@ -1070,12 +1100,432 @@ function render() {
   const html = !connected() ? vLogin() : !person() ? vWho()
     : r.v === 'add' ? vAdd(r.d, r.ml) : r.v === 'amount' ? vAmount(r.d, r.ml, r.food) : r.v === 'entry' ? entryView(r)
     : r.v === 'quick' ? vQuick(r.d, r.ml) : r.v === 'scan' ? vScan(r.d, r.ml) : r.v === 'foods' ? vFoods() : r.v === 'food' ? vFood(r.id, r.d, r.ml, r.ean)
+    : r.v === 'combo' ? vCombo(r) : r.v === 'combos' ? vCombos() : r.v === 'rezepte' ? vRezepte(r.d, r.ml) : r.v === 'rezept' ? vRezept(r.d, r.ml, r.id)
+    : r.v === 'estimate' ? vEstimate(r.d, r.ml) : r.v === 'foto' ? vFoto(r.d, r.ml) : r.v === 'report' ? vReport(r.mon) : r.v === 'shortcuts' ? vShortcuts() : r.v === 'zutat' ? vZutat(r.d, r.ml)
     : r.v === 'history' ? vHistory(r.d) : r.v === 'analyse' ? vAnalyse(r.d) : r.v === 'edit' ? vEdit() : r.v === 'settings' ? vSettings() : vDay(r.d);
   $('#app').innerHTML = html;
   renderStatus(); initWheels();
   window.scrollTo(0, sy);
   if (r.v === 'scan' && connected() && person() && key !== lastRouteKey && !scanBusy) startScan();
   lastRouteKey = key;
+}
+
+
+/* =====================================================================
+   Teil 2: eigene Mahlzeiten, Rezepte, Gericht-Schätzer, Foto-Schätzung,
+   Wischen, Monatsbericht, Kurzbefehle
+   ===================================================================== */
+
+/* ---------- Eigene Mahlzeiten ---------- */
+// doc.combos[person][id] = { id, name, items: [{ food, name, g, u, q, unit, n }], src, used, last, byMeal }
+const combosOf = (p = who()) => Object.values((view.combos || {})[p] || {});
+const comboVals = (c, fac = 1) => sumVals(c.items.map(it => ({ ...it, g: it.g * fac })));
+function comboList(d, ml, q) {
+  let list = combosOf();
+  if (q) { const toks = norm(q).split(' ').filter(Boolean); list = list.filter(c => toks.every(t => norm(c.name).includes(t))); }
+  const sc = c => ((c.byMeal || {})[ml] || 0) * 3 + (c.used || 0);
+  list.sort((a, b) => sc(b) - sc(a) || a.name.localeCompare(b.name, 'de'));
+  if (!list.length) return '';
+  return `<section class="group"><div class="grouphead"><span class="grouptitle">Meine Mahlzeiten</span></div><div class="card">${list.map(c => `<div class="row food"><a class="listtext" href="#/mahlzeit/${d}/${ml}/${encodeURIComponent(c.id)}"><span class="fname">${I.bowl} ${esc(c.name)}</span><span class="liststat">${c.items.length} ${c.items.length === 1 ? 'Zutat' : 'Zutaten'} · ${fmtK(comboVals(c).kcal)} kcal</span></a>
+    <button class="qadd" data-act="comboAdd" data-id="${esc(c.id)}" aria-label="${esc(c.name)} eintragen">${I.plus}</button></div>`).join('')}</div></section>`;
+}
+let combo = null; // Entwurf auf der Mahlzeit-Seite
+function comboDraft(r) {
+  const key = r.d + '/' + r.ml + '/' + r.id;
+  if (combo && combo.key === key) return combo;
+  if (r.id === 'neu') {
+    const es = dayEntries(r.d).filter(e => mealId(e.meal) === mealId(r.ml) && e.g != null);
+    combo = { key, id: 'c-' + uid(), isNew: true, fromDay: true, name: '', fac: 1, items: es.map(e => ({ food: e.food, name: e.name, g: e.g, u: e.u || 'g', q: e.q || 1, unit: e.unit || 'g', n: nOf(e) })) };
+    return combo;
+  }
+  if (r.id === 'leer') { combo = { key, id: 'c-' + uid(), isNew: true, name: '', fac: 1, items: [] }; return combo; }
+  const c = ((view.combos || {})[who()] || {})[r.id];
+  if (!c) return null;
+  combo = { key, ...clone(c), fac: 1, isNew: false };
+  return combo;
+}
+function comboItemRow(c, it, i) {
+  const v = entryVals({ ...it, g: it.g * c.fac });
+  return `<div class="row citem"><span class="listtext"><span class="fname">${esc(it.name)}</span><span class="liststat" id="ck${i}">${fmtK(v.kcal)} kcal</span></span>
+    <input class="cg" data-i="${i}" inputmode="decimal" value="${esc(fmtG(it.g * c.fac))}" aria-label="Menge ${esc(it.name)}"><small>${esc(it.unit || 'g')}</small>
+    <button class="iconbtn small" data-act="comboDelItem" data-i="${i}" aria-label="${esc(it.name)} entfernen">${I.x}</button></div>`;
+}
+function vCombo(r) {
+  const c = comboDraft(r); if (!c) return vMissing('#/neu/' + r.d + '/' + r.ml);
+  const v = comboVals(c, c.fac), canEnter = !c.fromDay; c.href = location.hash;
+  return `<div class="screen">${miniBar(r.d)}
+    <header class="top">${topBar(c.fromDay ? dayHref(r.d) : '#/neu/' + r.d + '/' + r.ml)}<div class="titlerow"><h1>${c.isNew ? 'Neue Mahlzeit' : 'Mahlzeit'}</h1>${canEnter ? mealSelect(amtMeal || r.ml, 'amtMeal') : ''}</div></header>
+    <main class="content" id="combo">
+      <div class="card"><div class="field"><label for="cn">Name</label><input id="cn" value="${esc(c.name)}" placeholder="z. B. Mein Müsli" autocomplete="off"></div></div>
+      ${canEnter ? `<div class="seg4 facs" role="group" aria-label="Menge">${[[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']].map(([f, l]) => `<button type="button" class="${c.fac === f ? 'on' : ''}" data-act="comboFac" data-f="${f}">${l}×<small>${f === 1 ? 'wie gespeichert' : f < 1 ? 'halb' : 'mehr'}</small></button>`).join('')}</div>` : ''}
+      <section class="card">${c.items.map((it, i) => comboItemRow(c, it, i)).join('') || '<div class="empty">Noch keine Zutaten</div>'}</section>
+      <a class="dashed" href="#/zutat/${r.d}/${r.ml}">${I.plus} Zutat hinzufügen</a>
+      <section class="nutgrid card" id="cgrid">${nutGridInner(v)}</section>
+      ${canEnter ? `<section class="card preview" id="cprev"><div class="ahead">Danach</div>${previewRowsVals(r.d, v)}</section>` : '<p class="hint">Die Zutaten bleiben im Tagebuch wie eingetragen. Gespeichert wird nur die Vorlage, die du künftig mit einem Tipp eintragen kannst.</p>'}
+    </main>
+    <div class="bottom">
+      ${canEnter ? `<button class="primary" data-act="comboEnter" id="cbtn">Eintragen · ${fmtK(v.kcal)} kcal</button>` : ''}
+      <div class="btnrow" style="padding:0"><button class="${canEnter ? 'smallbtn' : 'primary'}" data-act="comboSave">${c.isNew ? 'Als Mahlzeit speichern' : 'Änderungen speichern'}</button>${!c.isNew ? (delAsk ? `<button class="smallbtn danger" data-act="comboDel">Wirklich löschen</button>` : `<button class="smallbtn" data-act="delAsk">Löschen</button>`) : ''}</div>
+    </div></div>`;
+}
+/* Zutat für eine Mahlzeit wählen: aus bereits Eingetragenem oder per Suche */
+let zutatQ = '';
+function zutatListHtml(d, ml) {
+  const q = zutatQ.trim();
+  const mine = Object.values(view.foods).filter(f => !f.hidden && f.n);
+  const list = q ? [...searchMine(q), ...searchBls(q).slice(0, 25)] : mine.filter(f => f.last).sort((a, b) => String(b.last).localeCompare(String(a.last))).slice(0, 40);
+  const row = f => { const a = lastAmount(f); return `<button class="row food estrow" data-act="comboPick" data-id="${esc(f.id)}"><span class="listtext"><span class="fname">${f.fav ? '<span class="star on">★</span> ' : ''}${esc(f.name)}${f.brand ? ` <span class="brand">${esc(f.brand)}</span>` : ''}</span><span class="liststat">${esc(amtLabel(a, f.unit))} · ${fmtK(f.n[0] * a.g / 100)} kcal</span></span><span class="chev">${I.plus}</span></button>`; };
+  return list.length ? `<div class="card">${list.map(row).join('')}</div>` : `<div class="card"><div class="empty">${q ? 'Nichts gefunden' : 'Noch nichts eingetragen. Such oben nach einem Lebensmittel.'}</div></div>`;
+}
+function vZutat(d, ml) {
+  if (!combo) return vMissing('#/neu/' + d + '/' + ml);
+  if (!BLS) loadBls().then(() => { const el = $('#zlist'); if (el) el.innerHTML = zutatListHtml(d, ml); }).catch(() => {});
+  return `<div class="screen"><header class="top">${topBar(combo.href || '#/neu/' + d + '/' + ml)}<h1>Zutat hinzufügen</h1>
+      <form class="addform" data-act="search" role="search">${I.search}<input id="zq" type="search" placeholder="Suchen oder unten aus Zuletzt wählen" value="${esc(zutatQ)}" autocomplete="off"></form></header>
+    <main class="content"><div class="grouphead"><span class="grouptitle">${zutatQ ? 'Treffer' : 'Zuletzt eingetragen'}</span></div><div id="zlist">${zutatListHtml(d, ml)}</div>
+      <p class="hint">Die Menge kannst du danach auf der Mahlzeit-Seite ändern.</p></main></div>`;
+}
+function comboRefresh() {
+  const c = combo; if (!c) return; const r = route(), v = comboVals(c, c.fac);
+  c.items.forEach((it, i) => { const el = $('#ck' + i); if (el) el.textContent = fmtK(entryVals({ ...it, g: it.g * c.fac }).kcal) + ' kcal'; });
+  const g = $('#cgrid'); if (g) g.innerHTML = nutGridInner(v);
+  const p = $('#cprev'); if (p) p.innerHTML = '<div class="ahead">Danach</div>' + previewRowsVals(r.d, v);
+  const b = $('#cbtn'); if (b) b.textContent = 'Eintragen · ' + fmtK(v.kcal) + ' kcal';
+}
+function comboEntries(c, ml, fac) {
+  return c.items.filter(it => it.g > 0).map(it => ({ id: uid(), meal: ml, food: it.food, name: it.name, g: Math.round(it.g * fac * 10) / 10, u: it.u && it.u !== 'g' ? it.u : 'g', q: it.u && it.u !== 'g' ? Math.round((it.q || 1) * fac * 2) / 2 || 0.5 : 1, unit: it.unit || 'g', n: it.n, grp: c.id, grpName: c.name || 'Mahlzeit' }));
+}
+function comboEnter(c, d, ml, fac = 1) {
+  const es = comboEntries(c, ml, fac); if (!es.length) { toast('Keine Zutaten mit Menge'); return false; }
+  commit({ t: 'addCombo', p: who(), day: d, meal: ml, id: c.id, es }, true);
+  toast(`${c.name || 'Mahlzeit'}: ${fmtK(sumVals(es).kcal)} kcal eingetragen`);
+  return true;
+}
+function comboStore(c) {
+  const name = ($('#cn') ? $('#cn').value : c.name).trim();
+  if (!name) { toast('Bitte einen Namen eingeben'); return null; }
+  c.name = name;
+  const items = c.items.filter(it => it.g > 0).map(it => ({ ...it, g: Math.round(it.g * c.fac * 10) / 10, q: it.u && it.u !== 'g' ? Math.round((it.q || 1) * c.fac * 2) / 2 || 0.5 : 1 }));
+  if (!items.length) { toast('Die Mahlzeit braucht mindestens eine Zutat'); return null; }
+  const saved = { id: c.id, name, items, src: c.src || '' };
+  commit({ t: 'combo', p: who(), combo: saved }, true);
+  return saved;
+}
+function vCombos() {
+  const d = dkey(), ml = mealNow(), list = comboList(d, ml);
+  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/bearbeiten')}<h1>Meine Mahlzeiten</h1></header>
+    <main class="content">${list || '<div class="card"><div class="empty">Noch keine eigenen Mahlzeiten. Trag die Zutaten einmal ganz normal ein, zum Beispiel ins Frühstück. Dann tippst du auf der Tagesseite bei der Mahlzeit auf „Als Mahlzeit speichern“.</div></div>'}
+      <a class="dashed" href="#/mahlzeit/${d}/${ml}/leer">${I.plus} Neue Mahlzeit zusammenstellen</a>
+      <a class="dashed" href="#/rezepte/${d}/${ml}">${I.book} Aus der Rezepte-App übernehmen</a></main>${foot()}</div>`;
+}
+
+/* ---------- Rezepte aus der Rezepte-App (nur lesen) ---------- */
+let rezepte = null, rezErr = '', rezQ = '', rz = null;
+async function loadRezepte() {
+  const r = await dbxDownload('/rezepte.json');
+  const all = r && r.data && r.data.recipes ? Object.values(r.data.recipes) : [];
+  rezepte = all.filter(x => x && x.kind !== 'notiz' && Array.isArray(x.ingredients) && x.ingredients.some(t => !/:\s*$/.test(t))).sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'));
+}
+function rezListHtml(d, ml) {
+  const toks = norm(rezQ).split(' ').filter(Boolean), list = (rezepte || []).filter(x => toks.every(t => norm(x.name).includes(t)));
+  return rezErr ? `<div class="card"><div class="empty">Die Rezepte konnten nicht geladen werden: ${esc(rezErr)}</div></div>` : !rezepte ? '<div class="card"><div class="empty">Rezepte werden geladen …</div></div>'
+      : list.length ? `<div class="card">${list.slice(0, 80).map(x => `<a class="row food" href="#/rezept/${d}/${ml}/${encodeURIComponent(x.id)}"><span class="listtext"><span class="fname">${esc(x.name)}</span><span class="liststat">${x.serves ? 'für ' + esc(x.serves) + ' · ' : ''}${x.ingredients.filter(t => !/:\s*$/.test(t)).length} Zutaten</span></span><span class="chev">${I.chev}</span></a>`).join('')}</div>`
+      : '<div class="card"><div class="empty">Kein Rezept gefunden</div></div>';
+}
+function vRezepte(d, ml) {
+  if (!rezepte && !rezErr) loadRezepte().then(render).catch(e => { rezErr = e.message; render(); });
+  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/neu/' + d + '/' + ml)}<h1>Aus Rezepten</h1>
+      <form class="addform" data-act="search" role="search">${I.search}<input id="rq" type="search" placeholder="Rezept suchen" value="${esc(rezQ)}" autocomplete="off"></form></header>
+    <main class="content"><div id="rzlist">${rezListHtml(d, ml)}</div>
+      <p class="hint">Die Rezepte-App wird nur gelesen, dort ändert sich nichts.</p></main></div>`;
+}
+const UNIT_G = { g: 1, gr: 1, gramm: 1, kg: 1000, ml: 1, l: 1000, liter: 1000, cl: 10, dl: 100, el: 15, essloffel: 15, tl: 5, teeloffel: 5, prise: 0.5, prisen: 0.5, msp: 0.5, messerspitze: 0.5,
+  tasse: 150, tassen: 150, becher: 200, glas: 200, dose: 400, dosen: 400, pck: 10, pckg: 10, packchen: 10, pack: 250, packung: 250, packungen: 250, bund: 50, zehe: 4, zehen: 4, scheibe: 30, scheiben: 30,
+  stange: 60, stangen: 60, stuck: 0, stk: 0, handvoll: 30, schuss: 10, spritzer: 3, blatt: 0.5, blatter: 0.5, zweig: 1, zweige: 1 };
+function parseQty(s) {
+  s = String(s).replace(',', '.').trim();
+  const fr = { '½': 0.5, '¼': 0.25, '¾': 0.75 }; if (fr[s] != null) return fr[s];
+  let m = s.match(/^(\d+)\s*([½¼¾])$/); if (m) return +m[1] + fr[m[2]];
+  m = s.match(/^(\d+)\/(\d+)$/); if (m) return +m[1] / +m[2];
+  m = s.match(/^(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)$/); if (m) return (+m[1] + +m[2]) / 2;
+  return parseFloat(s) || null;
+}
+function parseIng(t) {
+  let s = String(t).replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim(), qty = null, unit = null;
+  const m = s.match(/^(?:ca\.?\s*|etwa\s+)?(\d+\s*[½¼¾]|\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?|[½¼¾]|\d+\/\d+)\s*(.*)$/i);
+  if (m) { qty = parseQty(m[1]); s = m[2]; }
+  const um = s.match(/^([A-Za-zÄÖÜäöüß.]+)\.?\s+(.+)$/) || s.match(/^(g|kg|ml|l|el|tl)(\s*)(.+)$/i);
+  if (um) { const k = norm(um[1]).replace(/\./g, ''); if (k in UNIT_G) { unit = k; s = um[3] || um[2]; } }
+  const name = s.split(/,| oder | zum | für /)[0].replace(/^(etwas|frische?[nrs]?|große?[nrs]?|kleine?[nrs]?|mittelgroße?[nrs]?|reife?[nrs]?)\s+/i, '').trim();
+  return { text: t, qty, unit, name };
+}
+function ingGrams(p, f) {
+  if (p.unit && UNIT_G[p.unit]) return (p.qty || 1) * UNIT_G[p.unit];
+  if (p.qty && f) { const po = portionsOf(f)[0]; return p.qty * (po && po.g ? po.g : 100); }
+  return 0; // ohne Menge (Salz, Pfeffer …)
+}
+function ingBest(name) {
+  const k0 = norm(name), first = k0.split(' ')[0].replace(/(en|n|e)$/, '');
+  const seen = new Set(), list = [...searchBls(name, 150), ...(first.length >= 3 ? searchBls(first, 150) : [])].filter(f => !seen.has(f.id) && seen.add(f.id));
+  if (!list.length) return null;
+  const BAD = ['gekocht', 'gebraten', 'gedunstet', 'eintopf', 'suppe', 'salat', 'bolognese', 'kuchen', 'torte', ' mit ', 'konserve', 'gebacken', 'frittiert', 'uberbacken', 'bratling', 'platzchen', 'sauce', 'sosse', 'pulver', 'mehl', 'sprossen', 'keimling'];
+  const sc = f => { const k = norm(f.name); let x = 0; if (k.startsWith(first)) x += 4; if (/\b(roh|reif|getrocknet|natur)\b/.test(k)) x += 3;
+    BAD.forEach(w => { if (k.includes(w) && !k0.includes(w.trim())) x -= 3; }); return x - k.length / 40; };
+  return list.sort((a, b) => sc(b) - sc(a))[0];
+}
+function ingCandidates(name, cur) {
+  const ids = []; if (cur) ids.push(cur);
+  const best = ingBest(name); if (best) ids.push(best.id);
+  searchMine(name).slice(0, 3).forEach(f => ids.push(f.id));
+  searchBls(name).slice(0, 6).forEach(f => ids.push(f.id));
+  return [...new Set(ids)].map(id => foodAny(id)).filter(Boolean);
+}
+function rzInit(d, ml, rid) {
+  const key = d + '/' + ml + '/' + rid; if (rz && rz.key === key) return rz;
+  const x = (rezepte || []).find(y => y.id === rid); if (!x) return null;
+  const map = view.ingMap || {};
+  const rows = x.ingredients.filter(t => !/:\s*$/.test(t)).map(t => {
+    const p = parseIng(t), k = norm(p.name);
+    let fid = map[k]; if (fid === undefined) { const c = p.qty == null && !p.unit ? null : ingBest(p.name); fid = c ? c.id : ''; } // ohne Menge (Salz, Pfeffer) nicht zählen
+    const f = fid ? foodAny(fid) : null, g = f ? Math.round(ingGrams(p, f)) : 0;
+    return { ...p, key: k, food: fid || '', g };
+  });
+  rz = { key, rid, name: x.name, serves: num(x.serves) || 1, rows };
+  return rz;
+}
+function rzVals() { return sumVals(rz.rows.filter(r => r.food && r.g > 0).map(r => { const f = foodAny(r.food); return { n: nOf(f), g: r.g / rz.serves, unit: f.unit || 'g' }; })); }
+function vRezept(d, ml, rid) {
+  if (!rezepte && !rezErr) { loadRezepte().then(render).catch(e => { rezErr = e.message; render(); }); return `<div class="screen"><div class="login"><p class="sub">Rezepte werden geladen …</p></div></div>`; }
+  if (!BLS) { loadBls().then(render); return `<div class="screen"><div class="login"><p class="sub">Lebensmittel werden geladen …</p></div></div>`; }
+  const R = rzInit(d, ml, rid); if (!R) return vMissing('#/rezepte/' + d + '/' + ml);
+  const v = rzVals();
+  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/rezepte/' + d + '/' + ml)}<h1 class="foodtitle">${esc(R.name)}</h1>
+      <div class="sub">Jede Zutat einmal zuordnen, die App merkt sich das.</div></header>
+    <main class="content" id="rezept">
+      <div class="card"><div class="field three"><div><label for="rs">Portionen</label><input id="rs" inputmode="numeric" value="${esc(R.serves)}"></div><div style="grid-column:span 2;align-self:end"><b id="rsum">${fmtK(v.kcal)} kcal</b> je Portion</div></div></div>
+      <section class="card">${R.rows.map((r, i) => `<div class="rzrow"><div class="rztext">${esc(r.text)}</div>
+        <div class="rzpick"><select data-act="rzFood" data-i="${i}" aria-label="Lebensmittel für ${esc(r.name)}"><option value="">– nicht zählen –</option>${ingCandidates(r.name, r.food).map(f => `<option value="${esc(f.id)}" ${f.id === r.food ? 'selected' : ''}>${esc(f.name)}${f.brand ? ' (' + esc(f.brand) + ')' : ''}</option>`).join('')}</select>
+        <input class="rzg" data-i="${i}" inputmode="decimal" value="${r.g ? esc(fmtG(r.g)) : ''}" placeholder="0" aria-label="Gramm ${esc(r.name)}"><small>g</small></div></div>`).join('')}</section>
+      <p class="hint">Passt kein Vorschlag, such das Lebensmittel einmal über „Eintragen“ und markiere es mit dem Stern; dann erscheint es hier oben.</p>
+    </main>
+    <div class="bottom"><button class="primary" data-act="rzTake">Als Mahlzeit übernehmen (1 Portion)</button></div></div>`;
+}
+
+/* ---------- Gericht-Schätzer ---------- */
+// normale Portion: [Name, kcal, Fett, KH, Zucker, Ballaststoffe, Eiweiß, Salz]
+const GERICHTE = [
+  ['Pizza Margherita', 850, 30, 110, 8, 6, 34, 4.5], ['Pizza Salami', 1000, 42, 110, 8, 6, 42, 5.5], ['Döner im Brot', 750, 32, 70, 7, 5, 40, 4], ['Dürüm', 800, 35, 75, 6, 5, 42, 4.5],
+  ['Burger', 550, 28, 42, 9, 3, 30, 2.5], ['Burger mit Pommes', 1050, 50, 110, 10, 8, 36, 4], ['Currywurst mit Pommes', 950, 55, 85, 18, 7, 24, 4.5], ['Pommes (Portion)', 450, 22, 55, 1, 5, 6, 1.5],
+  ['Schnitzel mit Pommes', 1100, 58, 95, 3, 8, 45, 3.5], ['Schweinebraten mit Knödel', 1000, 45, 85, 6, 6, 55, 4], ['Rindersteak mit Beilage', 850, 40, 50, 4, 6, 60, 2.5],
+  ['Spaghetti Bolognese', 750, 25, 95, 10, 7, 32, 3], ['Lasagne', 700, 35, 55, 8, 4, 35, 3], ['Käsespätzle', 900, 45, 85, 4, 4, 35, 3.5], ['Pasta mit Sahnesoße', 850, 40, 95, 5, 5, 25, 2.5],
+  ['Asia-Nudeln mit Gemüse', 650, 22, 90, 12, 6, 20, 4.5], ['Curry mit Reis', 750, 30, 90, 10, 6, 28, 3.5], ['Sushi (8 Stück)', 400, 6, 70, 10, 2, 16, 3], ['Gyros-Teller', 1000, 55, 70, 6, 6, 55, 4],
+  ['Kebab-Teller', 900, 45, 75, 6, 6, 48, 4], ['Paella', 700, 22, 85, 4, 4, 38, 3], ['Flammkuchen', 800, 42, 80, 5, 4, 22, 3.5], ['Bratwurst im Brötchen', 450, 25, 35, 3, 2, 18, 2.5],
+  ['Wiener mit Kartoffelsalat', 750, 45, 55, 6, 5, 22, 4], ['Fischbrötchen', 350, 15, 35, 4, 2, 18, 2.5], ['Fisch mit Kartoffeln', 650, 25, 60, 3, 6, 40, 2],
+  ['Salat mit Dressing', 350, 25, 15, 8, 6, 12, 1.5], ['Salat mit Hähnchen', 500, 28, 18, 8, 6, 40, 2], ['Suppe (Teller)', 250, 10, 25, 5, 4, 10, 2.5], ['Eintopf (Teller)', 450, 18, 40, 6, 8, 25, 3],
+  ['Belegtes Brötchen', 350, 14, 40, 3, 3, 15, 2], ['Croissant', 250, 14, 26, 5, 1, 5, 0.7], ['Kuchenstück', 350, 16, 45, 28, 1, 5, 0.4], ['Torte (Stück)', 450, 26, 45, 32, 1, 6, 0.3],
+  ['Eis (2 Kugeln)', 250, 12, 30, 26, 0, 4, 0.2], ['Müsli mit Milch', 400, 10, 60, 22, 7, 14, 0.3], ['Brezel', 250, 2, 50, 1, 2, 7, 2.5], ['Kartoffelpuffer mit Apfelmus', 550, 25, 70, 22, 6, 8, 1.5]
+];
+const EST_SIZES = [['klein', 0.7], ['normal', 1], ['groß', 1.35]], EST_STYLE = [['leicht', 0.7], ['normal', 1], ['eher fettig', 1.35]];
+let est = { q: '', i: -1, size: 1, style: 1 };
+function estVals(g) {
+  const [, kcal, f, c, s, fib, p, salt] = g, sz = EST_SIZES[est.size][1], fs = EST_STYLE[est.style][1];
+  const ff = f * fs, k = (kcal + (ff - f) * 9) * sz;
+  return { name: g[0], n: [k, p * sz, ff * sz, c * sz, s * sz, fib * sz, salt * sz, 0] };
+}
+function estListHtml() {
+  const toks = norm(est.q).split(' ').filter(Boolean), list = GERICHTE.map((g, i) => [g, i]).filter(([g]) => toks.every(t => norm(g[0]).includes(t)));
+  return list.map(([g, i]) => { const v = estVals(g); return `<button class="row food estrow ${est.i === i ? 'sel' : ''}" data-act="estPick" data-i="${i}"><span class="listtext"><span class="fname">${esc(g[0])}</span><span class="liststat">Fett ${fmtK(v.n[2])} g · Zucker ${fmtK(v.n[4])} g</span></span><span class="kcal">≈ ${fmtK(v.n[0])}</span></button>`; }).join('') || '<div class="empty">Nichts gefunden. Nimm „Nur kcal“ oder such im Bundeslebensmittelschlüssel, dort gibt es viele Fertiggerichte.</div>';
+}
+function vEstimate(d, ml) {
+  const sel = GERICHTE[est.i], ev = sel ? estVals(sel) : null;
+  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/neu/' + d + '/' + ml)}<div class="titlerow"><h1>Gericht schätzen</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div>
+      <form class="addform" data-act="search" role="search">${I.search}<input id="eq" type="search" placeholder="Gericht suchen" value="${esc(est.q)}" autocomplete="off"></form></header>
+    <main class="content">
+      <div class="tools"><a class="tool" href="#/foto/${d}/${ml}">${I.camera}Foto schätzen</a><a class="tool" href="#/schnell/${d}/${ml}">${I.bolt}Nur kcal</a></div>
+      <div class="seg" role="group" aria-label="Größe">${EST_SIZES.map(([l], i) => `<button type="button" class="${est.size === i ? 'on' : ''}" data-act="estSize" data-i="${i}">${l}</button>`).join('')}</div>
+      <div class="seg" role="group" aria-label="Zubereitung">${EST_STYLE.map(([l], i) => `<button type="button" class="${est.style === i ? 'on' : ''}" data-act="estStyle" data-i="${i}">${l}</button>`).join('')}</div>
+      <div class="card" id="estlist">${estListHtml()}</div>
+      <p class="hint">Richtwerte für eine übliche Restaurant-Portion. Der Eintrag wird als „geschätzt“ markiert (≈).</p>
+    </main>
+    ${ev ? `<div class="bottom"><button class="primary" data-act="estEnter">${esc(ev.name)} eintragen · ≈ ${fmtK(ev.n[0])} kcal</button></div>` : ''}</div>`;
+}
+function addEstimate(d, ml, name, n) {
+  commit({ t: 'add', p: who(), day: d, e: { id: uid(), meal: ml, food: null, name, g: null, n: n.map(x => Math.round(x * 10) / 10), est: true } }, true);
+  toast(`${name}: ≈ ${fmtK(n[0])} kcal eingetragen`);
+}
+
+/* ---------- Foto-Schätzung mit Claude ---------- */
+// Der API-Schlüssel steht nur auf dem Gerät und in der Dropbox (/naehrwerte-claude.json), nie im Repo.
+const CLAUDE_MODEL = 'claude-opus-5-5';
+let claudeKey = lsGet('claudeKey', '');
+async function loadClaudeKey() {
+  if (claudeKey || !connected()) return;
+  try { const r = await dbxDownload('/naehrwerte-claude.json'); if (r && r.data && r.data.key) { claudeKey = r.data.key; lsSet('claudeKey', claudeKey); } } catch (e) {}
+}
+async function dbxPutJson(path, obj) {
+  const r = await fetch('https://content.dropboxapi.com/2/files/upload', { method: 'POST',
+    headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': dbxArg({ path, mode: 'overwrite', autorename: false, mute: true }) },
+    body: new Blob([JSON.stringify(obj, null, 1)], { type: 'application/octet-stream' }) });
+  if (!r.ok) throw new Error('Dropbox HTTP ' + r.status); return r.json();
+}
+let foto = { busy: false, img: '', res: null, err: '' };
+function shrinkImage(file, max = 1024) {
+  return new Promise((ok, bad) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.8)); };
+    im.onerror = () => { URL.revokeObjectURL(url); bad(new Error('Foto konnte nicht gelesen werden')); };
+    im.src = url;
+  });
+}
+const FOTO_SCHEMA = { type: 'object', additionalProperties: false, required: ['gericht', 'kcal', 'fett', 'kh', 'zucker', 'ballaststoffe', 'eiweiss', 'salz', 'sicherheit', 'hinweis'],
+  properties: { gericht: { type: 'string' }, kcal: { type: 'number' }, fett: { type: 'number' }, kh: { type: 'number' }, zucker: { type: 'number' }, ballaststoffe: { type: 'number' }, eiweiss: { type: 'number' }, salz: { type: 'number' },
+    sicherheit: { type: 'string', enum: ['niedrig', 'mittel', 'hoch'] }, hinweis: { type: 'string' } } };
+async function askClaude(dataUrl, note) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
+    body: JSON.stringify({
+      model: CLAUDE_MODEL, max_tokens: 4000, fallbacks: 'default',
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: FOTO_SCHEMA } },
+      system: 'Du schätzt Nährwerte von Mahlzeiten auf Fotos für ein privates Ernährungstagebuch. Schätze die gesamte sichtbare Portion (nicht je 100 g): kcal, Fett, Kohlenhydrate, davon Zucker, Ballaststoffe, Eiweiß und Salz in Gramm. Nutze Teller, Besteck und Hände als Größenvergleich. Nenne das Gericht kurz auf Deutsch. Im Hinweis höchstens ein Satz, was die Schätzung unsicher macht.',
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: dataUrl.split(',')[1] } },
+        { type: 'text', text: 'Bitte schätze die Nährwerte dieser Portion.' + (note ? ' Zusatzinfo: ' + note : '') }
+      ] }]
+    })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 401 ? 'Der API-Schlüssel stimmt nicht.' : r.status === 429 ? 'Gerade zu viele Anfragen, bitte gleich nochmal.' : ((j.error && j.error.message) || 'Fehler ' + r.status));
+  if (j.stop_reason === 'refusal') throw new Error('Claude konnte dieses Foto nicht schätzen.');
+  const t = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  return JSON.parse(t);
+}
+function vFoto(d, ml) {
+  const R = foto.res;
+  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/schaetzen/' + d + '/' + ml)}<div class="titlerow"><h1>Foto schätzen</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div></header>
+    <main class="content">
+      ${!claudeKey ? `<div class="card"><div class="para">Für die Foto-Schätzung braucht die App einen eigenen Claude-API-Schlüssel. Den trägst du einmal in den <a href="#/einstellungen">Einstellungen</a> ein. Jede Schätzung kostet dann ein paar Cent über dein Konto bei Anthropic.</div></div>`
+      : `<label class="dashed photobtn">${I.camera} ${foto.img ? 'Anderes Foto' : 'Foto machen oder auswählen'}<input type="file" id="fotoin" accept="image/*" capture="environment" hidden></label>
+      <div class="card"><div class="field"><label for="fnote">Zusatzinfo (freiwillig)</label><input id="fnote" placeholder="z. B. halbe Portion gegessen, mit Sahnesoße" autocomplete="off"></div></div>
+      ${foto.img ? `<img class="fotoprev" src="${foto.img}" alt="Dein Foto">` : ''}
+      ${foto.busy ? '<div class="card"><div class="empty">Claude schaut sich das Foto an …</div></div>' : ''}
+      ${foto.err ? `<div class="card"><div class="empty" style="color:var(--danger)">${esc(foto.err)}</div></div>` : ''}
+      ${R ? `<form class="card" id="fotoform">
+          <div class="field"><label for="fgn">Gericht</label><input id="fgn" name="name" value="${esc(R.gericht)}"></div>
+          <div class="field three"><div><label for="fgk">kcal</label><input id="fgk" name="kcal" inputmode="decimal" value="${esc(fmtK(R.kcal))}"></div><div><label>Fett g</label><input name="f" inputmode="decimal" value="${esc(fmtG(R.fett))}"></div><div><label>KH g</label><input name="c" inputmode="decimal" value="${esc(fmtG(R.kh))}"></div></div>
+          <div class="field three"><div><label>Zucker g</label><input name="sugar" inputmode="decimal" value="${esc(fmtG(R.zucker))}"></div><div><label>Ballast. g</label><input name="fiber" inputmode="decimal" value="${esc(fmtG(R.ballaststoffe))}"></div><div><label>Eiweiß g</label><input name="p" inputmode="decimal" value="${esc(fmtG(R.eiweiss))}"></div></div>
+          <div class="field three"><div><label>Salz g</label><input name="salt" inputmode="decimal" value="${esc(fmtG(R.salz))}"></div><div style="grid-column:span 2;align-self:end" class="hint">Sicherheit: ${esc(R.sicherheit)}</div></div>
+          ${R.hinweis ? `<p class="hint" style="padding:0 14px 10px">${esc(R.hinweis)}</p>` : ''}</form>` : ''}`}
+    </main>
+    ${R ? `<div class="bottom"><button class="primary" data-act="fotoEnter">Eintragen · ≈ ${fmtK(R.kcal)} kcal</button></div>` : ''}</div>`;
+}
+
+/* ---------- Wischen auf Einträgen: Mahlzeit, Tag, Löschen ---------- */
+const SW = 232;
+let swipe = null;
+function swipeWrap(e, d, inner) {
+  return `<div class="swipe" data-id="${esc(e.id)}" data-d="${d}"><div class="swact">
+    <label class="swbtn"><span>Mahlzeit</span><select data-act="swMeal" aria-label="In andere Mahlzeit">${MEALS.map(m => `<option value="${m.id}" ${m.id === mealId(e.meal) ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label>
+    <label class="swbtn"><span>Tag</span><input type="date" data-act="swDay" value="${d}" max="${dkey()}" aria-label="An anderen Tag"></label>
+    <button class="swbtn del" data-act="swDel">Löschen</button></div>${inner}</div>`;
+}
+function swipeClose(except) { document.querySelectorAll('.swipe.open').forEach(s => { if (s !== except) { s.classList.remove('open'); s.lastElementChild.style.transform = ''; } }); }
+document.addEventListener('touchstart', e => {
+  const s = e.target.closest && e.target.closest('.swipe'); if (!s) { swipeClose(); return; }
+  if (e.target.closest('.swact')) return;
+  const t = e.touches[0]; swipe = { s, x: t.clientX, y: t.clientY, dx: 0, on: false, open: s.classList.contains('open') };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!swipe) return; const t = e.touches[0], dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+  if (!swipe.on) { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3) { swipe.on = true; swipeClose(swipe.s); } else if (Math.abs(dy) > 10) { swipe = null; return; } else return; }
+  e.preventDefault(); swipe.dx = dx;
+  const base = swipe.open ? -SW : 0, x = Math.max(-SW - 30, Math.min(0, base + dx));
+  const a = swipe.s.lastElementChild; a.style.transition = 'none'; a.style.transform = `translateX(${x}px)`;
+}, { passive: false });
+document.addEventListener('touchend', () => {
+  if (!swipe) return; const s = swipe.s, a = s.lastElementChild; a.style.transition = '';
+  if (swipe.on) { const open = swipe.open ? swipe.dx < 60 : swipe.dx < -60; s.classList.toggle('open', open); a.style.transform = open ? `translateX(-${SW}px)` : ''; s.dataset.justSwiped = '1'; setTimeout(() => { delete s.dataset.justSwiped; }, 350); }
+  swipe = null;
+});
+document.addEventListener('click', e => {
+  const s = e.target.closest && e.target.closest('.swipe'); if (!s || e.target.closest('.swact')) return;
+  if (s.dataset.justSwiped || s.classList.contains('open')) { e.preventDefault(); e.stopPropagation(); swipeClose(); }
+}, true);
+function swipeMove(s, patch, moveTo) {
+  const d = s.dataset.d, id = s.dataset.id;
+  commit({ t: 'set', p: who(), day: d, id, patch, moveTo: moveTo || null }, false);
+  toast(moveTo && moveTo !== d ? 'Verschoben auf ' + dayLabel(moveTo) : 'Verschoben');
+}
+
+/* ---------- Monatsbericht (zum Drucken oder als PDF sichern) ---------- */
+function vReport(mon) {
+  const now = dkey().slice(0, 7); mon = /^\d{4}-\d{2}$/.test(mon || '') ? mon : now;
+  const [y, m] = mon.split('-').map(Number), days = new Date(y, m, 0).getDate(), p = person(), g = goalsOf(p);
+  const prev = dkey(new Date(y, m - 2, 1)).slice(0, 7), next = dkey(new Date(y, m, 1)).slice(0, 7);
+  const keys = ['kcal', 'f', 'c', 'sugar', 'fiber', 'p', 'salt', 'fluid'], rows = [], tot = {}; keys.forEach(k => { tot[k] = 0; });
+  let n = 0, inSoll = 0;
+  for (let i = 1; i <= days; i++) {
+    const d = `${mon}-${String(i).padStart(2, '0')}`; if (d > dkey()) break;
+    const es = dayEntries(d); if (!es.length || isPause(d)) { rows.push({ d, empty: true, pause: isPause(d) }); continue; }
+    const s = sumVals(es); n++; keys.forEach(k => { tot[k] += s[k]; });
+    if (s.kcal <= g.kcal && s.sugar <= g.sugar) inSoll++;
+    rows.push({ d, s });
+  }
+  const cell = (k, v) => { const c = barColor(k, v, g[k]); return `<td><i class="dot" style="background:${c}"></i>${k === 'fluid' || k === 'salt' ? fmtG(v) : fmtK(v)}</td>`; };
+  const title = dparse(mon + '-01').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  return `<div class="screen report"><header class="top noprint">${topBar('#/verlauf')}<div class="daynav"><a class="iconbtn" href="#/bericht/${prev}" aria-label="Monat davor">${I.back}</a><div class="daytitle"><h1>Bericht</h1><span>${esc(title)}</span></div>${mon < now ? `<a class="iconbtn" href="#/bericht/${next}" aria-label="Monat danach">${I.fwd}</a>` : '<span class="iconbtn"></span>'}</div></header>
+    <main class="content">
+      <div class="printhead"><b>${esc(APP_NAME)} · ${esc(p.name)} · ${esc(title)}</b><span>Ziel je Tag: ${fmtK(g.kcal)} kcal, Fett ${fmtK(g.f)} g, KH ${fmtK(g.c)} g, Zucker ≤ ${fmtK(g.sugar)} g, Ballaststoffe ≥ ${fmtK(g.fiber)} g, Eiweiß ≥ ${fmtK(g.p)} g, Salz ≤ ${fmtG(g.salt)} g, Flüssigkeit ${fmtG(g.fluid)} l</span></div>
+      <div class="kpis card"><div><b>${n}</b><span>Tage erfasst</span></div><div><b>${inSoll}</b><span>im Soll</span></div><div><b>${n ? fmtK(tot.kcal / n) : '–'}</b><span>kcal im Schnitt</span></div><div><b>${n ? fmtK(tot.sugar / n) : '–'}</b><span>Zucker g Schnitt</span></div></div>
+      <div class="card tablewrap"><table class="rtable"><thead><tr><th>Tag</th><th>kcal</th><th>F</th><th>KH</th><th>Zu</th><th>Bal</th><th>Ew</th><th>Sa</th><th>l</th></tr></thead><tbody>
+        ${rows.map(r => `<tr${r.empty ? ' class="empty"' : ''}><td>${esc(dparse(r.d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric' }))}</td>${r.empty ? `<td colspan="8">${r.pause ? 'Pause' : '–'}</td>` : keys.map(k => cell(k, r.s[k])).join('')}</tr>`).join('')}
+        ${n ? `<tr class="avg"><td>Schnitt</td>${keys.map(k => cell(k, tot[k] / n)).join('')}</tr>` : ''}</tbody></table></div>
+      <button class="primary noprint" data-act="print">Drucken oder als PDF sichern</button>
+      <p class="hint noprint">Im Druckfenster des iPhones mit zwei Fingern auf die Vorschau aufziehen, dann „Teilen“ → „In Dateien sichern“ ergibt ein PDF.</p>
+    </main></div>`;
+}
+
+/* ---------- Kurzbefehle: Apple Health und Trink-Erinnerung ---------- */
+// Status-Datei für die Erinnerungs-Automation: /naehrwerte-status-<person>.json
+const STATUS_HOURS = [13, 18];
+function statusOf(pid) {
+  const d = dkey(), es = dayEntries(d, pid), s = sumVals(es), p = person(pid), g = goalsOf(p);
+  const due = {}; STATUS_HOURS.forEach(h => { due[h] = Math.round(60 * Math.max(0, Math.min(1, (h - 7) / 15))); }); // 60 % des bis dahin fälligen Solls (Tag 7–22 Uhr)
+  return { date: d, entries: es.length, pause: isPause(d, pid), fluidL: Math.round(s.fluid * 100) / 100, fluidGoalL: g.fluid, fluidPct: g.fluid ? Math.round(s.fluid / g.fluid * 100) : 0,
+    remindBelowPct: due, kcal: Math.round(s.kcal), kcalGoal: g.kcal, sugar: Math.round(s.sugar), updated: new Date().toISOString() };
+}
+let statusT = null, statusLast = '';
+function scheduleStatus() {
+  if (!connected() || !who()) return; clearTimeout(statusT);
+  statusT = setTimeout(async () => {
+    const st = statusOf(who()), sig = JSON.stringify({ ...st, updated: '' }); if (sig === statusLast) return;
+    try { await dbxPutJson('/naehrwerte-status-' + who() + '.json', st); statusLast = sig; } catch (e) {}
+  }, 4000);
+}
+function vShortcuts() {
+  const id = esc(who() || 'joerg'), dir = '/Apps/Wohnmobil-Checkliste/';
+  return `<div class="screen">${miniBar(dkey())}<header class="top">${topBar('#/einstellungen')}<h1>Kurzbefehle</h1></header>
+    <main class="content guide">
+      <section class="group"><div class="grouphead"><span class="grouptitle">1 · Apple Health: aktive Energie und Gewicht</span></div><div class="card"><div class="para">
+        <p>In der App <b>Kurzbefehle</b> einen neuen Kurzbefehl „${esc(APP_NAME)} Health“ anlegen:</p>
+        <ol><li><b>Health-Beispiele suchen</b>: Typ <i>Aktive Energie</i>, Startdatum <i>heute</i>, gruppiert nach <i>Tag</i>, Grenze 1 → das Ergebnis heißt „Aktive Energie“.</li>
+        <li><b>Health-Beispiele suchen</b>: Typ <i>Gewicht</i>, sortiert nach <i>Startdatum, neueste zuerst</i>, Grenze 1.</li>
+        <li><b>Text</b> mit genau diesem Inhalt (die Variablen über die Leiste einsetzen):<pre>{"date":"[Aktuelles Datum, Format JJJJ-MM-TT]",
+"activeKcal":[Aktive Energie],
+"weightKg":[Gewicht],
+"weightDate":"[Startdatum des Gewichts, JJJJ-MM-TT]"}</pre>Datumsformat: „Eigenes“ mit <code>yyyy-MM-dd</code>.</li>
+        <li><b>Datei sichern</b>: Dienst <i>Dropbox</i>, Ziel <code>${dir}naehrwerte-health-${id}.json</code>, „Fragen, wo gesichert wird“ aus, <b>Überschreiben</b> ein.</li></ol>
+        <p>Unter <b>Automation</b> → Neue persönliche Automation → <i>Tageszeit</i>, z. B. 10, 14, 18 und 21 Uhr täglich, „Sofort ausführen“, diesen Kurzbefehl wählen. Withings-Gewicht kommt über Apple Health automatisch mit.</p>
+        <p>Für ${esc((view.people.find(x => x.id !== who()) || {}).name || 'die andere Person')} dasselbe auf deren iPhone, nur mit deren Dateinamen.</p></div></div></section>
+      <section class="group"><div class="grouphead"><span class="grouptitle">2 · Trink-Erinnerung</span></div><div class="card"><div class="para">
+        <p>Die App schreibt bei jeder Änderung den Tagesstand nach <code>${dir}naehrwerte-status-${id}.json</code>. Darin steht u. a. <code>fluidPct</code> (wie viel % vom Trinkziel) und <code>remindBelowPct</code> (ab wann erinnert wird).</p>
+        <ol><li>Neuer Kurzbefehl „${esc(APP_NAME)} Trinken“: <b>Datei abrufen</b> (Dropbox, Pfad wie oben) → <b>Wörterbuch abrufen</b> aus der Datei.</li>
+        <li><b>Wenn</b> <i>date</i> ist das heutige Datum (Format <code>yyyy-MM-dd</code>) <b>und</b> <i>entries</i> ist größer als 0 <b>und</b> <i>pause</i> ist falsch:</li>
+        <li>→ <b>Wenn</b> <i>fluidPct</i> ist kleiner als <i>remindBelowPct</i> → <i>Stunde</i> (13 oder 18): <b>Mitteilung zeigen</b> „Du hast heute erst [fluidL] l getrunken.“</li></ol>
+        <p>Automation: Tageszeit <b>13 Uhr</b> und <b>18 Uhr</b>, „Sofort ausführen“. So kommen höchstens zwei Erinnerungen am Tag, nie nach 21 Uhr, und nur wenn wirklich deutlich zu wenig getrunken wurde. An Tagen ohne Eintrag oder mit „Heute Pause“ bleibt es still.</p>
+        <p class="hint">Hinweis: Die Datei wird aktualisiert, wenn die App geöffnet war. Wer nur trinkt und nichts einträgt, bekommt evtl. eine Erinnerung, obwohl genug getrunken wurde.</p></div></div></section>
+    </main>${foot()}</div>`;
 }
 
 /* ---------- Bedienung ---------- */
@@ -1123,7 +1573,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, r = route();
   if (a === 'login') { if (!rememberLogin(!isStandalone())) { e.preventDefault(); toast('Einen Moment …'); } return; }
-  if (b.tagName === 'INPUT' || b.tagName === 'SELECT' || b.tagName === 'FORM' || ['code', 'search', 'ean', 'profile', 'quick', 'addMeal', 'amtMeal', 'amtDay'].includes(a)) return;
+  if (b.tagName === 'INPUT' || b.tagName === 'SELECT' || b.tagName === 'FORM' || ['code', 'search', 'ean', 'profile', 'quick', 'addMeal', 'amtMeal', 'amtDay', 'rzFood', 'swMeal', 'swDay'].includes(a)) return;
   e.preventDefault();
   switch (a) {
     case 'refresh': sync(true); break;
@@ -1131,6 +1581,37 @@ document.addEventListener('click', async e => {
     case 'who': lsSet('who', id); render(); break;
     case 'tab': lsSet('tab', id); refreshResults(); break;
     case 'drinkType': lsSet('drinkType', id); document.querySelectorAll('.dtype').forEach(x => x.classList.toggle('on', x === b)); break;
+    case 'comboAdd': { const c = ((view.combos || {})[who()] || {})[id]; if (c && comboEnter(c, r.d, r.ml)) { searchText = ''; location.hash = dayHref(r.d); } break; }
+    case 'comboPick': { const f = foodAny(id); if (!combo || !f) break; const a2 = lastAmount({ ...f, n: nOf(f) });
+      combo.items.push({ food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: a2.g / (combo.fac || 1), u: a2.u, q: a2.q, unit: f.unit || 'g', n: nOf(f) });
+      if (!view.foods[f.id] && !f.drink) commit({ t: 'food', f: foodCopy(f) }, true);
+      zutatQ = ''; toast(f.name + ' hinzugefügt'); location.hash = combo.href || '#/'; break; }
+    case 'comboFac': { if (combo) { combo.fac = +b.dataset.f; render(); } break; }
+    case 'comboDelItem': { if (combo) { combo.items.splice(+b.dataset.i, 1); render(); } break; }
+    case 'comboEnter': { if (combo) { const nm = $('#cn'); if (nm && nm.value.trim()) combo.name = nm.value.trim(); if (comboEnter(combo, r.d, amtMeal || r.ml, combo.fac)) { if (combo.isNew && combo.name) comboStore(combo); combo = null; location.hash = dayHref(r.d); } } break; }
+    case 'comboSave': { if (combo) { const c = comboStore(combo); if (c) { toast(`„${c.name}“ gespeichert`); const back = combo.fromDay ? dayHref(r.d) : '#/neu/' + r.d + '/' + r.ml; combo = null; location.hash = back; } } break; }
+    case 'comboDel': { if (combo) { commit({ t: 'delCombo', p: who(), id: combo.id }, true); toast('Mahlzeit gelöscht'); combo = null; location.hash = '#/neu/' + r.d + '/' + r.ml; } break; }
+    case 'rzTake': {
+      if (!rz) break; const ok = rz.rows.filter(x => x.food && x.g > 0);
+      if (!ok.length) { toast('Bitte mindestens eine Zutat zuordnen'); break; }
+      rz.rows.forEach(x => { if (x.key && (view.ingMap || {})[x.key] !== x.food) commit({ t: 'ingMap', key: x.key, food: x.food }, true); });
+      const key = r.d + '/' + r.ml + '/neu-rz';
+      combo = { key, id: 'c-' + uid(), isNew: true, name: rz.name, fac: 1, src: 'rezept:' + rz.rid,
+        items: ok.map(x => { const f = foodAny(x.food); return { food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: Math.round(x.g / rz.serves * 10) / 10, u: 'g', q: 1, unit: f.unit || 'g', n: nOf(f) }; }) };
+      location.hash = '#/mahlzeit/' + r.d + '/' + r.ml + '/neu-rz'; break;
+    }
+    case 'estSize': est.size = +b.dataset.i; render(); break;
+    case 'estStyle': est.style = +b.dataset.i; render(); break;
+    case 'estPick': est.i = +b.dataset.i; render(); break;
+    case 'estEnter': { const g = GERICHTE[est.i]; if (!g) break; const v = estVals(g), nm = EST_SIZES[est.size][0] !== 'normal' || EST_STYLE[est.style][0] !== 'normal' ? `${v.name} (${[EST_SIZES[est.size][0], EST_STYLE[est.style][0]].filter(x => x !== 'normal').join(', ')})` : v.name;
+      addEstimate(r.d, amtMeal || r.ml, nm, v.n); est.i = -1; location.hash = dayHref(r.d); break; }
+    case 'fotoEnter': { const v = readForm($('#fotoform')), k = num(v.kcal); if (!(k > 0)) { toast('Bitte die Kalorien eingeben'); break; }
+      addEstimate(r.d, amtMeal || r.ml, (v.name || 'Foto-Schätzung').trim(), [k, num(v.p), num(v.f), num(v.c), num(v.sugar), num(v.fiber), num(v.salt), 0]); foto = { busy: false, img: '', res: null, err: '' }; location.hash = dayHref(r.d); break; }
+    case 'swDel': { const s = b.closest('.swipe'); commit({ t: 'del', p: who(), day: s.dataset.d, id: s.dataset.id }, false); toast('Gelöscht'); break; }
+    case 'print': window.print(); break;
+    case 'keySave': { const k = ($('#ckey').value || '').trim(); if (!/^sk-ant-/.test(k)) { toast('Der Schlüssel beginnt mit „sk-ant-“'); break; } claudeKey = k; lsSet('claudeKey', k);
+      try { await dbxPutJson('/naehrwerte-claude.json', { key: k }); toast('Gespeichert, gilt auch auf dem anderen iPhone'); } catch (err) { toast('Auf diesem iPhone gespeichert'); } render(); break; }
+    case 'keyDel': { claudeKey = ''; lsDel('claudeKey'); try { await dbxPutJson('/naehrwerte-claude.json', {}); } catch (err) {} toast('Schlüssel entfernt'); render(); break; }
     case 'wheelPick': { const w = b.closest('.wscroll'), i = MEALS.findIndex(m => m.id === b.dataset.meal); w.scrollTo({ top: i * WH, behavior: 'smooth' }); wheelApply(w, b.dataset.meal); break; }
     case 'drink': {
       const f = DRINKS[lsGet('drinkType', 'd-wasser')], ml = +b.dataset.ml, d = b.dataset.d;
@@ -1214,6 +1695,13 @@ let searchT = null;
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.closest && t.closest('#profform')) profPreview();
+  if (t.classList && t.classList.contains('cg') && combo) { const it = combo.items[+t.dataset.i]; if (it) { it.g = num(t.value) / (combo.fac || 1); comboRefresh(); } }
+  if (t.id === 'cn' && combo) combo.name = t.value;
+  if (t.id === 'rs' && rz) { rz.serves = Math.max(1, num(t.value) || 1); const el = $('#rsum'); if (el) el.textContent = fmtK(rzVals().kcal) + ' kcal'; }
+  if (t.classList && t.classList.contains('rzg') && rz) { rz.rows[+t.dataset.i].g = num(t.value); const el = $('#rsum'); if (el) el.textContent = fmtK(rzVals().kcal) + ' kcal'; }
+  if (t.id === 'rq') { rezQ = t.value; const r = route(), el = $('#rzlist'); if (el) el.innerHTML = rezListHtml(r.d, r.ml); }
+  if (t.id === 'zq') { zutatQ = t.value; const r = route(), el = $('#zlist'); if (el) el.innerHTML = zutatListHtml(r.d, r.ml); }
+  if (t.id === 'eq') { est.q = t.value; const el = $('#estlist'); if (el) el.innerHTML = estListHtml(); }
   if (t.id === 'q') { searchText = t.value; offErr = ''; clearTimeout(searchT); searchT = setTimeout(refreshResults, 120); }
   if (t.id === 'grams' && amt) {
     amt.g = num(t.value);
@@ -1229,10 +1717,20 @@ document.addEventListener('change', e => {
   if (a === 'addMeal') { const r = route(); location.replace(`#/neu/${r.d}/${t.value}`); }
   if (a === 'amtMeal') { amtMeal = t.value; const l = t.closest('.mealpick'); if (l) l.setAttribute('style', mealStyle(meal(t.value))); }
   if (a === 'amtDay' && isDay(t.value)) { amtDay = t.value <= dkey() ? t.value : dkey(); refreshAmount(); }
+  if (a === 'rzFood' && rz) { const x = rz.rows[+t.dataset.i]; x.food = t.value; const f = t.value ? foodAny(t.value) : null; if (f && !x.g) x.g = Math.round(ingGrams(x, f)); render(); }
+  if (a === 'swMeal') { const s = t.closest('.swipe'); swipeMove(s, { meal: t.value }); }
+  if (a === 'swDay' && isDay(t.value)) { const s = t.closest('.swipe'); const to = t.value <= dkey() ? t.value : dkey(); if (to !== s.dataset.d) swipeMove(s, {}, to); }
+  if (t.id === 'fotoin' && t.files && t.files[0]) {
+    const note = ($('#fnote') || {}).value || '';
+    foto = { busy: true, img: '', res: null, err: '' };
+    shrinkImage(t.files[0]).then(img => { foto.img = img; render(); return askClaude(img, note); })
+      .then(res => { foto.res = res; foto.busy = false; render(); })
+      .catch(err => { foto.err = err.message || String(err); foto.busy = false; render(); });
+  }
 });
 document.addEventListener('submit', async e => {
   const f = e.target, a = f.dataset.act; e.preventDefault();
-  if (a === 'search') { const i = $('#q'); if (i) i.blur(); return; }
+  if (a === 'search') { const i = f.querySelector('input'); if (i) i.blur(); return; }
   if (a === 'ean') { const v = f.querySelector('input').value.replace(/\D/g, ''); if (v.length < 6) { toast('Bitte die Nummer unter dem Strichcode eintippen'); return; } stopScan(); lookupEan(v); return; }
   if (a === 'profile') {
     const v = readForm(f), p = person(), kg = Math.round(num(v.kg) * 10) / 10;
@@ -1277,13 +1775,13 @@ async function boot() {
   if (!connected()) store.status = 'off';
   persist(); view = computeView();
   render();
-  sync(); checkUpdate(); refreshHealth();
+  sync(); checkUpdate(); refreshHealth(); loadClaudeKey(); setTimeout(scheduleStatus, 6000);
   if (connected()) setTimeout(() => loadBls().catch(() => {}), 1200); // vorab laden, damit die Suche sofort antwortet
 }
 let lastDay = dkey();
 window.addEventListener('hashchange', () => {
   const r = route(), prev = lastRouteKey ? JSON.parse(lastRouteKey) : {};
-  if (!['amount', 'entry', 'quick'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id) { amt = null; amtMeal = null; amtDay = null; }
+  if (!['amount', 'entry', 'quick', 'combo', 'estimate', 'foto'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id) { amt = null; amtMeal = null; amtDay = null; }
   if (r.v !== 'food') foodDel = false;
   if (r.v === 'foods' || r.v === 'amount' || r.v === 'entry') foodBack = location.hash;
   delAsk = false; dayDelAsk = false; scanBusy = false;
