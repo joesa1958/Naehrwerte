@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 25;
+const APP_VERSION = 26;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1224,11 +1224,12 @@ function render() {
     : r.v === 'combo' ? vCombo(r) : r.v === 'combos' ? vCombos() : r.v === 'rezepte' ? vRezepte(r.d, r.ml) : r.v === 'rezept' ? vRezept(r.d, r.ml, r.id)
     : r.v === 'estimate' ? vEstimate(r.d, r.ml) : r.v === 'foto' ? vFoto(r.d, r.ml) : r.v === 'report' ? vReport(r.mon) : r.v === 'shortcuts' ? vShortcuts() : r.v === 'zutat' ? vZutat(r.d, r.ml)
     : r.v === 'history' ? vHistory(r.d) : r.v === 'analyse' ? vAnalyse(r.d) : r.v === 'edit' ? vEdit() : r.v === 'settings' ? vSettings() : vDay(r.d);
-  const keep = key === lastRouteKey ? saveFields() : null;
+  const keep = key === lastRouteKey ? saveFields() : null, osw = key === lastRouteKey && document.querySelector('.swipe.open'), openSw = osw ? osw.dataset.id : '';
   $('#app').innerHTML = html;
   renderStatus(); initWheels();
   document.querySelectorAll('#app input:not([autocomplete]), #app textarea:not([autocomplete]), #app form:not([autocomplete])').forEach(el => el.setAttribute('autocomplete', 'off'));
   if (keep) restoreFields(keep);
+  if (openSw) { const el = document.querySelector(`.swipe[data-id="${CSS.escape(openSw)}"]`); if (el) { const a = el.lastElementChild; a.style.transition = 'none'; el.classList.add('open'); a.style.transform = `translateX(-${SW}px)`; requestAnimationFrame(() => { a.style.transition = ''; }); } }
   window.scrollTo(0, sy);
   if (r.v === 'scan' && connected() && person() && key !== lastRouteKey && !scanBusy) startScan();
   lastRouteKey = key;
@@ -1597,28 +1598,44 @@ function swipeWrap(e, d, inner) {
     <button class="swbtn del" data-act="swDel">Löschen</button></div>${inner}</div>`;
 }
 function swipeClose(except) { document.querySelectorAll('.swipe.open').forEach(s => { if (s !== except) { s.classList.remove('open'); s.lastElementChild.style.transform = ''; } }); }
+// wie in iOS: ab einem Viertel des Weges (oder bei schnellem Wischen) offen einrasten; offen bleiben, bis man woanders tippt oder zurückwischt
+let tapOut = null;
 document.addEventListener('touchstart', e => {
-  const s = e.target.closest && e.target.closest('.swipe'); if (!s) { swipeClose(); return; }
-  if (e.target.closest('.swact')) return;
-  const t = e.touches[0]; swipe = { s, x: t.clientX, y: t.clientY, dx: 0, on: false, open: s.classList.contains('open') };
+  const s = e.target.closest && e.target.closest('.swipe'), t = e.touches[0];
+  if (!s || e.target.closest('.swact')) { swipe = null; tapOut = document.querySelector('.swipe.open') && !(e.target.closest && e.target.closest('.swact')) ? { x: t.clientX, y: t.clientY, moved: false } : null; return; }
+  tapOut = null;
+  swipe = { s, x: t.clientX, y: t.clientY, dx: 0, on: false, open: s.classList.contains('open'), t0: Date.now(), lx: t.clientX, lt: Date.now(), v: 0 };
 }, { passive: true });
 document.addEventListener('touchmove', e => {
-  if (!swipe) return; const t = e.touches[0], dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
-  if (!swipe.on) { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3) { swipe.on = true; swipeClose(swipe.s); } else if (Math.abs(dy) > 10) { swipe = null; return; } else return; }
-  e.preventDefault(); swipe.dx = dx;
+  const t = e.touches[0];
+  if (tapOut && (Math.abs(t.clientX - tapOut.x) > 8 || Math.abs(t.clientY - tapOut.y) > 8)) tapOut.moved = true;
+  if (!swipe) return; const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+  if (!swipe.on) { if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) { swipe.on = true; swipeClose(swipe.s); } else if (Math.abs(dy) > 12) { swipe = null; return; } else return; }
+  if (e.cancelable) e.preventDefault();
+  const now = Date.now(); if (now > swipe.lt) { swipe.v = (t.clientX - swipe.lx) / (now - swipe.lt); swipe.lx = t.clientX; swipe.lt = now; }
+  swipe.dx = dx;
   const base = swipe.open ? -SW : 0, x = Math.max(-SW - 30, Math.min(0, base + dx));
   const a = swipe.s.lastElementChild; a.style.transition = 'none'; a.style.transform = `translateX(${x}px)`;
 }, { passive: false });
-document.addEventListener('touchend', () => {
+function swipeEnd() {
+  if (tapOut) { if (!tapOut.moved) swipeClose(); tapOut = null; }
   if (!swipe) return; const s = swipe.s, a = s.lastElementChild; a.style.transition = '';
-  if (swipe.on) { const open = swipe.open ? swipe.dx < 60 : swipe.dx < -60; s.classList.toggle('open', open); a.style.transform = open ? `translateX(-${SW}px)` : ''; s.dataset.justSwiped = '1'; setTimeout(() => { delete s.dataset.justSwiped; }, 350); }
+  if (swipe.on) {
+    const pos = (swipe.open ? -SW : 0) + swipe.dx, fast = Math.abs(swipe.v) > 0.35;
+    const open = fast ? swipe.v < 0 : pos < -SW / 4 && !(swipe.open && swipe.dx > SW / 4);
+    s.classList.toggle('open', open); a.style.transform = open ? `translateX(-${SW}px)` : '';
+    s.dataset.justSwiped = '1'; setTimeout(() => { delete s.dataset.justSwiped; }, 400);
+  }
   swipe = null;
-});
+}
+document.addEventListener('touchend', swipeEnd);
+document.addEventListener('touchcancel', swipeEnd);
 document.addEventListener('click', e => {
   const s = e.target.closest && e.target.closest('.swipe'); if (!s || e.target.closest('.swact')) return;
   if (s.dataset.justSwiped || s.classList.contains('open')) { e.preventDefault(); e.stopPropagation(); swipeClose(); }
 }, true);
 function swipeMove(s, patch, moveTo) {
+  swipeClose();
   const d = s.dataset.d, id = s.dataset.id;
   commit({ t: 'set', p: who(), day: d, id, patch, moveTo: moveTo || null }, false);
   toast(moveTo && moveTo !== d ? 'Verschoben auf ' + dayLabel(moveTo) : 'Verschoben');
