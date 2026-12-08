@@ -14,7 +14,7 @@
     --danger: #F08070; --blue-soft: #1F2D40; --blue-ink: #A9C8F2; --orange-soft: #3A2A1C; --orange-ink: #F2B37A;
   }
   .mealcard { --mbg: #262C29 !important; }
-  .mealcard .mname, .mealcard .msum, .mealcard .mempty, .mealcard .mplus, .mealpick select { filter: brightness(1.8) saturate(.8); }
+  .mealcard .mname, .mealcard .msum, .mealcard .mempty, .mealcard .mplus, .mealpick .witem { filter: brightness(1.8) saturate(.8); }
   .mealpick { background: #2A302D !important; }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -131,7 +131,12 @@ button.star { font-size: 26px; color: #C29200; }
 .tool:active { background: var(--sel); }
 .mealpick { position: relative; display: inline-flex; align-items: center; background: var(--mbg); border-radius: 14px; min-height: 40px; }
 .mealpick select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: var(--mfg); font-weight: 700; font-size: 15px; padding: 8px 30px 8px 14px; min-height: 40px; }
-.mealpick::after { content: ''; position: absolute; right: 12px; top: 50%; width: 7px; height: 7px; border-right: 2px solid var(--mfg); border-bottom: 2px solid var(--mfg); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
+.mealpick.wheel { width: 132px; height: 66px; min-height: 0; overflow: hidden; flex: none; margin-left: auto; }
+.mealpick.wheel::before { content: ''; position: absolute; left: 8px; right: 8px; top: 22px; height: 22px; border-top: 1px solid var(--mfg); border-bottom: 1px solid var(--mfg); opacity: .25; pointer-events: none; }
+.wscroll { width: 100%; height: 66px; overflow-y: auto; scroll-snap-type: y mandatory; padding: 22px 0; box-sizing: border-box; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.wscroll::-webkit-scrollbar { display: none; }
+.witem { display: block; width: 100%; height: 22px; border: 0; background: none; padding: 0; scroll-snap-align: center; font-size: 11px; line-height: 22px; color: var(--mfg); opacity: .45; text-align: center; white-space: nowrap; }
+.witem.on { font-size: 15px; font-weight: 700; opacity: 1; }
 .seg3 { display: flex; background: var(--line2); border-radius: 12px; padding: 3px; }
 .seg3 button { flex: 1; min-height: 36px; border: 0; border-radius: 10px; background: transparent; font-size: 14px; color: var(--muted); }
 .seg3 button.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.08); }

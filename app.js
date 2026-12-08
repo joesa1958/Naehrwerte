@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 7;
+const APP_VERSION = 8;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -760,7 +760,28 @@ function addResults(d, ml) {
       ${offErr ? `<p class="hint">${esc(offErr)}</p>` : ''}</section>
     <a class="dashed" href="#/lebensmittel/neu/${d}/${ml}">${I.plus} „${esc(q)}“ als eigenes Lebensmittel anlegen</a>`;
 }
-const mealSelect = (cur, act) => `<label class="mealpick" style="${mealStyle(meal(cur))}"><span class="sr">Mahlzeit</span><select data-act="${act}">${MEALS.map(m => `<option value="${m.id}" ${m.id === mealId(cur) ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label>`;
+/* Mahlzeit-Walze: vorherige und nächste Mahlzeit blass sichtbar, wischen oder antippen */
+const WH = 22;
+const mealSelect = (cur, act) => `<div class="mealpick wheel" style="${mealStyle(meal(cur))}" role="listbox" aria-label="Mahlzeit"><div class="wscroll" data-wheel="${act}" data-cur="${mealId(cur)}">${MEALS.map(m => `<button type="button" role="option" class="witem${m.id === mealId(cur) ? ' on' : ''}" aria-selected="${m.id === mealId(cur)}" data-act="wheelPick" data-wact="${act}" data-meal="${m.id}">${m.name}</button>`).join('')}</div></div>`;
+function initWheels() {
+  document.querySelectorAll('.wscroll').forEach(w => { const i = MEALS.findIndex(m => m.id === w.dataset.cur); w.scrollTop = Math.max(0, i) * WH; });
+}
+function wheelMark(w, id) {
+  w.querySelectorAll('.witem').forEach(x => { const on = x.dataset.meal === id; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
+  w.closest('.mealpick').setAttribute('style', mealStyle(meal(id)));
+}
+function wheelApply(w, id) {
+  if (w.dataset.cur === id) return;
+  w.dataset.cur = id; wheelMark(w, id);
+  if (w.dataset.wheel === 'addMeal') { const r = route(); history.replaceState(null, '', `#/neu/${r.d}/${id}`); lastRouteKey = JSON.stringify(route()); document.querySelectorAll('.tools a').forEach(a => { a.href = a.getAttribute('href').replace(/\/[a-z]+$/, '/' + id); }); }
+  else amtMeal = id;
+}
+let wheelT = null;
+document.addEventListener('scroll', e => {
+  const w = e.target; if (!w.classList || !w.classList.contains('wscroll')) return;
+  const id = (MEALS[Math.round(w.scrollTop / WH)] || MEALS[0]).id; wheelMark(w, id);
+  clearTimeout(wheelT); wheelT = setTimeout(() => wheelApply(w, id), 150);
+}, true);
 function vAdd(d, ml) {
   if (!BLS) loadBls().then(() => { if (route().v === 'add' && searchText) refreshResults(); }).catch(() => toast('Lebensmittel-Datei konnte nicht geladen werden'));
   return `<div class="screen">
@@ -1041,7 +1062,7 @@ function render() {
     : r.v === 'quick' ? vQuick(r.d, r.ml) : r.v === 'scan' ? vScan(r.d, r.ml) : r.v === 'foods' ? vFoods() : r.v === 'food' ? vFood(r.id, r.d, r.ml, r.ean)
     : r.v === 'history' ? vHistory(r.d) : r.v === 'analyse' ? vAnalyse(r.d) : r.v === 'edit' ? vEdit() : r.v === 'settings' ? vSettings() : vDay(r.d);
   $('#app').innerHTML = html;
-  renderStatus();
+  renderStatus(); initWheels();
   window.scrollTo(0, sy);
   if (r.v === 'scan' && connected() && person() && key !== lastRouteKey && !scanBusy) startScan();
   lastRouteKey = key;
@@ -1100,6 +1121,7 @@ document.addEventListener('click', async e => {
     case 'who': lsSet('who', id); render(); break;
     case 'tab': lsSet('tab', id); refreshResults(); break;
     case 'drinkType': lsSet('drinkType', id); document.querySelectorAll('.dtype').forEach(x => x.classList.toggle('on', x === b)); break;
+    case 'wheelPick': { const w = b.closest('.wscroll'), i = MEALS.findIndex(m => m.id === b.dataset.meal); w.scrollTo({ top: i * WH, behavior: 'smooth' }); wheelApply(w, b.dataset.meal); break; }
     case 'drink': {
       const f = DRINKS[lsGet('drinkType', 'd-wasser')], ml = +b.dataset.ml, d = b.dataset.d;
       addEntryFor(d, d === dkey() ? mealNow() : 'nachmittag', f, { u: 'g', q: 1, g: ml }); render(); toast(`${ml} ml ${f.name} eingetragen`); break;
