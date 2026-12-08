@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1127,6 +1127,26 @@ function entryView(r) {
   if (e.g == null) return vQuick(r.d, e.meal, e);
   return vAmount(r.d, e.meal, e.food, e);
 }
+/* Beim Neu-Zeichnen derselben Seite (z. B. nach dem Dropbox-Abgleich) dürfen angefangene Eingaben nie verloren gehen */
+function fieldKey(el) { return el.id ? '#' + el.id : el.name ? (el.form && el.form.id ? el.form.id + '/' : '') + el.name + '|' + [...document.getElementsByName(el.name)].indexOf(el) : ''; }
+function saveFields() {
+  const out = [], act = document.activeElement;
+  document.querySelectorAll('#app input, #app textarea, #app select').forEach(el => {
+    if (el.type === 'file' || el.type === 'button' || el.type === 'submit') return;
+    const k = fieldKey(el); if (!k) return;
+    const changed = el.type === 'checkbox' || el.type === 'radio' ? el.checked !== el.defaultChecked : el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected) : el.value !== el.defaultValue;
+    if (changed || el === act || el.type === 'hidden') out.push({ k, v: el.value, c: el.checked, f: el === act, s: el === act && typeof el.selectionStart === 'number' ? [el.selectionStart, el.selectionEnd] : null });
+  });
+  return out;
+}
+function restoreFields(list) {
+  const all = [...document.querySelectorAll('#app input, #app textarea, #app select')], by = new Map(all.map(el => [fieldKey(el), el]));
+  list.forEach(x => { const el = by.get(x.k); if (!el) return;
+    if (el.type === 'checkbox' || el.type === 'radio') el.checked = x.c; else el.value = x.v;
+    if (x.f) { try { el.focus({ preventScroll: true }); if (x.s) el.setSelectionRange(x.s[0], x.s[1]); } catch (e) {} } });
+  const ff = $('#foodform'); if (ff) { const u = ff.querySelector('[name="unit"]'); if (u) ff.querySelectorAll('[data-act="funit"]').forEach(b => b.classList.toggle('on', b.dataset.unit === u.value)); if (typeof foodKcalHint === 'function') foodKcalHint(); }
+  const pf = $('#profform'); if (pf) { pf.querySelectorAll('[data-act="pset"]').forEach(b => { const h = pf.querySelector(`[name="${b.dataset.k}"]`); if (h) b.classList.toggle('on', String(num(h.value)) === String(num(b.dataset.v)) || h.value === b.dataset.v); }); if (typeof profPreview === 'function') profPreview(); }
+}
 function render() {
   const r = route(), key = JSON.stringify(r);
   if (r.v === 'scan' && key === lastRouteKey && $('#scanvideo')) { renderStatus(); return; } // Kamera nicht unterbrechen
@@ -1138,8 +1158,10 @@ function render() {
     : r.v === 'combo' ? vCombo(r) : r.v === 'combos' ? vCombos() : r.v === 'rezepte' ? vRezepte(r.d, r.ml) : r.v === 'rezept' ? vRezept(r.d, r.ml, r.id)
     : r.v === 'estimate' ? vEstimate(r.d, r.ml) : r.v === 'foto' ? vFoto(r.d, r.ml) : r.v === 'report' ? vReport(r.mon) : r.v === 'shortcuts' ? vShortcuts() : r.v === 'zutat' ? vZutat(r.d, r.ml)
     : r.v === 'history' ? vHistory(r.d) : r.v === 'analyse' ? vAnalyse(r.d) : r.v === 'edit' ? vEdit() : r.v === 'settings' ? vSettings() : vDay(r.d);
+  const keep = key === lastRouteKey ? saveFields() : null;
   $('#app').innerHTML = html;
   renderStatus(); initWheels();
+  if (keep) restoreFields(keep);
   window.scrollTo(0, sy);
   if (r.v === 'scan' && connected() && person() && key !== lastRouteKey && !scanBusy) startScan();
   lastRouteKey = key;
@@ -1834,7 +1856,7 @@ document.addEventListener('submit', async e => {
   const f = e.target, a = f.dataset.act; e.preventDefault();
   if (a === 'fotoAdd' && foto.rows) { const t = ($('#fadd').value || '').trim(); if (!t) return; const m = t.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s*(g|ml)?$/i), name = (m ? m[1] : t).trim(), g = m ? num(m[2]) : 0;
     const best = ingBest(name); if (!best) { toast('Nichts Passendes gefunden, anders schreiben?'); return; }
-    foto.rows.push({ name, q: name, g: g || Math.round((portionsOf(best)[0] || {}).g || 100), food: best.id, cn: nOf(best) }); render(); return; }
+    foto.rows.push({ name, q: name, g: g || Math.round((portionsOf(best)[0] || {}).g || 100), food: best.id, cn: nOf(best) }); $('#fadd').value = ''; render(); return; }
   if (a === 'search') { const i = f.querySelector('input'); if (i) i.blur(); return; }
   if (a === 'ean') { const v = f.querySelector('input').value.replace(/\D/g, ''); if (v.length < 6) { toast('Bitte die Nummer unter dem Strichcode eintippen'); return; } stopScan(); lookupEan(v); return; }
   if (a === 'profile') {
