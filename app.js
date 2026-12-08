@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1372,7 +1372,14 @@ async function dbxPutJson(path, obj) {
   if (!r.ok) throw new Error('Dropbox HTTP ' + r.status); return r.json();
 }
 let foto = { busy: false, img: '', res: null, err: '' };
-function shrinkImage(file, max = 1024) {
+async function shrinkImage(file, max = 1024) {
+  if (window.createImageBitmap) {
+    try {
+      const bm = await createImageBitmap(file), s = Math.min(1, max / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
+      c.width = Math.round(bm.width * s); c.height = Math.round(bm.height * s); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); if (bm.close) bm.close();
+      return c.toDataURL('image/jpeg', 0.8);
+    } catch (e) { /* weiter mit dem Image-Weg */ }
+  }
   return new Promise((ok, bad) => {
     const url = URL.createObjectURL(file), im = new Image();
     im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
@@ -1385,24 +1392,29 @@ const FOTO_SCHEMA = { type: 'object', additionalProperties: false, required: ['g
   properties: { gericht: { type: 'string' }, kcal: { type: 'number' }, fett: { type: 'number' }, kh: { type: 'number' }, zucker: { type: 'number' }, ballaststoffe: { type: 'number' }, eiweiss: { type: 'number' }, salz: { type: 'number' },
     sicherheit: { type: 'string', enum: ['niedrig', 'mittel', 'hoch'] }, hinweis: { type: 'string' } } };
 async function claudeImage(dataUrl, system, text, schema) {
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
-    body: JSON.stringify({
-      model: CLAUDE_MODEL, max_tokens: 4000, fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema } },
-      system,
-      messages: [{ role: 'user', content: [
-        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: dataUrl.split(',')[1] } },
-        { type: 'text', text }
-      ] }]
-    })
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 401 ? 'Der API-Schlüssel stimmt nicht.' : r.status === 429 ? 'Gerade zu viele Anfragen, bitte gleich nochmal.' : ((j.error && j.error.message) || 'Fehler ' + r.status));
+  const body = {
+    model: CLAUDE_MODEL, max_tokens: 4000, fallbacks: 'default',
+    output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+    system,
+    messages: [{ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: dataUrl.split(',')[1] } },
+      { type: 'text', text }
+    ] }]
+  };
+  const call = async withFallback => {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 120000);
+    const headers = { 'content-type': 'application/json', 'x-api-key': claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' };
+    const b = { ...body }; if (withFallback) headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; else delete b.fallbacks;
+    try { return await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(b), signal: ctl.signal }); }
+    catch (e) { throw new Error(e.name === 'AbortError' ? 'Claude hat nicht rechtzeitig geantwortet. Bitte nochmal versuchen.' : 'Keine Verbindung zu Claude (' + (e.message || e) + '). Internet prüfen.'); }
+    finally { clearTimeout(timer); }
+  };
+  let r = await call(true), j = await r.json().catch(() => ({}));
+  if (r.status === 400 && /fallback|beta/i.test(JSON.stringify(j))) { r = await call(false); j = await r.json().catch(() => ({})); }
+  if (!r.ok) throw new Error(r.status === 401 ? 'Der API-Schlüssel stimmt nicht (401).' : r.status === 429 ? 'Gerade zu viele Anfragen, bitte gleich nochmal.' : r.status === 400 && /credit|balance/i.test(JSON.stringify(j)) ? 'Auf dem Anthropic-Konto ist kein Guthaben. Bitte unter console.anthropic.com → Billing aufladen.' : 'Claude-Fehler ' + r.status + ': ' + ((j.error && j.error.message) || ''));
   if (j.stop_reason === 'refusal') throw new Error('Claude konnte dieses Foto nicht auswerten.');
-  const t = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-  return JSON.parse(t);
+  const t = (j.content || []).filter(x => x.type === 'text').map(x => x.text).join('');
+  try { return JSON.parse(t); } catch (e) { throw new Error('Antwort von Claude war unvollständig. Bitte nochmal versuchen.'); }
 }
 const askClaude = (dataUrl, note) => claudeImage(dataUrl,
   'Du schätzt Nährwerte von Mahlzeiten auf Fotos für ein privates Ernährungstagebuch. Schätze die gesamte sichtbare Portion (nicht je 100 g): kcal, Fett, Kohlenhydrate, davon Zucker, Ballaststoffe, Eiweiß und Salz in Gramm. Nutze Teller, Besteck und Hände als Größenvergleich. Nenne das Gericht kurz auf Deutsch. Im Hinweis höchstens ein Satz, was die Schätzung unsicher macht.',
@@ -1422,7 +1434,7 @@ function vFoto(d, ml) {
       : `<label class="dashed photobtn">${I.camera} ${foto.img ? 'Anderes Foto' : 'Foto machen oder auswählen'}<input type="file" id="fotoin" accept="image/*" capture="environment" hidden></label>
       <div class="card"><div class="field"><label for="fnote">Zusatzinfo (freiwillig)</label><input id="fnote" placeholder="z. B. halbe Portion gegessen, mit Sahnesoße" autocomplete="off"></div></div>
       ${foto.img ? `<img class="fotoprev" src="${foto.img}" alt="Dein Foto">` : ''}
-      ${foto.busy ? '<div class="card"><div class="empty">Claude schaut sich das Foto an …</div></div>' : ''}
+      ${foto.busy ? `<div class="card"><div class="empty"><span class="spinner"></span> ${esc(foto.stage || 'Einen Moment …')}</div></div>` : ''}
       ${foto.err ? `<div class="card"><div class="empty" style="color:var(--danger)">${esc(foto.err)}</div></div>` : ''}
       ${R ? `<form class="card" id="fotoform">
           <div class="field"><label for="fgn">Gericht</label><input id="fgn" name="name" value="${esc(R.gericht)}"></div>
@@ -1740,8 +1752,8 @@ document.addEventListener('change', e => {
   if (t.id === 'labelin' && t.files && t.files[0]) {
     const lb = $('#labelbtn'), old = lb ? lb.firstChild : null; if (lb) lb.classList.add('busy');
     const say = m => { const h = $('#labelbtn'); if (h) h.childNodes.forEach(n => { if (n.nodeType === 3) n.textContent = ' ' + m; }); };
-    say('Claude liest die Tabelle …');
-    shrinkImage(t.files[0], 1600).then(askLabel).then(L => {
+    say('Foto wird vorbereitet …');
+    shrinkImage(t.files[0], 1600).then(img => { say('Claude liest die Tabelle … (10 bis 30 Sekunden)'); return askLabel(img); }).then(L => {
       const set = (id, v) => { const el = $('#' + id); if (el && v !== '' && v != null) el.value = typeof v === 'number' ? fmtG(v) : v; };
       if (!$('#fn').value.trim()) set('fn', L.name); if (!$('#fb').value.trim()) set('fb', L.marke);
       const ub = document.querySelector(`[data-act="funit"][data-unit="${L.einheit === 'ml' ? 'ml' : 'g'}"]`); if (ub) ub.click();
@@ -1749,14 +1761,14 @@ document.addEventListener('change', e => {
       if (L.portion_name && L.portion_menge > 0) { const po = $('#fpo'); if (po && !po.value.includes(L.portion_name)) po.value = (po.value ? po.value + '\n' : '') + L.portion_name.replace(/^1\s+/, '') + ' ' + fmtG(L.portion_menge); }
       foodKcalHint();
       say(L.lesbar ? 'Werte übernommen – bitte kurz prüfen' : 'Schlecht lesbar – bitte Werte prüfen'); toast(L.lesbar ? 'Werte übernommen, bitte prüfen' : 'Tabelle schlecht lesbar, bitte prüfen');
-    }).catch(err => { say('Nochmal fotografieren'); toast(err.message || String(err)); }).finally(() => { const h = $('#labelbtn'); if (h) h.classList.remove('busy'); t.value = ''; });
+    }).catch(err => { say('Fehler: ' + (err.message || err) + ' – nochmal fotografieren'); toast(err.message || String(err)); }).finally(() => { const h = $('#labelbtn'); if (h) h.classList.remove('busy'); t.value = ''; });
   }
   if (t.id === 'fotoin' && t.files && t.files[0]) {
     const note = ($('#fnote') || {}).value || '';
-    foto = { busy: true, img: '', res: null, err: '' };
-    shrinkImage(t.files[0]).then(img => { foto.img = img; render(); return askClaude(img, note); })
+    foto = { busy: true, stage: 'Foto wird vorbereitet …', img: '', res: null, err: '' }; render();
+    shrinkImage(t.files[0]).then(img => { foto.img = img; foto.stage = 'Claude schaut sich das Foto an … (dauert meist 10 bis 30 Sekunden)'; render(); return askClaude(img, note); })
       .then(res => { foto.res = res; foto.busy = false; render(); })
-      .catch(err => { foto.err = err.message || String(err); foto.busy = false; render(); });
+      .catch(err => { foto.err = err.message || String(err); foto.busy = false; render(); toast(foto.err); });
   }
 });
 document.addEventListener('submit', async e => {
