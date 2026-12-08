@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 42;
+const APP_VERSION = 43;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1191,7 +1191,7 @@ function vEdit() {
       <section class="group"><div class="grouphead"><span class="grouptitle">Anzeige</span></div>
         <div class="card">
           <div class="field"><label>Ampel für kcal, Fett, Zucker, Salz: bis wie viel % vom Soll grün, gelb, orange, rot (darüber dunkelrot)</label><div class="four">${(pr.amp || AMPEL_STD).map((v, i) => `<input name="amp${i}" inputmode="numeric" aria-label="Grenze ${i + 1} in Prozent" value="${esc(v)}" style="border-left:6px solid ${AMPEL[i][2]}">`).join('')}</div></div>
-          <div class="field"><label for="pdr">Trink-Tasten in ml (mit Komma getrennt)</label><input id="pdr" name="drinks" inputmode="numeric" value="${esc((pr.drinks || DRINK_SIZES).join(', '))}"></div>
+          <div class="field"><label for="pdr">Trink-Tasten in ml (mit Komma getrennt, z. B. 150, 200, 250)</label><input id="pdr" name="drinks" inputmode="decimal" value="${esc((pr.drinks || DRINK_SIZES).join(', '))}"></div>
         </div></section>
       <button class="primary">Speichern</button>
     </form>
