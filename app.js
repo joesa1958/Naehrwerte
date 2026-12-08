@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 24;
+const APP_VERSION = 25;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -544,16 +544,62 @@ function vScan(d, ml) {
     </main></div>`;
 }
 let scanner = null, scanBusy = false;
+/* Scanner-Einstellungen: hohe Auflösung + gründlich suchen (iPhone liefert sonst nur 640×480 und erkennt kaum etwas).
+   Andere Code-Arten werden mit erkannt, damit wir sagen können „das ist kein Produkt-Strichcode“. */
+const SCAN_VIDEO = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: 'continuous' }] } };
+function scanHints() {
+  const hints = new Map(), F = ZXing.BarcodeFormat;
+  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF]);
+  hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  return hints;
+}
+/* Eigene Scan-Schleife: Videobild → Canvas → ZXing. (Die fertige Video-Funktion der Bibliothek erkennt Kamerabilder nicht zuverlässig.) */
+async function videoScan(videoId, onCode, onMsg) {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia(SCAN_VIDEO); }
+  catch (e) { if (/Overconstrained|NotReadable/i.test(e.name)) stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); else throw e; }
+  const v = document.getElementById(videoId); if (!v) { stream.getTracks().forEach(t => t.stop()); return null; }
+  v.srcObject = stream; v.setAttribute('playsinline', ''); v.muted = true; await v.play().catch(() => {});
+  const reader = new ZXing.MultiFormatReader(); reader.setHints(scanHints());
+  const c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently: true });
+  const ctl = { stopped: false, stop() { this.stopped = true; stream.getTracks().forEach(t => t.stop()); if (v) v.srcObject = null; } };
+  let n = 0;
+  const tick = () => {
+    if (ctl.stopped) return;
+    if (!document.body.contains(v)) { ctl.stop(); return; }
+    if (v.readyState >= 2 && v.videoWidth) {
+      // abwechselnd ganzes Bild und mittlerer Streifen (dort hält man den Code meist hin)
+      const W = v.videoWidth, H = v.videoHeight, band = n++ % 2 === 1, sy = band ? Math.round(H * 0.25) : 0, sh = band ? Math.round(H * 0.5) : H;
+      const sc = Math.min(1, 1280 / W); c.width = Math.round(W * sc); c.height = Math.round(sh * sc);
+      ctx.drawImage(v, 0, sy, W, sh, 0, 0, c.width, c.height);
+      try {
+        const res = reader.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c))));
+        if (res && onCode(res) === true) { ctl.stop(); return; }
+      } catch (e) { /* nichts gefunden: weiter */ } finally { reader.reset && reader.reset(); }
+    }
+    setTimeout(tick, 120);
+  };
+  tick();
+  return ctl;
+}
+// liefert die Nummer bei Produkt-Strichcodes (EAN/UPC), sonst null
+function productCode(res) {
+  const F = ZXing.BarcodeFormat, f = res.getBarcodeFormat ? res.getBarcodeFormat() : null, t = String(res.getText() || '');
+  if ([F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E].includes(f) && /^\d{6,14}$/.test(t)) return t;
+  if (/^\d{8}$|^\d{12,14}$/.test(t)) return t; // z. B. GTIN als Code 128/ITF
+  return null;
+}
+const NOT_EAN = t => `Das ist kein Produkt-Strichcode (${t.slice(0, 14)}). Bitte den Strichcode mit der langen Nummer auf der Packung scannen.`;
 function loadScript(src) { return new Promise((ok, no) => { if (window.ZXing) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Scanner konnte nicht geladen werden')); document.head.appendChild(s); }); }
 async function startScan() {
   const msg = t => { const m = $('#scanmsg'); if (m) m.textContent = t; };
   try {
     await loadScript('lib/zxing.min.js?v=1');
     if (route().v !== 'scan') return;
-    const hints = new Map(); const F = ZXing.BarcodeFormat;
-    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E]);
-    stopScan(); scanner = new ZXing.BrowserMultiFormatReader(hints, 300);
-    await scanner.decodeFromConstraints({ video: { facingMode: 'environment' } }, 'scanvideo', (res) => { if (res && !scanBusy) { scanBusy = true; if (navigator.vibrate) navigator.vibrate(30); stopScan(); lookupEan(res.getText()); } });
+    stopScan(); scanner = await videoScan('scanvideo', res => { if (scanBusy) return true;
+      const code = productCode(res); if (!code) { msg(NOT_EAN(res.getText())); return false; }
+      scanBusy = true; if (navigator.vibrate) navigator.vibrate(30); setTimeout(() => lookupEan(code), 0); return true; });
+    if (route().v !== 'scan') { stopScan(); return; }
     msg('Strichcode in den Rahmen halten');
   } catch (e) {
     msg(/Permission|NotAllowed/i.test(e.name + e.message) ? 'Kein Zugriff auf die Kamera. In den Einstellungen erlauben oder die Nummer eintippen.' : 'Kamera nicht verfügbar – Nummer bitte eintippen.');
@@ -561,7 +607,7 @@ async function startScan() {
 }
 /* Strichcode nur ablesen (im Lebensmittel-Formular): eigenes Fenster über der Seite, übersteht Neu-Zeichnen */
 let eanScanner = null;
-function closeEanScan() { if (eanScanner) { try { eanScanner.reset(); } catch (e) {} eanScanner = null; } const o = document.getElementById('eanov'); if (o) o.remove(); }
+function closeEanScan() { if (eanScanner) { try { eanScanner.stop(); } catch (e) {} eanScanner = null; } const o = document.getElementById('eanov'); if (o) o.remove(); }
 async function openEanScan(target) {
   closeEanScan();
   const o = document.createElement('div'); o.id = 'eanov'; o.className = 'eanov';
@@ -571,16 +617,15 @@ async function openEanScan(target) {
   const msg = t => { const m = document.getElementById('eanmsg'); if (m) m.textContent = t; };
   try {
     await loadScript('lib/zxing.min.js?v=1');
-    const hints = new Map(), F = ZXing.BarcodeFormat; hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E]);
-    eanScanner = new ZXing.BrowserMultiFormatReader(hints, 300);
-    await eanScanner.decodeFromConstraints({ video: { facingMode: 'environment' } }, 'eanvideo', res => {
-      if (!res || !eanScanner) return; const code = res.getText().replace(/\D/g, ''); if (navigator.vibrate) navigator.vibrate(30);
-      closeEanScan(); const el = typeof target === 'string' ? document.querySelector(target) : target; if (el) { el.value = code; el.dispatchEvent(new Event('input', { bubbles: true })); } toast('Strichcode ' + code + ' übernommen');
+    eanScanner = await videoScan('eanvideo', res => {
+      const code = productCode(res); if (!code) { msg(NOT_EAN(res.getText())); return false; } if (navigator.vibrate) navigator.vibrate(30);
+      setTimeout(() => { closeEanScan(); const el = typeof target === 'string' ? document.querySelector(target) : target; if (el) { el.value = code; el.dispatchEvent(new Event('input', { bubbles: true })); } toast('Strichcode ' + code + ' übernommen'); }, 0);
+      return true;
     });
     msg('Strichcode in den Rahmen halten');
   } catch (e) { msg(/Permission|NotAllowed/i.test(e.name + e.message) ? 'Kein Zugriff auf die Kamera. In den Einstellungen erlauben oder die Nummer eintippen.' : 'Kamera nicht verfügbar – Nummer bitte eintippen.'); }
 }
-function stopScan() { if (scanner) { try { scanner.reset(); } catch (e) {} scanner = null; } }
+function stopScan() { if (scanner) { try { scanner.stop(); } catch (e) {} scanner = null; } }
 async function lookupEan(ean) {
   ean = String(ean).replace(/\D/g, ''); const r = route(); scanBusy = true;
   const m = $('#scanmsg'); if (m) m.textContent = 'Suche ' + ean + ' …';
