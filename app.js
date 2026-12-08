@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 13;
+const APP_VERSION = 14;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -912,7 +912,9 @@ function vFood(id, d, ml, ean) {
   const fld = (nm, lb, i) => `<div><label for="f${nm}">${lb}</label><input id="f${nm}" name="${nm}" inputmode="decimal" value="${val(i)}"></div>`;
   return `<div class="screen">${miniBar(dkey())}
     <header class="top">${topBar(back)}<h1>${isNew ? 'Neues Lebensmittel' : 'Werte ändern'}</h1>${!isNew && f.src === 'bls' ? '<div class="sub">Aus dem BLS – deine Änderung gilt nur für euch</div>' : ''}</header>
-    <main class="content"><form class="card" id="foodform" data-act="foodSave">
+    <main class="content">${isNew ? (claudeKey ? `<label class="dashed photobtn" id="labelbtn">${I.camera} Nährwerttabelle fotografieren<input type="file" id="labelin" accept="image/*" capture="environment" hidden></label>`
+      : `<p class="hint">Tipp: Mit einem Claude-API-Schlüssel in den <a href="#/einstellungen">Einstellungen</a> kann die App die Nährwerttabelle einer Packung vom Foto ablesen.</p>`) : ''}
+    <form class="card" id="foodform" data-act="foodSave">
       <div class="field"><label for="fn">Name</label><input id="fn" name="name" value="${esc(f.name)}" autocomplete="off"></div>
       <div class="field"><label for="fb">Marke (freiwillig)</label><input id="fb" name="brand" value="${esc(f.brand || '')}" autocomplete="off"></div>
       <div class="field"><label>Werte je 100</label><div class="seg" style="padding:0"><button type="button" class="${f.unit !== 'ml' ? 'on' : ''}" data-act="funit" data-unit="g">Gramm</button><button type="button" class="${f.unit === 'ml' ? 'on' : ''}" data-act="funit" data-unit="ml">Milliliter (Getränk)</button></div><input type="hidden" name="unit" value="${f.unit === 'ml' ? 'ml' : 'g'}"></div>
@@ -1382,26 +1384,36 @@ function shrinkImage(file, max = 1024) {
 const FOTO_SCHEMA = { type: 'object', additionalProperties: false, required: ['gericht', 'kcal', 'fett', 'kh', 'zucker', 'ballaststoffe', 'eiweiss', 'salz', 'sicherheit', 'hinweis'],
   properties: { gericht: { type: 'string' }, kcal: { type: 'number' }, fett: { type: 'number' }, kh: { type: 'number' }, zucker: { type: 'number' }, ballaststoffe: { type: 'number' }, eiweiss: { type: 'number' }, salz: { type: 'number' },
     sicherheit: { type: 'string', enum: ['niedrig', 'mittel', 'hoch'] }, hinweis: { type: 'string' } } };
-async function askClaude(dataUrl, note) {
+async function claudeImage(dataUrl, system, text, schema) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
     body: JSON.stringify({
       model: CLAUDE_MODEL, max_tokens: 4000, fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: FOTO_SCHEMA } },
-      system: 'Du schätzt Nährwerte von Mahlzeiten auf Fotos für ein privates Ernährungstagebuch. Schätze die gesamte sichtbare Portion (nicht je 100 g): kcal, Fett, Kohlenhydrate, davon Zucker, Ballaststoffe, Eiweiß und Salz in Gramm. Nutze Teller, Besteck und Hände als Größenvergleich. Nenne das Gericht kurz auf Deutsch. Im Hinweis höchstens ein Satz, was die Schätzung unsicher macht.',
+      output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+      system,
       messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: dataUrl.split(',')[1] } },
-        { type: 'text', text: 'Bitte schätze die Nährwerte dieser Portion.' + (note ? ' Zusatzinfo: ' + note : '') }
+        { type: 'text', text }
       ] }]
     })
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(r.status === 401 ? 'Der API-Schlüssel stimmt nicht.' : r.status === 429 ? 'Gerade zu viele Anfragen, bitte gleich nochmal.' : ((j.error && j.error.message) || 'Fehler ' + r.status));
-  if (j.stop_reason === 'refusal') throw new Error('Claude konnte dieses Foto nicht schätzen.');
+  if (j.stop_reason === 'refusal') throw new Error('Claude konnte dieses Foto nicht auswerten.');
   const t = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
   return JSON.parse(t);
 }
+const askClaude = (dataUrl, note) => claudeImage(dataUrl,
+  'Du schätzt Nährwerte von Mahlzeiten auf Fotos für ein privates Ernährungstagebuch. Schätze die gesamte sichtbare Portion (nicht je 100 g): kcal, Fett, Kohlenhydrate, davon Zucker, Ballaststoffe, Eiweiß und Salz in Gramm. Nutze Teller, Besteck und Hände als Größenvergleich. Nenne das Gericht kurz auf Deutsch. Im Hinweis höchstens ein Satz, was die Schätzung unsicher macht.',
+  'Bitte schätze die Nährwerte dieser Portion.' + (note ? ' Zusatzinfo: ' + note : ''), FOTO_SCHEMA);
+/* Nährwerttabelle einer Packung auslesen */
+const LABEL_SCHEMA = { type: 'object', additionalProperties: false, required: ['name', 'marke', 'einheit', 'kcal', 'fett', 'kh', 'zucker', 'ballaststoffe', 'eiweiss', 'salz', 'portion_name', 'portion_menge', 'lesbar'],
+  properties: { name: { type: 'string' }, marke: { type: 'string' }, einheit: { type: 'string', enum: ['g', 'ml'] }, kcal: { type: 'number' }, fett: { type: 'number' }, kh: { type: 'number' }, zucker: { type: 'number' },
+    ballaststoffe: { type: 'number' }, eiweiss: { type: 'number' }, salz: { type: 'number' }, portion_name: { type: 'string' }, portion_menge: { type: 'number' }, lesbar: { type: 'boolean' } } };
+const askLabel = dataUrl => claudeImage(dataUrl,
+  'Du liest Nährwerttabellen von Lebensmittelverpackungen ab. Gib die Werte JE 100 g bzw. 100 ml zurück (nicht je Portion; falls nur je Portion angegeben, rechne auf 100 um). Fehlt ein Wert, gib 0. kcal aus der Tabelle, nicht aus kJ raten. Name und Marke nur, wenn auf dem Foto erkennbar, sonst leerer Text. Ist eine Portion angegeben (z. B. „1 Riegel = 25 g“), nenne Portionsname und Menge in g/ml, sonst leer und 0. lesbar = false, wenn die Tabelle nicht sicher lesbar ist.',
+  'Bitte lies diese Nährwerttabelle ab.', LABEL_SCHEMA);
 function vFoto(d, ml) {
   const R = foto.res;
   return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/schaetzen/' + d + '/' + ml)}<div class="titlerow"><h1>Foto schätzen</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div></header>
@@ -1725,6 +1737,20 @@ document.addEventListener('change', e => {
   if (a === 'rzFood' && rz) { const x = rz.rows[+t.dataset.i]; x.food = t.value; const f = t.value ? foodAny(t.value) : null; if (f && !x.g) x.g = Math.round(ingGrams(x, f)); render(); }
   if (a === 'swMeal') { const s = t.closest('.swipe'); swipeMove(s, { meal: t.value }); }
   if (a === 'swDay' && isDay(t.value)) { const s = t.closest('.swipe'); const to = t.value <= dkey() ? t.value : dkey(); if (to !== s.dataset.d) swipeMove(s, {}, to); }
+  if (t.id === 'labelin' && t.files && t.files[0]) {
+    const lb = $('#labelbtn'), old = lb ? lb.firstChild : null; if (lb) lb.classList.add('busy');
+    const say = m => { const h = $('#labelbtn'); if (h) h.childNodes.forEach(n => { if (n.nodeType === 3) n.textContent = ' ' + m; }); };
+    say('Claude liest die Tabelle …');
+    shrinkImage(t.files[0], 1600).then(askLabel).then(L => {
+      const set = (id, v) => { const el = $('#' + id); if (el && v !== '' && v != null) el.value = typeof v === 'number' ? fmtG(v) : v; };
+      if (!$('#fn').value.trim()) set('fn', L.name); if (!$('#fb').value.trim()) set('fb', L.marke);
+      const ub = document.querySelector(`[data-act="funit"][data-unit="${L.einheit === 'ml' ? 'ml' : 'g'}"]`); if (ub) ub.click();
+      set('fkcal', L.kcal); set('ff', L.fett); set('fc', L.kh); set('fsugar', L.zucker); set('ffiber', L.ballaststoffe); set('fp', L.eiweiss); set('fsalt', L.salz);
+      if (L.portion_name && L.portion_menge > 0) { const po = $('#fpo'); if (po && !po.value.includes(L.portion_name)) po.value = (po.value ? po.value + '\n' : '') + L.portion_name.replace(/^1\s+/, '') + ' = ' + fmtG(L.portion_menge); }
+      foodKcalHint();
+      say(L.lesbar ? 'Werte übernommen – bitte kurz prüfen' : 'Schlecht lesbar – bitte Werte prüfen'); toast(L.lesbar ? 'Werte übernommen, bitte prüfen' : 'Tabelle schlecht lesbar, bitte prüfen');
+    }).catch(err => { say('Nochmal fotografieren'); toast(err.message || String(err)); }).finally(() => { const h = $('#labelbtn'); if (h) h.classList.remove('busy'); t.value = ''; });
+  }
   if (t.id === 'fotoin' && t.files && t.files[0]) {
     const note = ($('#fnote') || {}).value || '';
     foto = { busy: true, img: '', res: null, err: '' };
