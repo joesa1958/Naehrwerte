@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 38;
+const APP_VERSION = 39;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -265,17 +265,39 @@ function forecast(p = person()) {
   return { days, date: dadd(dkey(), days), perWeek: daily * 7 / 7000 };
 }
 
-/* Apple Health: ein Kurzbefehl schreibt /naehrwerte-health-<person>.json: { "date", "activeKcal", "weightKg", "weightDate" } */
+/* Apple Health: ein Kurzbefehl schreibt /naehrwerte-health-<person>.txt („Energie: 523 kcal“ / „Gewicht: 82,3 kg“); alte Form .json { date, activeKcal, weightKg, weightDate } geht weiter */
 const health = lsGet('health', {});
 const healthOf = pid => health[pid] || null;
 async function loadHealth() {
   for (const p of view.people) {
     try {
-      const r = await dbxDownload('/naehrwerte-health-' + p.id + '.json');
+      const t = await dbxDownloadText('/naehrwerte-health-' + p.id + '.txt'); // einfacher Kurzbefehl: zwei Zeilen Text
+      const h = t && healthFromText(t.text, t.modified);
+      if (h) { health[p.id] = h; continue; }
+      const r = await dbxDownload('/naehrwerte-health-' + p.id + '.json'); // alte Form (JSON)
       if (r && r.data) health[p.id] = r.data;
     } catch (e) {}
   }
   lsSet('health', health);
+}
+async function dbxDownloadText(path) {
+  const r = await fetch('https://content.dropboxapi.com/2/files/download', { method: 'POST', headers: { Authorization: 'Bearer ' + await accessToken(), 'Dropbox-API-Arg': dbxArg({ path }) } });
+  if (r.status === 409) return null; if (!r.ok) throw new Error('Dropbox HTTP ' + r.status);
+  let meta = null; try { meta = JSON.parse(r.headers.get('Dropbox-API-Result') || 'null'); } catch (e) {}
+  const text = await r.text();
+  if (!meta || !meta.server_modified) meta = await dbxApi('files/get_metadata', { path }).catch(() => null);
+  return { text, modified: meta && meta.server_modified ? new Date(meta.server_modified) : new Date() };
+}
+// Zahl aus Kurzbefehl-Text: „1.234,5 kcal“, „82,3 kg“, „523 kcal“
+const deNum = t => { let x = (String(t).match(/\d[\d.,]*/) || [''])[0]; if (/,/.test(x)) x = x.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(x)) x = x.replace(/\./g, ''); return parseFloat(x) || 0; };
+function healthFromText(text, when) {
+  const t = String(text || '').trim(); if (!t) return null;
+  if (t[0] === '{') { try { return JSON.parse(t); } catch (e) { return null; } }
+  let kcal = 0, kg = 0;
+  t.split(/\n+/).forEach(l => { const k = norm(l); if (/energie|kcal|aktiv/.test(k)) kcal = deNum(l.replace(/^[^:]*:/, '')); else if (/gewicht|kg/.test(k)) kg = deNum(l.replace(/^[^:]*:/, '')); });
+  if (!kcal && !kg) return null;
+  const d = dkey(when);
+  return { date: d, activeKcal: Math.round(kcal), weightKg: kg > 20 && kg < 400 ? Math.round(kg * 10) / 10 : 0, weightDate: d, src: 'text' };
 }
 const activeToday = (pid, d) => { const h = healthOf(pid); return h && h.date === d ? num(h.activeKcal) : 0; };
 
@@ -1223,7 +1245,7 @@ function vSettings() {
         </div>
         ${store.error && conn ? `<p class="hint">Letzter Fehler: ${esc(store.error)}</p>` : ''}</section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Apple Health</span></div>
-        <div class="card"><div class="para">${h ? `Zuletzt übernommen: aktive Energie ${fmtK(num(h.activeKcal))} kcal${h.weightKg ? ', Gewicht ' + esc(fmtG(num(h.weightKg))) + ' kg' : ''} (${esc(h.date || '')}).` : 'Noch keine Daten. Ein Kurzbefehl schreibt aktive Energie und Gewicht in die Dropbox-Datei <b>naehrwerte-health-' + esc(who()) + '.json</b>.'}</div>
+        <div class="card"><div class="para">${h ? `Zuletzt übernommen: aktive Energie ${fmtK(num(h.activeKcal))} kcal${h.weightKg ? ', Gewicht ' + esc(fmtG(num(h.weightKg))) + ' kg' : ''} (${esc(h.date || '')}).` : 'Noch keine Daten. Ein Kurzbefehl schreibt aktive Energie und Gewicht in die Dropbox-Datei <b>naehrwerte-health-' + esc(who()) + '.txt</b>.'}</div>
           <a class="row" href="#/kurzbefehle"><span class="label">Kurzbefehle einrichten (Health, Trink-Erinnerung)</span><span class="chev">${I.chev}</span></a></div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Foto-Schätzung (Claude)</span></div>
         <div class="card"><div class="para">${claudeKey ? `Ein API-Schlüssel ist eingetragen (…${esc(claudeKey.slice(-4))}). Er liegt nur auf euren iPhones und in eurer Dropbox.` : 'Für die Foto-Schätzung einmal einen eigenen API-Schlüssel von console.anthropic.com eintragen (Menü „API Keys“). Jede Schätzung kostet ein paar Cent über dieses Konto.'}</div>
@@ -1911,15 +1933,44 @@ function vShortcuts() {
   return `<div class="screen">${miniBar(dkey())}<header class="top">${topBar('#/einstellungen')}<h1>Kurzbefehle</h1></header>
     <main class="content guide">
       <section class="group"><div class="grouphead"><span class="grouptitle">1 · Apple Health: aktive Energie und Gewicht</span></div><div class="card"><div class="para">
-        <p>In der App <b>Kurzbefehle</b> einen neuen Kurzbefehl „${esc(APP_NAME)} Health“ anlegen:</p>
-        <ol><li><b>Health-Beispiele suchen</b>: Typ <i>Aktive Energie</i>, Startdatum <i>heute</i>, gruppiert nach <i>Tag</i>, Grenze 1 → das Ergebnis heißt „Aktive Energie“.</li>
-        <li><b>Health-Beispiele suchen</b>: Typ <i>Gewicht</i>, sortiert nach <i>Startdatum, neueste zuerst</i>, Grenze 1.</li>
-        <li><b>Text</b> mit genau diesem Inhalt (die Variablen über die Leiste einsetzen):<pre>{"date":"[Aktuelles Datum, Format JJJJ-MM-TT]",
-"activeKcal":[Aktive Energie],
-"weightKg":[Gewicht],
-"weightDate":"[Startdatum des Gewichts, JJJJ-MM-TT]"}</pre>Datumsformat: „Eigenes“ mit <code>yyyy-MM-dd</code>.</li>
-        <li><b>Datei sichern</b>: Dienst <i>Dropbox</i>, Ziel <code>${dir}naehrwerte-health-${id}.json</code>, „Fragen, wo gesichert wird“ aus, <b>Überschreiben</b> ein.</li></ol>
-        <p>Unter <b>Automation</b> → Neue persönliche Automation → <i>Tageszeit</i>, z. B. 10, 14, 18 und 21 Uhr täglich, „Sofort ausführen“, diesen Kurzbefehl wählen. Withings-Gewicht kommt über Apple Health automatisch mit.</p>
+        <p>Der Kurzbefehl schreibt zwei Zeilen in eine Textdatei in deiner Dropbox, zum Beispiel:</p>
+        <pre>Energie: 523 kcal
+Gewicht: 82,3 kg</pre>
+        <p>${esc(APP_NAME)} liest diese Datei beim Öffnen. Voraussetzung: Die <b>Dropbox-App</b> ist auf dem iPhone installiert (dann erscheint Dropbox in der Dateien-App).</p>
+        <p class="gstep"><b>A · Kurzbefehl anlegen</b></p>
+        <ol><li>App <b>Kurzbefehle</b> öffnen → unten <b>Kurzbefehle</b> → oben rechts <b>+</b>.</li>
+        <li>Oben auf den Namen tippen → <b>Umbenennen</b> → „${esc(APP_NAME)} Health“.</li></ol>
+        <p class="gstep"><b>B · Aktive Energie von heute</b></p>
+        <ol><li>Unten in das Suchfeld „Health“ tippen → <b>Health-Messungen suchen</b> antippen.</li>
+        <li>Im Baustein auf den blauen Typ tippen → <b>Aktive Energie</b> wählen.</li>
+        <li>Auf das blaue Datum tippen → <b>ist heute</b> einstellen.</li>
+        <li>Auf <b>Gruppieren nach</b> tippen → <b>Tag</b>. (So kommt eine Summe für den ganzen Tag heraus.)</li></ol>
+        <p class="gstep"><b>C · Letztes Gewicht</b></p>
+        <ol><li>Noch einmal <b>Health-Messungen suchen</b> hinzufügen.</li>
+        <li>Typ → <b>Gewicht</b>. Den Datums-Filter mit dem roten Minus entfernen (oder „in den letzten 30 Tagen“).</li>
+        <li><b>Sortieren nach</b> → <b>Startdatum</b>, <b>Reihenfolge</b> → <b>Neueste zuerst</b>.</li>
+        <li><b>Begrenzen</b> einschalten → <b>1</b> Health-Messung.</li></ol>
+        <p class="gstep"><b>D · Text zusammenbauen</b></p>
+        <ol><li>Baustein <b>Text</b> hinzufügen.</li>
+        <li>In das Textfeld tippen und <b>Energie: </b> schreiben (mit Leerzeichen).</li>
+        <li>Jetzt <b>nicht</b> abtippen, sondern einsetzen: In der Leiste über der Tastatur auf <b>Variable auswählen</b> tippen, dann auf den <b>ersten</b> Baustein „Health-Messungen“ (Aktive Energie) tippen. Es erscheint ein blaues Feld „Health-Messungen“.</li>
+        <li>Zeilenumbruch (Return), dann <b>Gewicht: </b> schreiben.</li>
+        <li>Wieder <b>Variable auswählen</b> → diesmal den <b>zweiten</b> Baustein (Gewicht) antippen.</li></ol>
+        <p class="hint">Die eckigen Klammern oder Variablen-Namen nie selbst tippen – immer über „Variable auswählen“ einsetzen.</p>
+        <p class="gstep"><b>E · In Dropbox sichern</b></p>
+        <ol><li>Baustein <b>Datei sichern</b> hinzufügen (Suchfeld: „sichern“). Er zeigt „Text sichern in …“.</li>
+        <li>Auf den Pfeil <b>›</b> im Baustein tippen. <b>Fragen, wo gesichert werden soll</b> ausschalten.</li>
+        <li>Auf den blauen Ordner tippen → <b>Dropbox</b> → <b>Apps</b> → <b>Wohnmobil-Checkliste</b> → <b>Öffnen</b>.</li>
+        <li>Bei <b>Unterpfad</b> eintragen: <code>naehrwerte-health-${id}.txt</code></li>
+        <li><b>Überschreiben, wenn Datei existiert</b> einschalten.</li></ol>
+        <p class="gstep"><b>F · Ausprobieren</b></p>
+        <ol><li>Unten rechts auf ▶ tippen. Beim ersten Mal fragt das iPhone nach Health-Zugriff → <b>Erlauben</b> (Aktive Energie und Gewicht).</li>
+        <li>${esc(APP_NAME)} neu öffnen → unter <b>Einstellungen</b> steht dann „Zuletzt übernommen: aktive Energie … kcal, Gewicht … kg“.</li></ol>
+        <p class="gstep"><b>G · Automatisch laufen lassen</b></p>
+        <ol><li>In Kurzbefehle unten <b>Automation</b> → oben rechts <b>+</b> → <b>Tageszeit</b>.</li>
+        <li>Uhrzeit z. B. 12:00, <b>Täglich</b>, <b>Sofort ausführen</b> wählen → <b>Weiter</b> → „${esc(APP_NAME)} Health“ antippen.</li>
+        <li>Für weitere Uhrzeiten (z. B. 17 und 21 Uhr) je eine eigene Automation anlegen.</li></ol>
+        <p>Das Withings-Gewicht kommt über Apple Health automatisch mit.</p>
         <p>Für ${esc((view.people.find(x => x.id !== who()) || {}).name || 'die andere Person')} dasselbe auf deren iPhone, nur mit deren Dateinamen.</p></div></div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">2 · Trink-Erinnerung</span></div><div class="card"><div class="para">
         <p>Die App schreibt bei jeder Änderung den Tagesstand nach <code>${dir}naehrwerte-status-${id}.json</code>. Darin steht u. a. <code>fluidPct</code> (wie viel % vom Trinkziel) und <code>remindBelowPct</code> (ab wann erinnert wird).</p>
