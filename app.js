@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 47;
+const APP_VERSION = 48;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -567,6 +567,7 @@ function vScan(d, ml) {
     ${miniBar(d)}<header class="top">${topBar('#/neu/' + d + '/' + ml, '')}<h1>Strichcode</h1><div class="sub">${meal(ml).name} · ${esc(dayLabel(d))}</div></header>
     <main class="content">
       <div class="scanbox"><video id="scanvideo" playsinline muted></video><div class="scanline"></div><div class="scanmsg" id="scanmsg">Kamera wird gestartet …</div></div>
+      <label class="dashed photobtn">${I.camera} Strichcode fotografieren<input type="file" id="eanphoto" accept="image/*" capture="environment" hidden></label>
       <form class="addform" data-act="ean">${I.barcode}<input id="ean" inputmode="numeric" pattern="[0-9]*" placeholder="oder Nummer eintippen" autocomplete="off"><button class="textbtn strong">Suchen</button></form>
       <p class="hint">Nährwerte von Markenprodukten kommen aus Open Food Facts. Ist ein Produkt dort nicht bekannt, kannst du es selbst anlegen.</p>
     </main></div>`;
@@ -582,15 +583,27 @@ function scanHints() {
   return hints;
 }
 /* Eigene Scan-Schleife: Videobild → Canvas → ZXing. (Die fertige Video-Funktion der Bibliothek erkennt Kamerabilder nicht zuverlässig.) */
+/* Kamera-Stream für die ganze App-Sitzung wiederverwenden: iPhone-Home-Bildschirm-Apps fragen sonst bei jedem Start der Kamera
+   neu um Erlaubnis. Nach dem Scannen wird das Bild nur pausiert und erst nach 2 Minuten (oder wenn die App in den Hintergrund geht) ganz beendet. */
+let camStream = null, camOffT = null;
+function camLive() { return camStream && camStream.getVideoTracks().some(t => t.readyState === 'live'); }
+async function camGet() {
+  clearTimeout(camOffT);
+  if (camLive()) { camStream.getTracks().forEach(t => { t.enabled = true; }); return camStream; }
+  try { camStream = await navigator.mediaDevices.getUserMedia(SCAN_VIDEO); }
+  catch (e) { if (/Overconstrained|NotReadable/i.test(e.name)) camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); else throw e; }
+  return camStream;
+}
+function camPause() { if (!camStream) return; camStream.getTracks().forEach(t => { t.enabled = false; }); clearTimeout(camOffT); camOffT = setTimeout(camOff, 120000); }
+function camOff() { clearTimeout(camOffT); if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+document.addEventListener('visibilitychange', () => { if (document.hidden && !scanner && !eanScanner) camOff(); });
 async function videoScan(videoId, onCode, onMsg) {
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia(SCAN_VIDEO); }
-  catch (e) { if (/Overconstrained|NotReadable/i.test(e.name)) stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); else throw e; }
-  const v = document.getElementById(videoId); if (!v) { stream.getTracks().forEach(t => t.stop()); return null; }
+  const stream = await camGet();
+  const v = document.getElementById(videoId); if (!v) { camPause(); return null; }
   v.srcObject = stream; v.setAttribute('playsinline', ''); v.muted = true; await v.play().catch(() => {});
   const reader = new ZXing.MultiFormatReader(); reader.setHints(scanHints());
   const c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently: true });
-  const ctl = { stopped: false, stop() { this.stopped = true; stream.getTracks().forEach(t => t.stop()); if (v) v.srcObject = null; } };
+  const ctl = { stopped: false, stop() { if (this.stopped) return; this.stopped = true; if (v) v.srcObject = null; camPause(); } };
   let n = 0;
   const tick = () => {
     if (ctl.stopped) return;
@@ -652,6 +665,20 @@ async function openEanScan(target) {
     });
     msg('Strichcode in den Rahmen halten');
   } catch (e) { msg(/Permission|NotAllowed/i.test(e.name + e.message) ? 'Kein Zugriff auf die Kamera. In den Einstellungen erlauben oder die Nummer eintippen.' : 'Kamera nicht verfügbar – Nummer bitte eintippen.'); }
+}
+/* Strichcode aus einem Foto lesen (ohne Kamera-Erlaubnis, nutzt die iPhone-Kamera-App) */
+async function decodeImageFile(file) {
+  await loadScript('lib/zxing.min.js?v=1');
+  const url = URL.createObjectURL(file), img = new Image();
+  try { await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; }); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  const reader = new ZXing.MultiFormatReader(); reader.setHints(scanHints());
+  const c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently: true });
+  for (const max of [1600, 1000, 2400]) for (const [y0, h0] of [[0, 1], [0.25, 0.5], [0.15, 0.7]]) {
+    const W = img.naturalWidth, H = img.naturalHeight, sc = Math.min(1, max / Math.max(W, H)), sy = Math.round(H * y0), sh = Math.round(H * h0);
+    c.width = Math.round(W * sc); c.height = Math.round(sh * sc); ctx.drawImage(img, 0, sy, W, sh, 0, 0, c.width, c.height);
+    try { const res = reader.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))); if (res) return res; } catch (e) {} finally { reader.reset && reader.reset(); }
+  }
+  return null;
 }
 function stopScan() { if (scanner) { try { scanner.stop(); } catch (e) {} scanner = null; } }
 async function lookupEan(ean) {
@@ -2242,6 +2269,15 @@ document.addEventListener('change', e => {
       foodKcalHint(); if (lb) lb.classList.remove('busy');
       say(L.lesbar ? 'Werte übernommen – bitte kurz prüfen' : 'Schlecht lesbar – bitte Werte prüfen'); toast(L.lesbar ? 'Werte übernommen, bitte prüfen' : 'Tabelle schlecht lesbar, bitte prüfen');
     }).catch(err => { if (lb) lb.classList.remove('busy'); say('Fehler: ' + (err.message || err) + ' – bitte nochmal versuchen', true); toast(err.message || String(err)); }).finally(() => { const h = $('#labelbtn'); if (h) h.classList.remove('busy'); t.value = ''; });
+  }
+  if (t.id === 'eanphoto' && t.files && t.files[0]) {
+    const f = t.files[0], m = $('#scanmsg'); t.value = ''; if (m) m.textContent = 'Foto wird gelesen …';
+    decodeImageFile(f).then(res => {
+      const code = res && productCode(res);
+      if (!code) { const mm = $('#scanmsg'); if (mm) mm.textContent = res ? NOT_EAN(res.getText()) : 'Kein Strichcode erkannt. Bitte näher und gerade fotografieren.'; return; }
+      stopScan(); lookupEan(code);
+    }).catch(() => { const mm = $('#scanmsg'); if (mm) mm.textContent = 'Foto konnte nicht gelesen werden.'; });
+    return;
   }
   if ((t.id === 'fotoin' || t.id === 'fotoin2') && t.files && t.files[0]) {
     const note = ($('#fnote') || {}).value || '';
