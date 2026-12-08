@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 17;
+const APP_VERSION = 18;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -63,6 +63,7 @@ const I = {
   pause: svg('<path d="M9 6v12M15 6v12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>', 18),
   bowl: svg('<path d="M4 11h16a8 8 0 0 1-16 0zM9 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>', 16),
   book: svg('<path d="M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'),
+  pic: svg('<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M4 18l5-5 3 3 3-3 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'),
   camera: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/>'),
   dish: svg('<path d="M3 15h18M5 15a7 7 0 0 1 14 0M12 8V6M9 19h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
   x: svg('<path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>', 16),
@@ -912,7 +913,7 @@ function vFood(id, d, ml, ean) {
   const fld = (nm, lb, i) => `<div><label for="f${nm}">${lb}</label><input id="f${nm}" name="${nm}" inputmode="decimal" value="${val(i)}"></div>`;
   return `<div class="screen">${miniBar(dkey())}
     <header class="top">${topBar(back)}<h1>${isNew ? 'Neues Lebensmittel' : 'Werte ändern'}</h1>${!isNew && f.src === 'bls' ? '<div class="sub">Aus dem BLS – deine Änderung gilt nur für euch</div>' : ''}</header>
-    <main class="content">${isNew ? (claudeKey ? `<label class="dashed photobtn" id="labelbtn">${I.camera} Nährwerttabelle fotografieren<input type="file" id="labelin" accept="image/*" capture="environment" hidden></label>`
+    <main class="content">${isNew ? (claudeKey ? `<div class="sub" style="margin:0 0 6px">Nährwerttabelle der Packung ablesen lassen:</div>${photoBtns('label', 'Foto machen', 'Aus Fotos wählen')}<div class="hint" id="labelstat" hidden></div>`
       : `<p class="hint">Tipp: Mit einem Claude-API-Schlüssel in den <a href="#/einstellungen">Einstellungen</a> kann die App die Nährwerttabelle einer Packung vom Foto ablesen.</p>`) : ''}
     <form class="card" id="foodform" data-act="foodSave">
       <div class="field"><label for="fn">Name</label><input id="fn" name="name" value="${esc(f.name)}" autocomplete="off"></div>
@@ -1431,7 +1432,7 @@ function vFoto(d, ml) {
   return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/schaetzen/' + d + '/' + ml)}<div class="titlerow"><h1>Foto schätzen</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div></header>
     <main class="content">
       ${!claudeKey ? `<div class="card"><div class="para">Für die Foto-Schätzung braucht die App einen eigenen Claude-API-Schlüssel. Den trägst du einmal in den <a href="#/einstellungen">Einstellungen</a> ein. Jede Schätzung kostet dann ein paar Cent über dein Konto bei Anthropic.</div></div>`
-      : `<label class="dashed photobtn">${I.camera} ${foto.img ? 'Anderes Foto' : 'Foto machen oder auswählen'}<input type="file" id="fotoin" accept="image/*" capture="environment" hidden></label>
+      : `${photoBtns('foto', foto.img ? 'Neues Foto' : 'Foto machen', 'Aus Fotos wählen')}
       <div class="card"><div class="field"><label for="fnote">Zusatzinfo (freiwillig)</label><input id="fnote" placeholder="z. B. halbe Portion gegessen, mit Sahnesoße" autocomplete="off"></div></div>
       ${foto.img ? `<img class="fotoprev" src="${foto.img}" alt="Dein Foto">` : ''}
       ${foto.busy ? `<div class="card"><div class="empty"><span class="spinner"></span> ${esc(foto.stage || 'Einen Moment …')}</div></div>` : ''}
@@ -1553,6 +1554,9 @@ function vShortcuts() {
     </main>${foot()}</div>`;
 }
 
+function photoBtns(id, cam, pick) {
+  return `<div class="photorow" id="${id}btn"><label class="dashed photobtn">${I.camera} ${cam}<input type="file" id="${id}in" accept="image/*" capture="environment" hidden></label><label class="dashed photobtn">${I.pic} ${pick}<input type="file" id="${id}in2" accept="image/*" hidden></label></div>`;
+}
 /* ---------- Bedienung ---------- */
 function readForm(f) { return Object.fromEntries(new FormData(f).entries()); }
 function newEntry(f, ml, a) {
@@ -1749,9 +1753,9 @@ document.addEventListener('change', e => {
   if (a === 'rzFood' && rz) { const x = rz.rows[+t.dataset.i]; x.food = t.value; const f = t.value ? foodAny(t.value) : null; if (f && !x.g) x.g = Math.round(ingGrams(x, f)); render(); }
   if (a === 'swMeal') { const s = t.closest('.swipe'); swipeMove(s, { meal: t.value }); }
   if (a === 'swDay' && isDay(t.value)) { const s = t.closest('.swipe'); const to = t.value <= dkey() ? t.value : dkey(); if (to !== s.dataset.d) swipeMove(s, {}, to); }
-  if (t.id === 'labelin' && t.files && t.files[0]) {
-    const lb = $('#labelbtn'), old = lb ? lb.firstChild : null; if (lb) lb.classList.add('busy');
-    const say = m => { const h = $('#labelbtn'); if (h) h.childNodes.forEach(n => { if (n.nodeType === 3) n.textContent = ' ' + m; }); };
+  if ((t.id === 'labelin' || t.id === 'labelin2') && t.files && t.files[0]) {
+    const lb = $('#labelbtn'); if (lb) lb.classList.add('busy');
+    const say = (m, bad) => { const h = $('#labelstat'); if (h) { h.hidden = false; h.style.color = bad ? 'var(--danger)' : ''; h.innerHTML = (lb && lb.classList.contains('busy') && !bad ? '<span class="spinner"></span> ' : '') + esc(m); } };
     say('Foto wird vorbereitet …');
     shrinkImage(t.files[0], 1600).then(img => { say('Claude liest die Tabelle … (10 bis 30 Sekunden)'); return askLabel(img); }).then(L => {
       const set = (id, v) => { const el = $('#' + id); if (el && v !== '' && v != null) el.value = typeof v === 'number' ? fmtG(v) : v; };
@@ -1759,11 +1763,11 @@ document.addEventListener('change', e => {
       const ub = document.querySelector(`[data-act="funit"][data-unit="${L.einheit === 'ml' ? 'ml' : 'g'}"]`); if (ub) ub.click();
       set('fkcal', L.kcal); set('ff', L.fett); set('fc', L.kh); set('fsugar', L.zucker); set('ffiber', L.ballaststoffe); set('fp', L.eiweiss); set('fsalt', L.salz);
       if (L.portion_name && L.portion_menge > 0) { const po = $('#fpo'); if (po && !po.value.includes(L.portion_name)) po.value = (po.value ? po.value + '\n' : '') + L.portion_name.replace(/^1\s+/, '') + ' ' + fmtG(L.portion_menge); }
-      foodKcalHint();
+      foodKcalHint(); if (lb) lb.classList.remove('busy');
       say(L.lesbar ? 'Werte übernommen – bitte kurz prüfen' : 'Schlecht lesbar – bitte Werte prüfen'); toast(L.lesbar ? 'Werte übernommen, bitte prüfen' : 'Tabelle schlecht lesbar, bitte prüfen');
-    }).catch(err => { say('Fehler: ' + (err.message || err) + ' – nochmal fotografieren'); toast(err.message || String(err)); }).finally(() => { const h = $('#labelbtn'); if (h) h.classList.remove('busy'); t.value = ''; });
+    }).catch(err => { if (lb) lb.classList.remove('busy'); say('Fehler: ' + (err.message || err) + ' – bitte nochmal versuchen', true); toast(err.message || String(err)); }).finally(() => { const h = $('#labelbtn'); if (h) h.classList.remove('busy'); t.value = ''; });
   }
-  if (t.id === 'fotoin' && t.files && t.files[0]) {
+  if ((t.id === 'fotoin' || t.id === 'fotoin2') && t.files && t.files[0]) {
     const note = ($('#fnote') || {}).value || '';
     foto = { busy: true, stage: 'Foto wird vorbereitet …', img: '', res: null, err: '' }; render();
     shrinkImage(t.files[0]).then(img => { foto.img = img; foto.stage = 'Claude schaut sich das Foto an … (dauert meist 10 bis 30 Sekunden)'; render(); return askClaude(img, note); })

@@ -298,3 +298,7 @@ button.star { font-size: 26px; color: #C29200; }
 }
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
 .photobtn.busy { opacity: .8; }
+
+.photorow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.photorow .photobtn { margin: 0; justify-content: center; text-align: center; }
+.photorow.busy { opacity: .6; pointer-events: none; }
