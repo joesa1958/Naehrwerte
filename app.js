@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 31;
+const APP_VERSION = 32;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1373,7 +1373,7 @@ async function loadRezepte() {
 function rezListHtml(d, ml) {
   const toks = norm(rezQ).split(' ').filter(Boolean), list = (rezepte || []).filter(x => toks.every(t => norm(x.name).includes(t)));
   return rezErr ? `<div class="card"><div class="empty">Die Rezepte konnten nicht geladen werden: ${esc(rezErr)}</div></div>` : !rezepte ? '<div class="card"><div class="empty">Rezepte werden geladen …</div></div>'
-      : list.length ? `<div class="card">${list.slice(0, 80).map(x => `<a class="row food" href="#/rezept/${d}/${ml}/${encodeURIComponent(x.id)}"><span class="listtext"><span class="fname">${esc(x.name)}</span><span class="liststat">${x.serves ? 'für ' + esc(x.serves) + ' · ' : ''}${x.ingredients.filter(t => !/:\s*$/.test(t)).length} Zutaten</span></span><span class="chev">${I.chev}</span></a>`).join('')}</div>`
+      : list.length ? `<div class="card">${list.map(x => `<a class="row food" href="#/rezept/${d}/${ml}/${encodeURIComponent(x.id)}"><span class="listtext"><span class="fname">${esc(x.name)}</span><span class="liststat">${x.serves ? 'für ' + esc(x.serves) + ' · ' : ''}${x.ingredients.filter(t => !/:\s*$/.test(t)).length} Zutaten</span></span><span class="chev">${I.chev}</span></a>`).join('')}</div>`
       : '<div class="card"><div class="empty">Kein Rezept gefunden</div></div>';
 }
 function vRezepte(d, ml) {
