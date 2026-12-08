@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 4;
+const APP_VERSION = 5;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -60,7 +60,8 @@ const I = {
   barcode: svg('<path d="M3 5v14M6 5v14M9.5 5v14M12 5v14M15.5 5v14M18 5v14M21 5v14" stroke="currentColor" stroke-width="1.8"/>'),
   bolt: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'),
   own: svg('<path d="M5 4h10l4 4v12H5z M14 4v5h5M9 13h6M12 10v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>'),
-  pause: svg('<path d="M9 6v12M15 6v12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>', 18)
+  pause: svg('<path d="M9 6v12M15 6v12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>', 18),
+  trash: svg('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>', 17)
 };
 /* Nährwert-Symbole (Startseite, Analyse) */
 const NI = {
@@ -678,7 +679,8 @@ function vDay(d) {
             : `<a class="mempty" href="#/neu/${d}/${m.id}">+ eintragen</a>`}</section>`;
       }).join('')}
       ${!all.length ? (isPause(d) ? `<p class="hint center">Pause: keine Erinnerungen, zählt nicht für die Statistik. <button class="linkish" data-act="pause" data-on="0">Aufheben</button></p>`
-        : `<button class="pausebtn" data-act="pause" data-on="1">${I.pause} ${d === dkey() ? 'Heute' : 'Diesen Tag'} Pause</button>`) : ''}
+        : `<button class="pausebtn" data-act="pause" data-on="1">${I.pause} ${d === dkey() ? 'Heute' : 'Diesen Tag'} Pause</button>`)  : (dayDelAsk ? `<div class="daydel"><span>${all.length === 1 ? "Den Eintrag dieses Tages" : "Alle " + all.length + " Einträge dieses Tages"} löschen?</span><div class="btnrow" style="padding:0"><button class="secondary danger" data-act="dayDelYes">Ja, Tag leeren</button><button class="secondary" data-act="dayDelNo">Behalten</button></div></div>`
+        : `<button class="pausebtn" data-act="dayDelAsk">${I.trash} Tag leeren</button>`)}
     </main>
     <a class="fab" href="#/neu/${d}/${d === dkey() ? mealNow() : 'nachmittag'}" aria-label="Eintragen">${I.plusBig}</a>
     ${foot()}
@@ -773,7 +775,7 @@ function vAdd(d, ml) {
 }
 
 /* ---------- Menge ---------- */
-let amt = null, amtMeal = null, amtDay = null, delAsk = false;
+let amt = null, amtMeal = null, amtDay = null, delAsk = false, dayDelAsk = false;
 function initAmt(f, entry) {
   if (amt) return amt;
   if (entry && entry.g != null) amt = { u: entry.u || 'g', q: entry.q || 1, g: entry.g };
@@ -1112,6 +1114,9 @@ document.addEventListener('click', async e => {
     }
     case 'delAsk': delAsk = true; render(); break;
     case 'delNo': delAsk = false; render(); break;
+    case 'dayDelAsk': dayDelAsk = true; render(); break;
+    case 'dayDelNo': dayDelAsk = false; render(); break;
+    case 'dayDelYes': { const es = dayEntries(r.d); es.forEach(x => commit({ t: 'del', p: who(), day: r.d, id: x.id }, true)); dayDelAsk = false; render(); toast(`${es.length} ${es.length === 1 ? 'Eintrag' : 'Einträge'} gelöscht`); break; }
     case 'delYes': delAsk = false; commit({ t: 'del', p: who(), day: r.d, id }, true); toast('Gelöscht'); location.hash = dayHref(r.d); break;
     case 'fav': {
       const f = foodAny(id); if (!f) break; const on = !(view.foods[id] && view.foods[id].fav);
@@ -1226,7 +1231,7 @@ window.addEventListener('hashchange', () => {
   if (!['amount', 'entry', 'quick'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id) { amt = null; amtMeal = null; amtDay = null; }
   if (r.v !== 'food') foodDel = false;
   if (r.v === 'foods' || r.v === 'amount' || r.v === 'entry') foodBack = location.hash;
-  delAsk = false; scanBusy = false;
+  delAsk = false; dayDelAsk = false; scanBusy = false;
   render();
 });
 document.addEventListener('visibilitychange', () => {
