@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 14;
+const APP_VERSION = 15;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -922,7 +922,7 @@ function vFood(id, d, ml, ean) {
       <div class="field three">${fld('sugar', 'Zucker g', 4)}${fld('fiber', 'Ballast. g', 5)}${fld('p', 'Eiweiß g', 1)}</div>
       <div class="field three">${fld('salt', 'Salz g', 6)}${fld('water', 'Wasser g', 7)}<div></div></div>
       <p class="hint" style="padding:0 14px 8px">Bleibt kcal leer, rechnet die App sie aus Fett, KH, Eiweiß und Ballaststoffen aus (grau angezeigt).</p>
-      <div class="field"><label for="fpo">Eigene Einheiten, eine pro Zeile (z. B. „Scheibe = 45“)</label><textarea id="fpo" name="portions" rows="3" placeholder="${esc(portionsOf({ name: f.name || '' }).map(p => p.n + ' = ' + p.g).join('\n'))}">${esc((f.portions || []).map(p => p.n + ' = ' + fmtG(p.g)).join('\n'))}</textarea></div>
+      <div class="field"><label for="fpo">Eigene Einheiten, eine pro Zeile: Name und Gramm, z. B. „Scheibe 45“</label><textarea id="fpo" name="portions" rows="3" placeholder="${esc(portionsOf({ name: f.name || '' }).map(p => p.n + ' ' + p.g).join('\n'))}">${esc((f.portions || []).map(p => p.n + ' ' + fmtG(p.g)).join('\n'))}</textarea></div>
       <div class="field"><label for="fe">Strichcode (freiwillig)</label><input id="fe" name="ean" inputmode="numeric" value="${esc(f.ean || '')}" autocomplete="off"></div>
     </form>
     ${!isNew && view.foods[id] ? (foodDel ? `<div class="btnrow" style="padding:0"><button class="secondary danger" data-act="foodDelYes" data-id="${esc(id)}">Wirklich entfernen</button><button class="secondary" data-act="foodDelNo">Behalten</button></div>`
@@ -1553,7 +1553,7 @@ function addEntryFor(d, ml, f, a) {
 }
 function parsePortions(t) {
   return String(t || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
-    const m = l.match(/^(.*?)\s*[=:]\s*(\d+(?:[.,]\d+)?)\s*(g|ml)?$/i) || l.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s*(g|ml)$/i);
+    const m = l.match(/^(.*?)\s*[=:]?\s*(\d+(?:[.,]\d+)?)\s*(g|gr|gramm|ml)?\.?$/i); // „Scheibe 45“, „Scheibe 45 g“ oder „Scheibe = 45“
     return m && m[1].trim() && num(m[2]) > 0 ? { n: m[1].trim(), g: num(m[2]) } : null;
   }).filter(Boolean);
 }
@@ -1746,7 +1746,7 @@ document.addEventListener('change', e => {
       if (!$('#fn').value.trim()) set('fn', L.name); if (!$('#fb').value.trim()) set('fb', L.marke);
       const ub = document.querySelector(`[data-act="funit"][data-unit="${L.einheit === 'ml' ? 'ml' : 'g'}"]`); if (ub) ub.click();
       set('fkcal', L.kcal); set('ff', L.fett); set('fc', L.kh); set('fsugar', L.zucker); set('ffiber', L.ballaststoffe); set('fp', L.eiweiss); set('fsalt', L.salz);
-      if (L.portion_name && L.portion_menge > 0) { const po = $('#fpo'); if (po && !po.value.includes(L.portion_name)) po.value = (po.value ? po.value + '\n' : '') + L.portion_name.replace(/^1\s+/, '') + ' = ' + fmtG(L.portion_menge); }
+      if (L.portion_name && L.portion_menge > 0) { const po = $('#fpo'); if (po && !po.value.includes(L.portion_name)) po.value = (po.value ? po.value + '\n' : '') + L.portion_name.replace(/^1\s+/, '') + ' ' + fmtG(L.portion_menge); }
       foodKcalHint();
       say(L.lesbar ? 'Werte übernommen – bitte kurz prüfen' : 'Schlecht lesbar – bitte Werte prüfen'); toast(L.lesbar ? 'Werte übernommen, bitte prüfen' : 'Tabelle schlecht lesbar, bitte prüfen');
     }).catch(err => { say('Nochmal fotografieren'); toast(err.message || String(err)); }).finally(() => { const h = $('#labelbtn'); if (h) h.classList.remove('busy'); t.value = ''; });
