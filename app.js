@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 29;
+const APP_VERSION = 30;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1163,6 +1163,8 @@ function vSettings() {
       <section class="group"><div class="grouphead"><span class="grouptitle">Dieses iPhone</span></div>
         <div class="card"><div class="para">Wer benutzt es?</div>
           <div class="seg">${view.people.map(p => `<button class="${who() === p.id ? 'on' : ''}" data-act="who" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div></div></section>
+      <section class="group"><div class="grouphead"><span class="grouptitle">Schriftgröße${person() ? ' für ' + esc(person().name) : ''}</span></div>
+        <div class="card"><div class="seg">${FONT_SIZES.map(([z, l]) => `<button class="${fontZoom() === z ? 'on' : ''}" data-act="font" data-z="${z}">${l}</button>`).join('')}</div></div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Dropbox</span></div>
         <div class="card">
           <div class="para">${conn ? '<b>Verbunden.</b> Das Tagebuch liegt in eurer Dropbox unter <b>Apps › Wohnmobil-Checkliste › naehrwerte.json</b>.'
@@ -1220,7 +1222,12 @@ function restoreFields(list) {
   const ff = $('#foodform'); if (ff) { const u = ff.querySelector('[name="unit"]'); if (u) ff.querySelectorAll('[data-act="funit"]').forEach(b => b.classList.toggle('on', b.dataset.unit === u.value)); if (typeof foodKcalHint === 'function') foodKcalHint(); }
   const pf = $('#profform'); if (pf) { pf.querySelectorAll('[data-act="pset"]').forEach(b => { const h = pf.querySelector(`[name="${b.dataset.k}"]`); if (h) b.classList.toggle('on', String(num(h.value)) === String(num(b.dataset.v)) || h.value === b.dataset.v); }); if (typeof profPreview === 'function') profPreview(); }
 }
+/* Schriftgröße je Person (auf diesem Gerät): vergrößert die ganze Ansicht, das Layout passt sich an */
+const FONT_SIZES = [[1, 'Normal'], [1.15, 'Groß'], [1.3, 'Sehr groß']];
+const fontZoom = () => num(lsGet('font.' + who(), 1)) || 1;
+function applyFont() { const z = fontZoom(); document.body.style.zoom = z === 1 ? '' : String(z); }
 function render() {
+  applyFont();
   const r = route(), key = JSON.stringify(r);
   if (r.v === 'scan' && key === lastRouteKey && $('#scanvideo')) { renderStatus(); return; } // Kamera nicht unterbrechen
   const sy = key === lastRouteKey ? window.scrollY : 0;
@@ -1775,6 +1782,7 @@ document.addEventListener('click', async e => {
     case 'refresh': sync(true); break;
     case 'logout': logout(); break;
     case 'who': lsSet('who', id); render(); break;
+    case 'font': lsSet('font.' + who(), +b.dataset.z); render(); break;
     case 'whoNext': { const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; lsSet('who', nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
     case 'tab': lsSet('tab', id); refreshResults(); break;
     case 'drinkType': lsSet('drinkType', id); document.querySelectorAll('.dtype').forEach(x => x.classList.toggle('on', x === b)); break;
