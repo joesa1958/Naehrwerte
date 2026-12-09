@@ -353,3 +353,6 @@ button.star { font-size: 26px; color: #C29200; }
 @media (prefers-color-scheme: dark) { .mghint i { border-color: rgba(255,255,255,.35); } }
 .newcombo .label { display: inline-flex; align-items: center; gap: 8px; color: var(--accent); font-weight: 600; }
 .newcombo .label svg { width: 18px; height: 18px; }
+.cgline { display: flex; align-items: center; gap: 8px; }
+.cgline input { width: 90px; flex: none; text-align: right; }
+.cgline span { color: var(--muted); font-size: 14px; }

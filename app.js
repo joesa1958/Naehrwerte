@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 50;
+const APP_VERSION = 51;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1403,6 +1403,7 @@ function comboDraft(r) {
   combo = { key, ...clone(c), fac: 1, isNew: false };
   return combo;
 }
+const comboTotalG = c => c.items.reduce((a, it) => a + (num(it.g) || 0), 0);
 function comboItemRow(c, it, i) {
   const v = entryVals({ ...it, g: it.g * c.fac });
   return `<div class="row citem"><span class="listtext"><span class="fname">${esc(it.name)}</span><span class="liststat" id="ck${i}">${fmtK(v.kcal)} kcal</span></span>
@@ -1417,6 +1418,7 @@ function vCombo(r) {
     <main class="content" id="combo">
       <div class="card"><div class="field"><label for="cn">Name</label><input id="cn" value="${esc(c.name)}" placeholder="z. B. Müsli mit Obst" autocomplete="off"></div></div>
       ${canEnter ? `<div class="seg4 facs" role="group" aria-label="Menge">${[[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']].map(([f, l]) => `<button type="button" class="${c.fac === f ? 'on' : ''}" data-act="comboFac" data-f="${f}">${l}×<small>${f === 1 ? 'wie gespeichert' : f < 1 ? 'halb' : 'mehr'}</small></button>`).join('')}</div>` : ''}
+      ${canEnter && c.items.length ? `<div class="card"><div class="field cgfield"><label for="cfg">Oder: so viel Gramm davon gegessen</label><div class="cgline"><input id="cfg" inputmode="decimal" value="${c.facG ? esc(fmtG(c.facG)) : ''}" placeholder="z. B. 80" autocomplete="off"><span>g von <b id="cfgtot">${fmtG(comboTotalG(c))}</b> g</span></div></div></div>` : ''}
       <section class="card">${c.items.map((it, i) => comboItemRow(c, it, i)).join('') || '<div class="empty">Noch keine Zutaten</div>'}</section>
       <a class="dashed" href="#/zutat/${r.d}/${r.ml}">${I.plus} Zutat hinzufügen</a>
       <section class="nutgrid card" id="cgrid">${nutGridInner(v)}</section>
@@ -2102,9 +2104,9 @@ document.addEventListener('click', async e => {
       combo.items.push({ food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: a2.g / (combo.fac || 1), u: a2.u, q: a2.q, unit: f.unit || 'g', n: nOf(f) });
       if (!view.foods[f.id] && !f.drink) commit({ t: 'food', f: foodCopy(f) }, true);
       zutatQ = ''; toast(f.name + ' hinzugefügt'); location.hash = combo.href || '#/'; break; }
-    case 'comboFac': { if (combo) { combo.fac = +b.dataset.f; render(); } break; }
+    case 'comboFac': { if (combo) { combo.fac = +b.dataset.f; combo.facG = 0; const x = $('#cfg'); if (x) x.value = ''; render(); } break; }
     case 'comboDelItem': { if (combo) { combo.items.splice(+b.dataset.i, 1); render(); } break; }
-    case 'comboEnter': { if (combo) { const nm = $('#cn'); if (nm && nm.value.trim()) combo.name = nm.value.trim(); if (comboEnter(combo, r.d, amtMeal || r.ml, combo.fac)) { if (combo.isNew && combo.name) comboStore(combo); combo = null; location.hash = dayHref(r.d); } } break; }
+    case 'comboEnter': { if (combo) { const nm = $('#cn'); if (nm && nm.value.trim()) combo.name = nm.value.trim(); if (comboEnter(combo, r.d, amtMeal || r.ml, combo.fac, combo.facG ? fmtG(combo.facG) + ' g' : undefined)) { if (combo.isNew && combo.name) comboStore(combo); combo = null; location.hash = dayHref(r.d); } } break; }
     case 'comboSave': { if (combo) { const c = comboStore(combo); if (c) { toast(`„${c.name}“ gespeichert`); const back = combo.fromDay ? dayHref(r.d) : '#/neu/' + r.d + '/' + r.ml; combo = null; location.hash = back; } } break; }
     case 'comboDel': { if (combo) { commit({ t: 'delCombo', p: who(), id: combo.id }, true); toast('Mahlzeit gelöscht'); combo = null; location.hash = '#/neu/' + r.d + '/' + r.ml; } break; }
     case 'rzStep': if (rz) { rz.eat = Math.max(0.5, (rz.eatG > 0 ? 1 : rz.eat || 1) + (rz.eatG > 0 ? 0 : +b.dataset.d)); rz.eatG = 0; const g = $('#rzeg'), q = $('#rzeq'); if (g) g.value = ''; if (q) q.value = fmtG(rz.eat); const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); } break;
@@ -2233,7 +2235,10 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.closest && t.closest('#profform')) profPreview();
   if (t.closest && t.closest('#foodform')) foodKcalHint();
-  if (t.classList && t.classList.contains('cg') && combo) { const it = combo.items[+t.dataset.i]; if (it) { it.g = num(t.value) / (combo.fac || 1); comboRefresh(); } }
+  if (t.classList && t.classList.contains('cg') && combo) { const it = combo.items[+t.dataset.i]; if (it) { it.g = num(t.value) / (combo.fac || 1); if (combo.facG) { combo.facG = 0; const x = $('#cfg'); if (x) x.value = ''; } const tt = $('#cfgtot'); if (tt) tt.textContent = fmtG(comboTotalG(combo)); comboRefresh(); } }
+  if (t.id === 'cfg' && combo) { const g = num(t.value), tot = comboTotalG(combo); if (g > 0 && tot > 0) { combo.facG = g; combo.fac = g / tot; } else { combo.facG = 0; combo.fac = 1; }
+    document.querySelectorAll('.facs button').forEach(bt => bt.classList.toggle('on', !combo.facG && +bt.dataset.f === combo.fac));
+    combo.items.forEach((it, i) => { const el = document.querySelector('.cg[data-i="' + i + '"]'); if (el) el.value = fmtG(Math.round(it.g * combo.fac * 10) / 10); }); comboRefresh(); }
   if (t.id === 'cn' && combo) combo.name = t.value;
   if (t.id === 'rs' && rz) { rz.serves = Math.max(0.5, num(t.value) || 1); rz.pieceG = 0; const pg = $('#rpg'); if (pg) { pg.value = ''; pg.placeholder = fmtG(Math.round(rzTotalG() / rz.serves)); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.id === 'rpg' && rz) { const g = num(t.value); if (g > 0) { rz.pieceG = g; rz.serves = Math.max(0.5, Math.round(rzTotalG() / g * 10) / 10); const rs = $('#rs'); if (rs) rs.value = fmtG(rz.serves); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
