@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 48;
+const APP_VERSION = 49;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -953,6 +953,15 @@ function myStats() {
     x.used++; x.last = d + String(i).padStart(3, '0'); x.byMeal[e.meal] = (x.byMeal[e.meal] || 0) + 1; if (e.g) { x.lastG = e.g; x.lastU = e.u || ''; } }));
   statsCache = { view, p: who(), m }; return m;
 }
+/* gespeicherte Mahlzeiten: wie oft und zu welcher Mahlzeit die aktive Person sie eingetragen hat (grp = Mahlzeit-ID~…) */
+let comboStatsCache = {};
+function myComboStats() {
+  if (comboStatsCache.view === view && comboStatsCache.p === who()) return comboStatsCache.m;
+  const L = (view.log || {})[who()] || {}, m = {};
+  Object.keys(L).sort().slice(-120).forEach(d => { const seen = new Set(); L[d].forEach(e => { if (!e.grp || seen.has(e.grp)) return; seen.add(e.grp);
+    const id = String(e.grp).split('~')[0], x = m[id] || (m[id] = { used: 0, byMeal: {} }); x.used++; x.byMeal[e.meal] = (x.byMeal[e.meal] || 0) + 1; }); });
+  comboStatsCache = { view, p: who(), m }; return m;
+}
 function myFoods() { const m = myStats(); return Object.values(view.foods).filter(f => !f.hidden && f.n).map(f => m[f.id] ? { ...f, ...m[f.id] } : { ...f, used: 0, last: '', byMeal: {} }); }
 function lastAmount(f) {
   const st = myStats()[f.id] || {}, u = st.lastG ? st.lastU : f.lastU, g = st.lastG || f.lastG;
@@ -1370,7 +1379,7 @@ const comboVals = (c, fac = 1) => sumVals(c.items.map(it => ({ ...it, g: it.g * 
 function comboList(d, ml, q) {
   let list = combosOf();
   if (q) { const toks = norm(q).split(' ').filter(Boolean); list = list.filter(c => toks.every(t => norm(c.name).includes(t))); }
-  const sc = c => ((c.byMeal || {})[ml] || 0) * 3 + (c.used || 0);
+  const cs = myComboStats(), sc = c => { const x = cs[c.id] || {}; return ((x.byMeal || {})[ml] || 0) * 3 + (x.used || 0); }; // Reihenfolge nach eigener Nutzung der aktiven Person
   list.sort((a, b) => sc(b) - sc(a) || a.name.localeCompare(b.name, 'de'));
   if (!list.length && q) return '';
   const neu = q ? '' : `<a class="row newcombo" href="#/mahlzeit/${d}/${ml}/leer"><span class="label">${I.plus} Neue Mahlzeit zusammenstellen</span><span class="chev">${I.chev}</span></a>`;
