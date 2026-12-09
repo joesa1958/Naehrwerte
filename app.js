@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 49;
+const APP_VERSION = 50;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -180,10 +180,12 @@ function drinkSizes() { const p = person(), a = p && p.profile && p.profile.drin
    bls.json (aus BLS 4.0, Max Rubner-Institut, CC BY 4.0): rows = [code, name, kcal, eiweiss, fett, kh, zucker, ballaststoffe, salz, wasser] je 100 g.
    Wird beim Start im Hintergrund geladen; der Browser hält die Datei danach im Zwischenspeicher. */
 let BLS = null, blsLoading = null;
+/* Ergänzungen: häufige Lebensmittel, die im BLS fehlen (Werte je 100 g: kcal, Eiweiß, Fett, KH, Zucker, Ballaststoffe, Salz, Wasser; Nährstoffe nach USDA, kcal nach EU-Kennzeichnung) */
+const BLS_EXTRA = [['Z000001', 'Hanfsamen geschält', 592, 31.6, 48.8, 4.7, 1.5, 4.0, 0, 5.0]];
 function loadBls() {
   if (BLS) return Promise.resolve(BLS);
   if (!blsLoading) blsLoading = fetch('bls.json?v=' + APP_VERSION).then(r => { if (!r.ok) throw new Error('BLS HTTP ' + r.status); return r.json(); })
-    .then(j => { BLS = j.rows.map(r => ({ code: r[0], name: r[1], n: r.slice(2, 10), key: norm(r[1]), keyC: norm(r[1]).replace(/[^a-z0-9]+/g, '') }));
+    .then(j => { BLS = [...j.rows, ...BLS_EXTRA].map(r => ({ code: r[0], name: r[1], n: r.slice(2, 10), key: norm(r[1]), keyC: norm(r[1]).replace(/[^a-z0-9]+/g, '') }));
       BLS.byId = Object.fromEntries(BLS.map(b => ['bls-' + b.code, b])); return BLS; })
     .catch(e => { blsLoading = null; throw e; });
   return blsLoading;
@@ -1569,7 +1571,7 @@ const BASICS = {
   'rosinen': 'Rosine/Sultanine (Weinbeere getrocknet)', 'sultaninen': 'Rosine/Sultanine (Weinbeere getrocknet)', 'zitrone': 'Zitrone roh', 'zitronensaft': 'Zitronensaft',
   'apfel': 'Apfel roh', 'apfel roh': 'Apfel roh', 'reis': 'Reis poliert, roh', 'nudeln': 'Teigwaren eifrei, roh', 'spaghetti': 'Teigwaren eifrei, roh', 'penne': 'Teigwaren eifrei, roh', 'fusilli': 'Teigwaren eifrei, roh', 'makkaroni': 'Teigwaren eifrei, roh', 'farfalle': 'Teigwaren eifrei, roh', 'bandnudeln': 'Eierteigwaren roh', 'tagliatelle': 'Eierteigwaren roh', 'eiernudeln': 'Eierteigwaren roh', 'lasagneplatten': 'Eierteigwaren roh', 'gnocchi': 'Gnocchi roh',
   'brokkoli': 'Broccoli roh', 'broccoli': 'Broccoli roh', 'rindergulasch': 'Rind Gulasch (Bug) roh', 'gulasch': 'Rind Gulasch (Bug) roh', 'schweinegulasch': 'Schwein Gulasch (Restbug) roh', 'schweineschnitzel': 'Schwein Schnitzel (Oberschale) roh', 'schnitzel': 'Schwein Schnitzel (Oberschale) roh', 'kalbsschnitzel': 'Kalb Schnitzel (Keule) roh',
-  'rum': 'Rum 37,5/40 % vol', 'huttenkase': 'Körniger Frischkäse mind. 20 % Fett i. Tr.', 'korniger frischkase': 'Körniger Frischkäse mind. 20 % Fett i. Tr.', 'mandelblattchen': 'Mandel süß', 'mandelstifte': 'Mandel süß', 'gehobelte mandeln': 'Mandel süß', 'ketchup': 'Tomatenketchup', 'tomatenketchup': 'Tomatenketchup',
+  'rum': 'Rum 37,5/40 % vol', 'huttenkase': 'Körniger Frischkäse mind. 20 % Fett i. Tr.', 'korniger frischkase': 'Körniger Frischkäse mind. 20 % Fett i. Tr.', 'hanfsamen': 'Hanfsamen geschält', 'hanfsamen geschalt': 'Hanfsamen geschält', 'chiasamen': 'Chia-Samen', 'chia samen': 'Chia-Samen', 'mandelblattchen': 'Mandel süß', 'mandelstifte': 'Mandel süß', 'gehobelte mandeln': 'Mandel süß', 'ketchup': 'Tomatenketchup', 'tomatenketchup': 'Tomatenketchup',
   'hahnchenschenkel': 'Hähnchen Oberschenkel, mit Haut, roh', 'hahnchenkeulen': 'Hähnchen Oberschenkel, mit Haut, roh', 'hahnchenkeule': 'Hähnchen Oberschenkel, mit Haut, roh', 'ziegenkase': 'Weichkäse aus Ziegenmilch, mind. 45 % Fett i. Tr.', 'ziegenfrischkase': 'Frischkäse aus Ziegenmilch, Natur, mind. 45 % Fett i. Tr.',
   'pfeffer': 'Pfeffer schwarz, getrocknet', 'kakao': 'Kakaopulver schwach entölt', 'kakaopulver': 'Kakaopulver schwach entölt', 'zartbitterschokolade': 'Zartbitter-/Halbbitterschokolade', 'schokolade': 'Schokolade',
   'kuverture': 'Zartbitter-/Halbbitter-Kuvertüre', 'zartbitterkuverture': 'Zartbitter-/Halbbitter-Kuvertüre', 'zartbitter kuverture': 'Zartbitter-/Halbbitter-Kuvertüre', 'vollmilchkuverture': 'Vollmilchschokolade', 'vollmilch kuverture': 'Vollmilchschokolade',
