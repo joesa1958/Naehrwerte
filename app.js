@@ -1049,7 +1049,8 @@ function initAmt(f, entry) {
   else amt = lastAmount(f);
   return amt;
 }
-function previewRows(d, f, g, entry) { return previewRowsVals(d, entryVals({ n: f.n, g, unit: f.unit || 'g', ...(entry && entry.photo ? {food:entry.food,name:entry.name} : {}) }), entry ? entry.id : null); }
+function photoEntryFood(e) { return amt && amt.photoName && amt.photoName.trim() !== e.name ? null : e.food; }
+function previewRows(d, f, g, entry) { return previewRowsVals(d, entryVals({ n: f.n, g, unit: f.unit || 'g', ...(entry && entry.photo ? {food:photoEntryFood(entry),name:amt.photoName||entry.name} : {}) }), entry ? entry.id : null); }
 function previewRowsVals(d, add, skipId) {
   const go = goalsOf(), base = sumVals(dayEntries(d).filter(e => e.id !== skipId));
   return ['kcal', 'f', 'c', 'sugar', 'fiber', 'p', 'salt'].map(k => {
@@ -1061,7 +1062,7 @@ function previewRowsVals(d, add, skipId) {
 }
 const nutGridInner = v => `<div><b>${fmtK(v.kcal)}</b><span>kcal</span></div><div><b>${fmtG(v.f)}</b><span>Fett g</span></div><div><b>${fmtG(v.c)}</b><span>KH g</span></div><div><b>${fmtG(v.sugar)}</b><span>Zucker g</span></div><div><b>${fmtG(v.fiber)}</b><span>Ballast. g</span></div><div><b>${fmtG(v.p)}</b><span>Eiweiß g</span></div>`;
 function amountInner(d, f, entry) {
-  const a = amt, unit = f.unit || 'g', v = entryVals({ n: f.n, g: a.g, unit, ...(entry && entry.photo ? {food:entry.food,name:entry.name} : {}) });
+  const a = amt, unit = f.unit || 'g', v = entryVals({ n: f.n, g: a.g, unit, ...(entry && entry.photo ? {food:photoEntryFood(entry),name:amt.photoName||entry.name} : {}) });
   return `<section class="units">${[...portionsOf(f), { n: 'g', g: null }].map(p => `<button class="unitbtn ${a.u === p.n ? 'on' : ''}" data-act="unit" data-u="${esc(p.n)}" data-g="${p.g || ''}">${p.n === 'g' ? (unit === 'ml' ? 'Milliliter' : 'Gramm') : esc(p.n)}<small>${p.g ? fmtG(p.g) + ' ' + unit : 'frei'}</small></button>`).join('')}</section>
     <section class="counter card">
       <button class="cbtn" data-act="step" data-dir="-1" aria-label="Weniger">−</button>
@@ -1808,10 +1809,10 @@ function fotoRows(R) {
 }
 function fotoRowVals(r) {
   const f = r.food ? foodAny(r.food) : null;
-  return { n: r.override || (f ? nOf(f) : r.cn), g:r.g, unit:'g', food:f ? f.id : null, name:f ? f.name : r.name };
+  return { n: r.override || (f ? nOf(f) : r.cn), g:r.g, unit:'g', food:f ? f.id : null, name:r.override ? r.name : f ? f.name : r.name };
 }
 function fotoSum() { return sumVals((foto.rows || []).filter(r => r.g > 0).map(fotoRowVals)); }
-function fotoNutSummary(v) { return nutGridInner(v) + '<div><b>' + fmtG(v.salt) + '</b><span>Salz g</span></div><div><b>' + fmtG(v.foodWater) + '</b><span>Wasser g</span></div>'; }
+function fotoNutSummary(v) { return nutGridInner({...v,sugar:v.sugarAll}) + '<div><b>' + fmtG(v.salt) + '</b><span>Salz g</span></div><div><b>' + fmtG(v.foodWater) + '</b><span>Wasser g</span></div>' + (Math.abs(v.sugarAll-v.sugar)>0.001 ? '<div><b>'+fmtG(v.sugar)+'</b><span>Zucker angerechnet g</span></div>' : ''); }
 function fotoRowHtml(r, i) {
   const c = ingCandidates(r.q, r.food).filter(f => (f.unit || 'g') === 'g'), v = sumVals([fotoRowVals(r)]), n = fotoRowVals(r).n;
   return `<div class="rzrow"><div class="fhead"><b>${esc(r.name)}</b><span class="fk" id="fk${i}">${fmtK(v.kcal)} kcal</span><button type="button" class="fdel" data-act="fotoDel" data-i="${i}" aria-label="${esc(r.name)} entfernen">×</button></div>
@@ -2090,9 +2091,9 @@ document.addEventListener('click', async e => {
   switch (a) {
     case 'refresh': sync(true); break;
     case 'logout': logout(); break;
-    case 'who': foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; lsSet('who', id); render(); break;
+    case 'who': foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; lsSet('who', id); render(); break;
     case 'font': lsSet('font.' + who(), +b.dataset.z); render(); break;
-    case 'whoNext': { foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; lsSet('who', nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
+    case 'whoNext': { foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; lsSet('who', nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
     case 'tab': lsSet('tab', id); refreshResults(); break;
     case 'drinkType': lsSet('drinkType', id); document.querySelectorAll('.dtype').forEach(x => x.classList.toggle('on', x === b)); break;
     case 'comboAdd': { const c = ((view.combos || {}).alle || {})[id]; if (c && comboEnter(c, r.d, r.ml)) { searchText = ''; location.hash = dayHref(r.d); } break; }
@@ -2159,8 +2160,8 @@ document.addEventListener('click', async e => {
     }
     case 'unit': {
       const c = currentFood(); if (!c) break;
-      if (b.dataset.u === 'g') amt = { u: 'g', q: 1, g: amt.g };
-      else { const g = num(b.dataset.g); amt = { u: b.dataset.u, q: amt.u === b.dataset.u ? amt.q : 1, g: 0 }; amt.g = Math.round(g * amt.q * 10) / 10; }
+      if (b.dataset.u === 'g') amt = { ...amt, u: 'g', q: 1, g: amt.g };
+      else { const g = num(b.dataset.g); amt = { ...amt, u: b.dataset.u, q: amt.u === b.dataset.u ? amt.q : 1, g: 0 }; amt.g = Math.round(g * amt.q * 10) / 10; }
       refreshAmount(); break;
     }
     case 'step': {
@@ -2176,7 +2177,7 @@ document.addEventListener('click', async e => {
     }
     case 'saveEntry': {
       const c = currentFood(); if (!c || !(amt.g > 0)) { toast('Bitte eine Menge eingeben'); break; }
-      commit({ t: 'set', p: who(), day: r.d, id, patch: { g: Math.round(amt.g * 10) / 10, u: amt.u, q: amt.q, meal: amtMeal || c.e.meal, ...(c.e.photo ? {n:amt.photoN.slice(),name:(amt.photoName||c.e.name).trim()||c.e.name,...(amt.photoName.trim()!==c.e.name ? {food:null} : {})} : {}) }, moveTo: amtDay || r.d }, true);
+      commit({ t: 'set', p: who(), day: r.d, id, patch: { g: Math.round(amt.g * 10) / 10, u: amt.u, q: amt.q, meal: amtMeal || c.e.meal, ...(c.e.photo ? {n:amt.photoN.slice(),name:(amt.photoName||c.e.name).trim()||c.e.name,...((amt.photoName||c.e.name).trim()!==c.e.name ? {food:null} : {})} : {}) }, moveTo: amtDay || r.d }, true);
       location.hash = dayHref(amtDay || r.d); break;
     }
     case 'quickAdd': {
@@ -2242,9 +2243,9 @@ document.addEventListener('input', e => {
   if (t.id === 'rzeq' && rz) { const v = num(t.value); if (v > 0) { rz.eat = v; rz.eatG = 0; const g = $('#rzeg'); if (g) g.value = ''; } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.id === 'rzs' && rz) { rz.pq = t.value; const el = $('#rzres'); if (el) { const tmp = document.createElement('div'); tmp.innerHTML = rzPickHtml(+t.dataset.i); el.innerHTML = tmp.querySelector('#rzres').innerHTML; } }
   if (t.classList && t.classList.contains('rzg') && rz) { rz.rows[+t.dataset.i].g = num(t.value); if (rz.pieceG) { rz.serves = Math.max(0.5, Math.round(rzTotalG() / rz.pieceG * 10) / 10); const rs = $('#rs'); if (rs) rs.value = fmtG(rz.serves); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
-  if (t.id==='photoEntryName' && amt) amt.photoName=t.value;
-  if (t.classList && t.classList.contains('photoEntryN') && amt && amt.photoN) { const j=+t.dataset.n; if(j>=0&&j<8&&t.value.trim()!==''){amt.photoN[j]=Math.max(0,num(t.value));const c=currentFood(), r=route();if(c){const v=entryVals({n:amt.photoN,g:amt.g,unit:'g',food:c.e.food,name:c.e.name});const grid=$('#amount .nutgrid'), pre=$('#amount .preview'), btn=$('.bottom .primary');if(grid)grid.innerHTML=fotoNutSummary(v);if(pre)pre.innerHTML='<div class="ahead">Danach</div>'+previewRows(amtDay||r.d,c.f,amt.g,c.e);if(btn)btn.textContent='Speichern · '+fmtK(v.kcal)+' kcal';}} }
-  if (t.classList && t.classList.contains('fotoName') && foto.rows) { const x=foto.rows[+t.dataset.i]; if(x && t.value.trim()){if(t.value.trim()!==x.name){x.override=fotoRowVals(x).n.slice();x.food='';x.name=t.value.trim();} fotoSumRefresh();} }
+  if (t.id==='photoEntryName' && amt) {amt.photoName=t.value; const c=currentFood();if(c&&c.e){const v=entryVals({n:amt.photoN,g:amt.g,unit:c.e.unit,food:photoEntryFood(c.e),name:amt.photoName});const grid=$('#amount .nutgrid'), pre=$('#amount .preview');if(grid)grid.innerHTML=fotoNutSummary(v);if(pre)pre.innerHTML='<div class="ahead">Danach</div>'+previewRows(amtDay||route().d,c.f,amt.g,c.e);}}
+  if (t.classList && t.classList.contains('photoEntryN') && amt && amt.photoN) { const j=+t.dataset.n; if(j>=0&&j<8&&t.value.trim()!==''){amt.photoN[j]=Math.max(0,num(t.value));const c=currentFood(), r=route();if(c){const v=entryVals({n:amt.photoN,g:amt.g,unit:'g',food:photoEntryFood(c.e),name:amt.photoName||c.e.name});const grid=$('#amount .nutgrid'), pre=$('#amount .preview'), btn=$('.bottom .primary');if(grid)grid.innerHTML=fotoNutSummary(v);if(pre)pre.innerHTML='<div class="ahead">Danach</div>'+previewRows(amtDay||r.d,c.f,amt.g,c.e);if(btn)btn.textContent='Speichern · '+fmtK(v.kcal)+' kcal';}} }
+  if (t.classList && t.classList.contains('fotoName') && foto.rows) { const x=foto.rows[+t.dataset.i]; if(x && t.value.trim()){if(t.value.trim()!==x.name){x.override=fotoRowVals(x).n.slice();x.food='';x.name=t.value.trim();x.q=x.name;const sel=document.querySelector('[data-act="fotoFood"][data-i="'+t.dataset.i+'"]');if(sel)sel.value='';} fotoSumRefresh();} }
   if (t.classList && t.classList.contains('fotoN') && foto.rows) { const x=foto.rows[+t.dataset.i], j=+t.dataset.n; if(x && Number.isInteger(j)&&j>=0&&j<8 && t.value.trim()!==''){x.override=fotoRowVals(x).n.slice();x.override[j]=Math.max(0,num(t.value)); if(j===0)x.pending=false;fotoSumRefresh();} }
   if (t.classList && t.classList.contains('fg') && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.g = Math.max(0, Math.round(num(t.value)*10)/10); fotoSumRefresh(); } }
   if (t.id === 'rq') { rezQ = t.value; const r = route(), el = $('#rzlist'); if (el) el.innerHTML = rezListHtml(r.d, r.ml); }
@@ -2268,12 +2269,12 @@ document.addEventListener('change', e => {
   if (a === 'amtMeal') { amtMeal = t.value; const l = t.closest('.mealpick'); if (l) l.setAttribute('style', mealStyle(meal(t.value))); }
   if (a === 'amtDay' && isDay(t.value)) { amtDay = t.value <= dkey() ? t.value : dkey(); refreshAmount(); }
   if (a === 'rzFood' && rz) { const x = rz.rows[+t.dataset.i]; x.food = t.value; const f = t.value ? foodAny(t.value) : null; if (f && !x.g) x.g = Math.round(ingGrams(x, f)); render(); }
-  if (a === 'fotoFood' && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.food = t.value; x.override=null; if(t.value){x.pending=false;const f=foodAny(t.value);if(f)x.cn=nOf(f).slice();} render(); } }
+  if (a === 'fotoFood' && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.food = t.value; x.override=null; x.pending=!t.value && !!x.manual; if(x.pending)x.edit=true; render(); } }
   if (a === 'grpMeal') { const r = route(); if (r.v === 'group') { const items = grpEntries(r.d, r.id); items.forEach((e, i) => commit({ t: 'set', p: who(), day: r.d, id: e.id, patch: { meal: t.value } }, true)); amtMeal = null; } }
   if (a === 'swMeal') { const s = t.closest('.swipe'); swipeMove(s, { meal: t.value }); }
   if (a === 'swDay' && isDay(t.value)) { const s = t.closest('.swipe'); const to = t.value <= dkey() ? t.value : dkey(); if (to !== s.dataset.d) swipeMove(s, {}, to); }
   if ((t.id === 'labelin' || t.id === 'labelin2') && t.files && t.files[0]) {
-    const labelContext = who() + location.hash;
+    const labelContext = who() + location.hash; const labelForm = $('#foodform');
     const lb = $('#labelbtn'); if (lb) lb.classList.add('busy');
     const say = (m, bad) => { const h = $('#labelstat'); if (h) { h.hidden = false; h.style.color = bad ? 'var(--danger)' : ''; h.innerHTML = (lb && lb.classList.contains('busy') && !bad ? '<span class="spinner"></span> ' : '') + esc(m); } };
     if (lb && lb.dataset.running === '1') return;
@@ -2314,7 +2315,7 @@ document.addEventListener('submit', async e => {
   const f = e.target, a = f.dataset.act; e.preventDefault();
   if (a === 'fotoAdd' && foto.rows) { const t = ($('#fadd').value || '').trim(); if (!t) return; const m = t.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s*(g|ml)?$/i), name = (m ? m[1] : t).trim(), g = m ? num(m[2]) : 0;
     const best = fotoExact(name,name);
-    foto.rows.push({name,q:name,g:g>0?g:100,food:best?best.id:'',cn:best?nOf(best).slice():Array(8).fill(0),pending:!best,edit:!best}); $('#fadd').value = ''; render(); return; }
+    foto.rows.push({name,q:name,g:g>0?g:100,food:best?best.id:'',cn:best?nOf(best).slice():Array(8).fill(0),manual:true,pending:!best,edit:!best}); $('#fadd').value = ''; render(); return; }
   if (a === 'search') { const i = f.querySelector('input'); if (i) i.blur(); return; }
   if (a === 'ean') { const v = f.querySelector('input').value.replace(/\D/g, ''); if (v.length < 6) { toast('Bitte die Nummer unter dem Strichcode eintippen'); return; } stopScan(); lookupEan(v); return; }
   if (a === 'profile') {
@@ -2368,7 +2369,7 @@ window.addEventListener('hashchange', () => { closeEanScan(); { const rr = route
   const r = route(), prev = lastRouteKey ? JSON.parse(lastRouteKey) : {};
   if (!['amount', 'entry', 'quick', 'combo', 'estimate', 'foto'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id) { amt = null; amtMeal = null; amtDay = null; }
   if (r.v !== 'food') foodDel = false;
-  if (r.v !== 'foto' && foto.busy) foto = {busy:false,img:'',res:null,rows:null,err:''};
+  if (r.v !== 'foto' && foto.key) foto = {busy:false,img:'',res:null,rows:null,err:''};
   if (r.v === 'foods' || r.v === 'amount' || r.v === 'entry') foodBack = location.hash;
   delAsk = false; dayDelAsk = false; scanBusy = false;
   render();
