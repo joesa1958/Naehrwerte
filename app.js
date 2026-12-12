@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 55;
+const APP_VERSION = 56;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -946,11 +946,11 @@ function vAnalyse(d) {
       <section class="card acard">${rows}<div class="afoot"><span><i class="tick"></i>Soll</span>${act ? `<span>Aktiv ${fmtK(act)} kcal</span>` : ''}${isPause(d) ? '<span>Pause</span>' : ''}</div></section>
       <p class="hint">Nährwertbalken antippen, um die Quellen anzuzeigen. Erneut antippen zum Schließen.</p>
       ${selected ? nutrientSourceHtml(all,d,selected,s[selected],g[selected]) : ''}
-      ${selected==='sugar' && sugarSegs.length ? `<section class="card ablock"><div class="ahead">${nIcon('sugar', 14)} Zuckeranteile</div>${stack(sugarSegs)}</section>` : ''}
-${selected==='sugar' ? `<p class="hint">Zucker aus frischem Obst und Gemüse zählt nur halb (das Limit gilt für freien Zucker). Trockenobst, Saft und gezuckerte Konserven zählen voll.${s.sugarAll - s.sugar >= 0.5 ? ` Heute: ${r0(s.sugar)} g zählen, Zucker gesamt ${r0(s.sugarAll)} g.` : ''}</p>` : ''}
-${selected==='sugar' ? `<p class="hint">Der farbige Strich unter jedem Eintrag zeigt, wie viel dieser Eintrag von deinem Tages-Zuckerlimit (${fmtK(g.sugar)} g) ausmacht: ${SUGAR_STEPS.map((x, i) => `<span style="white-space:nowrap"><i style="display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:3px;background:${x[1]}"></i>${i < 3 ? 'bis ' + x[0] + ' %' : 'mehr'}</span>`).join(' · ')}.</p>` : ''}
-      ${selected==='kcal' && s.kcal ? `<section class="card ablock"><div class="ahead">${nIcon('kcal', 14)} Kalorien je Mahlzeit</div>${stack(mealSegs)}<div class="mguide">${mealGuide}<div class="mghint"><i></i>Richtwert (Anteil am Tagesziel ${fmtK(g.kcal)} kcal)</div></div></section>` : ''}
-${selected==='fluid' ? `<section class="card ablock"><div class="ahead">${nIcon('fluid', 14)} Flüssigkeit</div>${stack(fluidSegs, g.fluid)}</section>` : ''}
+      ${sugarSegs.length ? `<section class="card ablock"><div class="ahead">${nIcon('sugar', 14)} Zuckerquellen</div>${stack(sugarSegs)}</section>` : ''}
+      <p class="hint">Zucker aus frischem Obst und Gemüse zählt nur halb (das Limit gilt für freien Zucker). Trockenobst, Saft und gezuckerte Konserven zählen voll.${s.sugarAll - s.sugar >= 0.5 ? ` Heute: ${r0(s.sugar)} g zählen, Zucker gesamt ${r0(s.sugarAll)} g.` : ''}</p>
+      <p class="hint">Der farbige Strich unter jedem Eintrag zeigt, wie viel dieser Eintrag von deinem Tages-Zuckerlimit (${fmtK(g.sugar)} g) ausmacht: ${SUGAR_STEPS.map((x, i) => `<span style="white-space:nowrap"><i style="display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:3px;background:${x[1]}"></i>${i < 3 ? 'bis ' + x[0] + ' %' : 'mehr'}</span>`).join(' · ')}.</p>
+      ${s.kcal ? `<section class="card ablock"><div class="ahead">${nIcon('kcal', 14)} Kalorien je Mahlzeit</div>${stack(mealSegs)}<div class="mguide">${mealGuide}<div class="mghint"><i></i>Richtwert (Anteil am Tagesziel ${fmtK(g.kcal)} kcal)</div></div></section>` : ''}
+      <section class="card ablock"><div class="ahead">${nIcon('fluid', 14)} Flüssigkeit</div>${stack(fluidSegs, g.fluid)}</section>
     </main></div>`;
 }
 
