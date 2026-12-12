@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 51;
+const APP_VERSION = 52;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1049,7 +1049,7 @@ function initAmt(f, entry) {
   else amt = lastAmount(f);
   return amt;
 }
-function previewRows(d, f, g, entry) { return previewRowsVals(d, entryVals({ n: f.n, g, unit: f.unit || 'g' }), entry ? entry.id : null); }
+function previewRows(d, f, g, entry) { return previewRowsVals(d, entryVals({ n: f.n, g, unit: f.unit || 'g', ...(entry && entry.photo ? {food:entry.food,name:entry.name} : {}) }), entry ? entry.id : null); }
 function previewRowsVals(d, add, skipId) {
   const go = goalsOf(), base = sumVals(dayEntries(d).filter(e => e.id !== skipId));
   return ['kcal', 'f', 'c', 'sugar', 'fiber', 'p', 'salt'].map(k => {
@@ -1061,22 +1061,27 @@ function previewRowsVals(d, add, skipId) {
 }
 const nutGridInner = v => `<div><b>${fmtK(v.kcal)}</b><span>kcal</span></div><div><b>${fmtG(v.f)}</b><span>Fett g</span></div><div><b>${fmtG(v.c)}</b><span>KH g</span></div><div><b>${fmtG(v.sugar)}</b><span>Zucker g</span></div><div><b>${fmtG(v.fiber)}</b><span>Ballast. g</span></div><div><b>${fmtG(v.p)}</b><span>Eiweiß g</span></div>`;
 function amountInner(d, f, entry) {
-  const a = amt, unit = f.unit || 'g', v = entryVals({ n: f.n, g: a.g, unit });
+  const a = amt, unit = f.unit || 'g', v = entryVals({ n: f.n, g: a.g, unit, ...(entry && entry.photo ? {food:entry.food,name:entry.name} : {}) });
   return `<section class="units">${[...portionsOf(f), { n: 'g', g: null }].map(p => `<button class="unitbtn ${a.u === p.n ? 'on' : ''}" data-act="unit" data-u="${esc(p.n)}" data-g="${p.g || ''}">${p.n === 'g' ? (unit === 'ml' ? 'Milliliter' : 'Gramm') : esc(p.n)}<small>${p.g ? fmtG(p.g) + ' ' + unit : 'frei'}</small></button>`).join('')}</section>
     <section class="counter card">
       <button class="cbtn" data-act="step" data-dir="-1" aria-label="Weniger">−</button>
       <div class="cval">${a.u === 'g' ? `<input id="grams" inputmode="decimal" value="${esc(fmtG(a.g))}" aria-label="Menge in ${unit}"><small>${unit}</small>` : `<b>${fmtQ(a.q)}</b><small>${esc(a.u)} · ${fmtG(a.g)} ${unit}</small>`}</div>
       <button class="cbtn" data-act="step" data-dir="1" aria-label="Mehr">+</button></section>
-    <section class="nutgrid card">${nutGridInner(v)}</section>
-    <section class="card preview"><div class="ahead">Danach</div>${previewRows(amtDay || d, f, a.g, entry)}</section>`;
+    <section class="nutgrid card">${entry && entry.photo ? fotoNutSummary(v) : nutGridInner(v)}</section>
+    <section class="card preview"><div class="ahead">Danach</div>${previewRows(amtDay || d, f, a.g, entry)}</section>
+    ${entry && entry.photo ? photoEntryFields(entry, a) : ''}`;
+}
+function photoEntryFields(entry,a) {
+  return `<section class="card"><div class="field"><label for="photoEntryName">Name dieses Eintrags</label><input id="photoEntryName" value="${esc(a.photoName ?? entry.name)}"></div><div class="field three">${FOTO_NUTRIENTS.map((label,j)=>`<div><label for="pen${j}">${label} je 100 g</label><input id="pen${j}" class="photoEntryN" data-n="${j}" inputmode="decimal" value="${esc(fmtG((a.photoN || nOf(entry))[j]))}"></div>`).join('')}</div><p class="hint">Änderungen gelten nur für diesen Tagebucheintrag, nicht für die Datenbank.</p></section>`;
 }
 function vAmount(d, ml, fid, entry) {
   const f = entry ? (foodAny(entry.food) || { id: entry.food, name: entry.name, n: nOf(entry), unit: entry.unit || 'g', portions: [] }) : foodAny(fid);
   if (!f) { if (!BLS && /^bls-/.test(fid || '')) { loadBls().then(render); return `<div class="screen"><div class="login"><p class="sub">Wird geladen …</p></div></div>`; } return vMissing(dayHref(d)); }
   const fv = entry ? { ...f, n: nOf(entry), unit: entry.unit || f.unit } : { ...f, n: nOf(f) };
   initAmt(fv, entry);
+  if(entry && entry.photo){if(!amt.photoN)amt.photoN=nOf(entry).slice(); if(amt.photoName==null)amt.photoName=entry.name;fv.n=amt.photoN;}
   const cur = amtMeal || (entry ? entry.meal : ml), inMine = !!view.foods[f.id], fav = inMine && view.foods[f.id].fav;
-  const src = f.src === 'off' ? 'Open Food Facts' : f.src === 'bls' ? 'BLS' : f.drink ? 'Getränk' : 'Eigenes';
+  const src = entry && entry.photo && !entry.food ? 'Foto-Schätzung / eigene Werte' : f.src === 'off' ? 'Open Food Facts' : f.src === 'bls' ? 'BLS' : f.drink ? 'Getränk' : 'Eigenes';
   return `<div class="screen">
     ${miniBar(amtDay || d)}
     <header class="top">${topBar(entry ? dayHref(d) : '#/neu/' + d + '/' + ml, f.id && !f.drink ? `<button class="iconbtn star ${fav ? 'on' : ''}" data-act="fav" data-id="${esc(f.id)}" aria-label="Favorit">${fav ? '★' : '☆'}</button>` : '')}
@@ -1086,7 +1091,7 @@ function vAmount(d, ml, fid, entry) {
       <div class="whenrow">${mealSelect(cur, 'amtMeal')}${entry ? `<label class="datepick"><span class="sr">Tag</span><input type="date" data-act="amtDay" value="${amtDay || d}" max="${dkey()}"></label>` : ''}</div>
       <button class="primary" data-act="${entry ? 'saveEntry' : 'addEntry'}" data-id="${esc(entry ? entry.id : f.id)}">${entry ? 'Speichern' : 'Eintragen'} · ${fmtK(fv.n[0] * amt.g / 100)} kcal</button>
       ${entry ? (delAsk ? `<div class="btnrow" style="padding:0"><button class="secondary danger" data-act="delYes" data-id="${esc(entry.id)}">Wirklich löschen</button><button class="secondary" data-act="delNo">Behalten</button></div>`
-        : `<div class="btnrow" style="padding:0">${f.id && foodAny(f.id) && !f.drink ? `<a class="textbtn" href="#/lebensmittel/${encodeURIComponent(f.id)}">Werte ändern</a>` : ''}<button class="smallbtn" data-act="delAsk">Löschen</button></div>`)
+        : `<div class="btnrow" style="padding:0">${!entry.photo && f.id && foodAny(f.id) && !f.drink ? `<a class="textbtn" href="#/lebensmittel/${encodeURIComponent(f.id)}">Werte ändern</a>` : ''}<button class="smallbtn" data-act="delAsk">Löschen</button></div>`)
         : (f.id && foodAny(f.id) && !f.drink ? `<a class="textbtn center" href="#/lebensmittel/${encodeURIComponent(f.id)}">Werte ändern</a>` : '')}
     </div>
   </div>`;
@@ -1130,8 +1135,8 @@ function vFood(id, d, ml, ean) {
   const fld = (nm, lb, i) => `<div><label for="f${nm}">${lb}</label><input id="f${nm}" name="${nm}" inputmode="decimal" value="${val(i)}"></div>`;
   return `<div class="screen">${miniBar(dkey())}
     <header class="top">${topBar(back)}<h1>${isNew ? 'Neues Lebensmittel' : 'Werte ändern'}</h1>${!isNew && f.src === 'bls' ? '<div class="sub">Aus dem BLS – deine Änderung gilt nur für euch</div>' : ''}</header>
-    <main class="content">${isNew ? (claudeKey ? `<div class="sub" style="margin:0 0 6px">Nährwerttabelle der Packung ablesen lassen:</div>${photoBtns('label', 'Foto machen', 'Aus Fotos wählen')}<div class="hint" id="labelstat" hidden></div>`
-      : `<p class="hint">Tipp: Mit einem Claude-API-Schlüssel in den <a href="#/einstellungen">Einstellungen</a> kann die App die Nährwerttabelle einer Packung vom Foto ablesen.</p>`) : ''}
+    <main class="content">${isNew ? (gutessenToken ? `<div class="sub" style="margin:0 0 6px">Nährwerttabelle der Packung ablesen lassen:</div>${photoBtns('label', 'Foto machen', 'Aus Fotos wählen')}<div class="hint" id="labelstat" hidden></div>`
+      : `<p class="hint">Tipp: Mit einem GutEssen-Zugangsschlüssel in den <a href="#/einstellungen">Einstellungen</a> kann die App die Nährwerttabelle einer Packung vom Foto ablesen.</p>`) : ''}
     <form class="card" id="foodform" data-act="foodSave">
       <div class="field"><label for="fn">Name</label><input id="fn" name="name" value="${esc(f.name)}" autocomplete="off"></div>
       <div class="field"><label for="fb">Marke (freiwillig)</label><input id="fb" name="brand" value="${esc(f.brand || '')}" autocomplete="off"></div>
@@ -1298,10 +1303,10 @@ function vSettings() {
       <section class="group"><div class="grouphead"><span class="grouptitle">Apple Health</span></div>
         <div class="card"><div class="para">${h ? `Zuletzt übernommen: aktive Energie ${fmtK(num(h.activeKcal))} kcal${h.weightKg ? ', Gewicht ' + esc(fmtG(num(h.weightKg))) + ' kg' : ''} (${esc(h.date || '')}).${h.raw != null && !num(h.activeKcal) && !num(h.weightKg) ? `<br><span class="hint">In der Datei naehrwerte-health-${esc(who())}.txt wurden keine Werte gefunden. Inhalt: „${esc(h.raw.slice(0, 120)) || 'leer'}“</span>` : ''}` : 'Noch keine Daten. Ein Kurzbefehl schreibt aktive Energie und Gewicht in die Dropbox-Datei <b>naehrwerte-health-' + esc(who()) + '.txt</b>.'}</div>
           <a class="row" href="#/kurzbefehle"><span class="label">Kurzbefehle einrichten (Health, Trink-Erinnerung)</span><span class="chev">${I.chev}</span></a></div></section>
-      <section class="group"><div class="grouphead"><span class="grouptitle">Foto-Schätzung (Claude)</span></div>
-        <div class="card"><div class="para">${claudeKey ? `Ein API-Schlüssel ist eingetragen (…${esc(claudeKey.slice(-4))}). Er liegt nur auf euren iPhones und in eurer Dropbox.` : 'Für die Foto-Schätzung einmal einen eigenen API-Schlüssel von console.anthropic.com eintragen (Menü „API Keys“). Jede Schätzung kostet ein paar Cent über dieses Konto.'}</div>
-          <div class="field"><label for="ckey">API-Schlüssel</label><input id="ckey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${claudeKey ? 'neuen Schlüssel einfügen' : 'sk-ant-…'}"></div>
-          <div class="btnrow"><button class="secondary" data-act="keySave">Speichern</button>${claudeKey ? '<button class="secondary danger" data-act="keyDel">Entfernen</button>' : ''}</div></div></section>
+      <section class="group"><div class="grouphead"><span class="grouptitle">Foto-Schätzung (OpenAI)</span></div>
+        <div class="card"><div class="para">${gutessenToken ? 'GutEssen-Zugang ist auf diesem Gerät eingerichtet.' : 'Einmal den separaten GutEssen-Zugang aus „Passwörter“ eintragen. Nicht den OpenAI-API-Schlüssel!'} Der OpenAI-Schlüssel bleibt im geschützten Worker. Foto und freiwillige Zusatzinfo werden zur Analyse übertragen.</div>
+          <div class="field"><label for="ckey">GutEssen-Zugangsschlüssel</label><input id="ckey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${gutessenToken ? 'neuen Zugang einfügen' : '64 Zeichen'}"></div>
+          <div class="btnrow"><button class="secondary" data-act="keySave">Speichern</button>${gutessenToken ? '<button class="secondary danger" data-act="keyDel">Entfernen</button>' : ''}</div></div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Sicherung</span></div>
         <div class="card"><div class="para">Dropbox hebt frühere Versionen von <b>naehrwerte.json</b> auf. Zusätzlich als Datei sichern:</div>
           <div class="btnrow"><button class="secondary" data-act="export">Exportieren</button></div></div></section>
@@ -1745,14 +1750,10 @@ function addEstimate(d, ml, name, n) {
   toast(`${name}: ≈ ${fmtK(n[0])} kcal eingetragen`);
 }
 
-/* ---------- Foto-Schätzung mit Claude ---------- */
-// Der API-Schlüssel steht nur auf dem Gerät und in der Dropbox (/naehrwerte-claude.json), nie im Repo.
-const CLAUDE_MODEL = 'claude-opus-5-5';
-let claudeKey = lsGet('claudeKey', '');
-async function loadClaudeKey() {
-  if (claudeKey || !connected()) return;
-  try { const r = await dbxDownload('/naehrwerte-claude.json'); if (r && r.data && r.data.key) { claudeKey = r.data.key; lsSet('claudeKey', claudeKey); } } catch (e) {}
-}
+/* ---------- Foto-Schätzung über den geschützten GutEssen-Worker ---------- */
+// Nur der separate App-Zugangsschlüssel wird je Gerät lokal gehalten; OpenAI-Schlüssel bleibt serverseitig.
+const GUTESSEN_API = 'https://gutessen-api.blue-poetry-1592.workers.dev/analyse';
+let gutessenToken = lsGet('gutessenToken', '');
 async function dbxPutJson(path, obj) {
   const r = await fetch('https://content.dropboxapi.com/2/files/upload', { method: 'POST',
     headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': dbxArg({ path, mode: 'overwrite', autorename: false, mute: true }) },
@@ -1776,82 +1777,77 @@ async function shrinkImage(file, max = 1024) {
     im.src = url;
   });
 }
-const FOTO_SCHEMA = { type: 'object', additionalProperties: false, required: ['gericht', 'komponenten', 'sicherheit', 'hinweis'],
-  properties: { gericht: { type: 'string' }, sicherheit: { type: 'string', enum: ['niedrig', 'mittel', 'hoch'] }, hinweis: { type: 'string' },
-    komponenten: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'suchwort', 'gramm', 'kcal', 'fett', 'kh', 'zucker', 'ballaststoffe', 'eiweiss', 'salz'],
-      properties: { name: { type: 'string' }, suchwort: { type: 'string' }, gramm: { type: 'number' }, kcal: { type: 'number' }, fett: { type: 'number' }, kh: { type: 'number' }, zucker: { type: 'number' }, ballaststoffe: { type: 'number' }, eiweiss: { type: 'number' }, salz: { type: 'number' } } } } } };
-async function claudeImage(dataUrl, system, text, schema) {
-  const body = {
-    model: CLAUDE_MODEL, max_tokens: 4000, fallbacks: 'default',
-    output_config: { effort: 'low', format: { type: 'json_schema', schema } },
-    system,
-    messages: [{ role: 'user', content: [
-      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: dataUrl.split(',')[1] } },
-      { type: 'text', text }
-    ] }]
-  };
-  const call = async withFallback => {
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 120000);
-    const headers = { 'content-type': 'application/json', 'x-api-key': claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' };
-    const b = { ...body }; if (withFallback) headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; else delete b.fallbacks;
-    try { return await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(b), signal: ctl.signal }); }
-    catch (e) { throw new Error(e.name === 'AbortError' ? 'Claude hat nicht rechtzeitig geantwortet. Bitte nochmal versuchen.' : 'Keine Verbindung zu Claude (' + (e.message || e) + '). Internet prüfen.'); }
-    finally { clearTimeout(timer); }
-  };
-  let r = await call(true), j = await r.json().catch(() => ({}));
-  if (r.status === 400 && /fallback|beta/i.test(JSON.stringify(j))) { r = await call(false); j = await r.json().catch(() => ({})); }
-  if (!r.ok) throw new Error(r.status === 401 ? 'Der API-Schlüssel stimmt nicht (401).' : r.status === 429 ? 'Gerade zu viele Anfragen, bitte gleich nochmal.' : r.status === 400 && /credit|balance/i.test(JSON.stringify(j)) ? 'Auf dem Anthropic-Konto ist kein Guthaben. Bitte unter console.anthropic.com → Billing aufladen.' : 'Claude-Fehler ' + r.status + ': ' + ((j.error && j.error.message) || ''));
-  if (j.stop_reason === 'refusal') throw new Error('Claude konnte dieses Foto nicht auswerten.');
-  const t = (j.content || []).filter(x => x.type === 'text').map(x => x.text).join('');
-  try { return JSON.parse(t); } catch (e) { throw new Error('Antwort von Claude war unvollständig. Bitte nochmal versuchen.'); }
+async function analyseImage(kind, dataUrl, note = '') {
+  if (!/^[a-f0-9]{64}$/i.test(gutessenToken)) throw new Error('Bitte den GutEssen-Zugangsschlüssel in den Einstellungen eintragen.');
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 120000);
+  try {
+    const response = await fetch(GUTESSEN_API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + gutessenToken }, body: JSON.stringify({kind, image:dataUrl, note}), signal:ctl.signal });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(response.status === 401 ? 'GutEssen-Zugangsschlüssel stimmt nicht.' : (data && data.error) || 'GutEssen-API: HTTP ' + response.status);
+    if (!data || (kind === 'meal' ? !Array.isArray(data.komponenten) : typeof data.lesbar !== 'boolean')) throw new Error('Unvollständige Analyse.');
+    return data;
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('Die Analyse dauerte zu lange. Bitte erneut versuchen.');
+    throw e;
+  } finally { clearTimeout(timer); }
 }
-const askClaude = (dataUrl, note) => claudeImage(dataUrl,
-  'Du schätzt Nährwerte von Mahlzeiten auf Fotos für ein privates Ernährungstagebuch. Zerlege die sichtbare Portion in ihre einzelnen Bestandteile (z. B. Brotscheibe, Butter, Käse, Mandarine, Reis, Soße). Für jeden Bestandteil: kurzer deutscher Name, ein Suchwort wie im Bundeslebensmittelschlüssel (z. B. „Roggenmischbrot“, „Mandarine roh“, „Butter“), geschätzte essbare Menge in Gramm (ohne Schale/Knochen) und die Nährwerte FÜR DIESE MENGE: kcal, Fett, Kohlenhydrate, davon Zucker, Ballaststoffe, Eiweiß, Salz in Gramm. Unsichtbares, aber übliches (Butter aufs Brot, Öl zum Braten) nur aufnehmen, wenn es wahrscheinlich ist. Nutze Teller, Besteck und Hände als Größenvergleich. Gericht = kurzer Name der ganzen Mahlzeit. Im Hinweis höchstens ein Satz, was die Schätzung unsicher macht.',
-  'Bitte zerlege diese Portion in ihre Bestandteile und schätze die Mengen.' + (note ? ' Zusatzinfo: ' + note : ''), FOTO_SCHEMA);
+const askMeal = (dataUrl, note) => analyseImage('meal', dataUrl, note);
+const askLabel = dataUrl => analyseImage('label', dataUrl);
+const FOTO_NUTRIENTS = ['kcal','Eiweiß g','Fett g','KH g','Zucker g','Ballast. g','Salz g','Wasser g'];
+function fotoExact(name, query) {
+  const keys = new Set([norm(name), norm(query)].filter(Boolean));
+  const candidates = [...searchMine(name), ...searchMine(query), ...searchBls(name, 100), ...searchBls(query, 100)];
+  const exact = [...new Map(candidates.filter(f => (f.unit || 'g') === 'g' && (keys.has(norm(f.name + (f.brand ? ' ' + f.brand : ''))) || (!f.brand && keys.has(norm(f.name))))).map(f => [f.id, f])).values()];
+  return exact.length === 1 ? exact[0] : null;
+}
 function fotoRows(R) {
-  return (R.komponenten || []).filter(k => k.gramm > 0).map(k => {
-    const g = k.gramm, m = 100 / g, f = BLS ? ingBest(k.suchwort || k.name) : null;
-    return { name: k.name, q: k.suchwort || k.name, g: Math.round(g), food: f ? f.id : '', cn: [k.kcal, k.eiweiss, k.fett, k.kh, k.zucker, k.ballaststoffe, k.salz, 0].map(x => num(x) * m) };
+  return (R.komponenten || []).filter(k => Number.isFinite(k.gramm) && k.gramm > 0).map(k => {
+    const g = k.gramm, m = 100 / g, f = fotoExact(k.name, k.suchwort || k.name);
+    return { name: k.name, q: k.suchwort || k.name, g: Math.max(0.1, Math.round(g * 10) / 10), food: f ? f.id : '', cn: [k.kcal,k.eiweiss,k.fett,k.kh,k.zucker,k.ballaststoffe,k.salz,k.wasser].map(x => Math.max(0,num(x)) * m) };
   });
 }
-function fotoRowVals(r) { const f = r.food ? foodAny(r.food) : null; return f ? { n: nOf(f), g: r.g, unit: f.unit || 'g' } : { n: r.cn, g: r.g, unit: 'g' }; }
-function fotoSum() { return sumVals(foto.rows.filter(r => r.g > 0).map(fotoRowVals)); }
+function fotoRowVals(r) {
+  const f = r.food ? foodAny(r.food) : null;
+  return { n: r.override || (f ? nOf(f) : r.cn), g:r.g, unit:'g', food:f ? f.id : null, name:f ? f.name : r.name };
+}
+function fotoSum() { return sumVals((foto.rows || []).filter(r => r.g > 0).map(fotoRowVals)); }
+function fotoNutSummary(v) { return nutGridInner(v) + '<div><b>' + fmtG(v.salt) + '</b><span>Salz g</span></div><div><b>' + fmtG(v.foodWater) + '</b><span>Wasser g</span></div>'; }
 function fotoRowHtml(r, i) {
-  const c = ingCandidates(r.q, r.food), v = sumVals([fotoRowVals(r)]);
+  const c = ingCandidates(r.q, r.food).filter(f => (f.unit || 'g') === 'g'), v = sumVals([fotoRowVals(r)]), n = fotoRowVals(r).n;
   return `<div class="rzrow"><div class="fhead"><b>${esc(r.name)}</b><span class="fk" id="fk${i}">${fmtK(v.kcal)} kcal</span><button type="button" class="fdel" data-act="fotoDel" data-i="${i}" aria-label="${esc(r.name)} entfernen">×</button></div>
-    <div class="rzpick"><select data-act="fotoFood" data-i="${i}" aria-label="Lebensmittel für ${esc(r.name)}"><option value="" ${r.food ? '' : 'selected'}>Schätzung von Claude</option>${c.map(f => `<option value="${esc(f.id)}" ${f.id === r.food ? 'selected' : ''}>${esc(f.name)}${f.brand ? ' (' + esc(f.brand) + ')' : ''}</option>`).join('')}</select></div>
-    <div class="rzpick"><button type="button" class="step" data-act="fotoStep" data-i="${i}" data-d="-10">−</button><input class="fg" data-i="${i}" inputmode="decimal" value="${esc(fmtG(r.g))}" aria-label="Gramm ${esc(r.name)}"><small>g</small><button type="button" class="step" data-act="fotoStep" data-i="${i}" data-d="10">+</button></div></div>`;
+    <div class="rzpick"><select data-act="fotoFood" data-i="${i}" aria-label="Lebensmittel für ${esc(r.name)}"><option value="" ${r.food ? '' : 'selected'}>${r.pending ? 'Werte manuell eingeben' : 'KI-Schätzung / eigene Werte'}</option>${c.map(f => `<option value="${esc(f.id)}" ${f.id === r.food ? 'selected' : ''}>${esc(f.name)}${f.brand ? ' (' + esc(f.brand) + ')' : ''}</option>`).join('')}</select></div>
+    <div class="rzpick"><button type="button" class="step" data-act="fotoStep" data-i="${i}" data-d="-10">−</button><input class="fg" data-i="${i}" inputmode="decimal" value="${esc(fmtG(r.g))}" aria-label="Gramm ${esc(r.name)}"><small>g</small><button type="button" class="step" data-act="fotoStep" data-i="${i}" data-d="10">+</button></div>
+    <div class="nutgrid" id="fnut${i}">${fotoNutSummary(v)}</div>
+    <button type="button" class="smallbtn" data-act="fotoEdit" data-i="${i}">${r.edit ? 'Werte zuklappen' : 'Name / Werte je 100 g ändern'}</button>
+    ${r.edit ? `<div class="field"><label>Name</label><input class="fotoName" data-i="${i}" value="${esc(r.name)}"></div><div class="field three">${FOTO_NUTRIENTS.map((label,j)=>`<div><label>${label}</label><input class="fotoN" data-i="${i}" data-n="${j}" inputmode="decimal" value="${r.pending && j===0 ? '' : esc(fmtG(n[j]))}"></div>`).join('')}</div><p class="hint">Werte je 100 g. Änderungen gelten nur für diesen Eintrag.</p>` : ''}
+    <div class="hint" id="fsrc${i}">${r.pending ? 'Bitte Datenbankwert auswählen oder kcal je 100 g eingeben.' : r.override ? 'Manuell korrigiert' : r.food ? 'Datenbankwerte · Menge geschätzt' : 'KI-Schätzung'}</div></div>`;
 }
 function fotoSumRefresh() {
   const v = fotoSum(), g = $('#fsum'), b = $('#fotoEnterBtn');
-  if (g) g.innerHTML = nutGridInner(v); if (b) b.textContent = `${foto.rows.filter(r => r.g > 0).length} Teile eintragen · ≈ ${fmtK(v.kcal)} kcal`;
-  foto.rows.forEach((r, i) => { const el = $('#fk' + i); if (el) el.textContent = fmtK(sumVals([fotoRowVals(r)]).kcal) + ' kcal'; });
+  if (g) g.innerHTML = fotoNutSummary(v);
+  if (b) { b.textContent = `${foto.rows.filter(r => r.g > 0).length} Teile eintragen · ≈ ${fmtK(v.kcal)} kcal`; b.disabled = foto.rows.some(r => r.g > 0 && r.pending) || !foto.rows.some(r => r.g > 0); }
+  foto.rows.forEach((r, i) => { const val=sumVals([fotoRowVals(r)]), el = $('#fk' + i), n=$('#fnut'+i), src=$('#fsrc'+i); if (el) el.textContent = fmtK(val.kcal) + ' kcal'; if(n)n.innerHTML=fotoNutSummary(val); if(src)src.textContent=r.pending?'Bitte Datenbankwert auswählen oder kcal je 100 g eingeben.':r.override?'Manuell korrigiert':r.food?'Datenbankwerte · Menge geschätzt':'KI-Schätzung'; });
 }
-/* Nährwerttabelle einer Packung auslesen */
-const LABEL_SCHEMA = { type: 'object', additionalProperties: false, required: ['name', 'marke', 'einheit', 'kcal', 'fett', 'kh', 'zucker', 'ballaststoffe', 'eiweiss', 'salz', 'portion_name', 'portion_menge', 'lesbar'],
-  properties: { name: { type: 'string' }, marke: { type: 'string' }, einheit: { type: 'string', enum: ['g', 'ml'] }, kcal: { type: 'number' }, fett: { type: 'number' }, kh: { type: 'number' }, zucker: { type: 'number' },
-    ballaststoffe: { type: 'number' }, eiweiss: { type: 'number' }, salz: { type: 'number' }, portion_name: { type: 'string' }, portion_menge: { type: 'number' }, lesbar: { type: 'boolean' } } };
-const askLabel = dataUrl => claudeImage(dataUrl,
-  'Du liest Nährwerttabellen von Lebensmittelverpackungen ab. Gib die Werte JE 100 g bzw. 100 ml zurück (nicht je Portion; falls nur je Portion angegeben, rechne auf 100 um). Fehlt ein Wert, gib 0. kcal aus der Tabelle, nicht aus kJ raten. Name und Marke nur, wenn auf dem Foto erkennbar, sonst leerer Text. Ist eine Portion angegeben (z. B. „1 Riegel = 25 g“), nenne Portionsname und Menge in g/ml, sonst leer und 0. lesbar = false, wenn die Tabelle nicht sicher lesbar ist.',
-  'Bitte lies diese Nährwerttabelle ab.', LABEL_SCHEMA);
 function vFoto(d, ml) {
+  const key = who() + '/' + d + '/' + ml;
+  if (foto.key && foto.key !== key) foto = {busy:false,img:'',res:null,rows:null,err:''};
   const R = foto.res;
   return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/schaetzen/' + d + '/' + ml)}<div class="titlerow"><h1>Foto schätzen</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div></header>
     <main class="content">
-      ${!claudeKey ? `<div class="card"><div class="para">Für die Foto-Schätzung braucht die App einen eigenen Claude-API-Schlüssel. Den trägst du einmal in den <a href="#/einstellungen">Einstellungen</a> ein. Jede Schätzung kostet dann ein paar Cent über dein Konto bei Anthropic.</div></div>`
-      : `${photoBtns('foto', foto.img ? 'Neues Foto' : 'Foto machen', 'Aus Fotos wählen')}
+      ${!gutessenToken ? `<div class="card"><div class="para">Für die Foto-Schätzung bitte einmal den GutEssen-Zugang in den <a href="#/einstellungen">Einstellungen</a> eintragen. Die Analyse wird über OpenAI nach Verbrauch abgerechnet.</div></div>`
+      : `${foto.busy ? '' : photoBtns('foto', foto.img ? 'Neues Foto' : 'Foto machen', 'Aus Fotos wählen')}
       <div class="card"><div class="field"><label for="fnote">Zusatzinfo (freiwillig)</label><input id="fnote" placeholder="z. B. halbe Portion gegessen, mit Sahnesoße" autocomplete="off"></div></div>
       ${foto.img ? `<img class="fotoprev" src="${foto.img}" alt="Dein Foto">` : ''}
       ${foto.busy ? `<div class="card"><div class="empty"><span class="spinner"></span> ${esc(foto.stage || 'Einen Moment …')}</div></div>` : ''}
       ${foto.err ? `<div class="card"><div class="empty" style="color:var(--danger)">${esc(foto.err)}</div></div>` : ''}
       ${R && foto.rows ? `<div class="sub" style="margin:4px 2px 6px">${esc(R.gericht)} · Sicherheit: ${esc(R.sicherheit)}</div>
-        <section class="nutgrid card" id="fsum">${nutGridInner(fotoSum())}</section>
+        <section class="nutgrid card" id="fsum">${fotoNutSummary(fotoSum())}</section>
         <section class="card">${foto.rows.map(fotoRowHtml).join('') || '<div class="empty">Keine Bestandteile</div>'}
           <form class="rzrow" data-act="fotoAdd"><div class="rzpick"><input id="fadd" placeholder="Weiteres, z. B. Butter 10" autocomplete="off" style="flex:1"><button type="submit" class="step" aria-label="Hinzufügen">+</button></div></form></section>
         ${R.hinweis ? `<p class="hint">${esc(R.hinweis)}</p>` : ''}
-        <p class="hint">Mengen und Zuordnung kannst du ändern. Jeder Teil wird als eigener Eintrag gespeichert.</p>` : ''}`}
+        <p class="hint">Mengen, Zuordnung und alle Nährwerte kannst du ändern. Jeder Teil wird als eigener Eintrag gespeichert. Werte sind Schätzungen, sofern nicht aus einer Datenbank übernommen.</p>` : ''}`}
     </main>
-    ${R && foto.rows ? `<div class="bottom"><button class="primary" id="fotoEnterBtn" data-act="fotoEnter">${foto.rows.filter(r => r.g > 0).length} Teile eintragen · ≈ ${fmtK(fotoSum().kcal)} kcal</button></div>` : ''}</div>`;
+    ${R && foto.rows ? `<div class="bottom"><button class="primary" id="fotoEnterBtn" data-act="fotoEnter" ${foto.rows.some(r => r.g > 0 && r.pending) || !foto.rows.some(r => r.g > 0) ? 'disabled' : ''}>${foto.rows.filter(r => r.g > 0).length} Teile eintragen · ≈ ${fmtK(fotoSum().kcal)} kcal</button></div>` : ''}</div>`;
 }
 
 /* ---------- Wischen auf Einträgen: Mahlzeit, Tag, Löschen ---------- */
@@ -2075,7 +2071,7 @@ function saveFood(btn) {
 }
 function currentFood() {
   const r = route();
-  if (r.v === 'entry') { const e = dayEntries(r.d).find(x => x.id === r.id); if (!e) return null; const f = foodAny(e.food); return { f: f ? { ...f, n: nOf(e), unit: e.unit || f.unit } : { id: e.food, name: e.name, n: nOf(e), unit: e.unit || 'g', portions: [] }, e }; }
+  if (r.v === 'entry') { const e = dayEntries(r.d).find(x => x.id === r.id); if (!e) return null; const f = foodAny(e.food); return { f: f ? { ...f, n: e.photo && amt && amt.photoN ? amt.photoN : nOf(e), unit: e.unit || f.unit } : { id: e.food, name: e.name, n: e.photo && amt && amt.photoN ? amt.photoN : nOf(e), unit: e.unit || 'g', portions: [] }, e }; }
   const f = foodAny(r.food); return f ? { f: { ...f, n: nOf(f) }, e: null } : null;
 }
 function refreshAmount() {
@@ -2094,9 +2090,9 @@ document.addEventListener('click', async e => {
   switch (a) {
     case 'refresh': sync(true); break;
     case 'logout': logout(); break;
-    case 'who': lsSet('who', id); render(); break;
+    case 'who': foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; lsSet('who', id); render(); break;
     case 'font': lsSet('font.' + who(), +b.dataset.z); render(); break;
-    case 'whoNext': { const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; lsSet('who', nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
+    case 'whoNext': { foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; lsSet('who', nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
     case 'tab': lsSet('tab', id); refreshResults(); break;
     case 'drinkType': lsSet('drinkType', id); document.querySelectorAll('.dtype').forEach(x => x.classList.toggle('on', x === b)); break;
     case 'comboAdd': { const c = ((view.combos || {}).alle || {})[id]; if (c && comboEnter(c, r.d, r.ml)) { searchText = ''; location.hash = dayHref(r.d); } break; }
@@ -2134,14 +2130,15 @@ document.addEventListener('click', async e => {
     case 'estPick': est.i = +b.dataset.i; render(); break;
     case 'estEnter': { const g = GERICHTE[est.i]; if (!g) break; const v = estVals(g), nm = EST_SIZES[est.size][0] !== 'normal' || EST_STYLE[est.style][0] !== 'normal' ? `${v.name} (${[EST_SIZES[est.size][0], EST_STYLE[est.style][0]].filter(x => x !== 'normal').join(', ')})` : v.name;
       addEstimate(r.d, amtMeal || r.ml, nm, v.n); est.i = -1; location.hash = dayHref(r.d); break; }
-    case 'fotoEnter': { const rows = (foto.rows || []).filter(x => x.g > 0); if (!rows.length) { toast('Keine Teile mit Menge'); break; }
-      const ml = amtMeal || r.ml, v = fotoSum();
-      const grp = 'f-' + uid(), grpName = (foto.res.gericht || 'Foto').trim();
-      rows.forEach(x => { const f = x.food ? foodAny(x.food) : null;
-        const e = f ? { ...newEntry({ ...f, n: nOf(f) }, ml, { u: 'g', q: 1, g: x.g }), grp, grpName }
-          : { id: uid(), meal: ml, food: null, name: x.name, g: Math.round(x.g * 10) / 10, u: 'g', q: 1, unit: 'g', n: x.cn.map(y => Math.round(y * 10) / 10), est: true, grp, grpName };
-        commit({ t: 'add', p: who(), day: r.d, e, copy: f && !view.foods[f.id] && !f.drink ? foodCopy(f) : null }, true); });
-      toast(`${rows.length} Teile eingetragen · ≈ ${fmtK(v.kcal)} kcal`); foto = { busy: false, img: '', res: null, rows: null, err: '' }; location.hash = dayHref(r.d); break; }
+    case 'fotoEnter': { const rows = (foto.rows || []).filter(x => x.g > 0); if (!rows.length || rows.some(x => x.pending) || foto.key !== who() + '/' + r.d + '/' + r.ml) { toast('Bitte alle Teile prüfen und Mengen eingeben.'); break; }
+      const ml = amtMeal || r.ml, v = fotoSum(), grp = 'f-' + uid(), grpName = (foto.res.gericht || 'Foto').trim();
+      rows.forEach(x => { const f = x.food ? foodAny(x.food) : null, val = fotoRowVals(x);
+        const e = f ? newEntry(f, ml, {u:'g',q:1,g:x.g}) : {id:uid(),meal:ml,food:null,name:x.name,g:Math.round(x.g*10)/10,u:'g',q:1,unit:'g'};
+        Object.assign(e,{name:x.override ? x.name : e.name,n:val.n.slice(),est:true,grp,grpName,photo:true});
+        commit({ t:'add',p:who(),day:r.d,e,copy:f && !view.foods[f.id] && !f.drink ? foodCopy(f) : null },true);
+      });
+      toast(`${rows.length} Teile eingetragen · ≈ ${fmtK(v.kcal)} kcal`); foto = {busy:false,img:'',res:null,rows:null,err:''}; location.hash = dayHref(r.d); break; }
+    case 'fotoEdit': { const x=foto.rows[+b.dataset.i]; if(x){x.edit=!x.edit;render();} break; }
     case 'fotoDel': foto.rows.splice(+b.dataset.i, 1); render(); break;
     case 'fotoStep': { const x = foto.rows[+b.dataset.i]; if (!x) break; x.g = Math.max(0, Math.round((x.g + +b.dataset.d) / 5) * 5); const inp = document.querySelector(`.fg[data-i="${b.dataset.i}"]`); if (inp) inp.value = fmtG(x.g); fotoSumRefresh(); break; }
     case 'grpStep': { const items = grpEntries(r.d, r.id); if (!items.length) break; const q0 = items[0].grpQ || 1, nq = Math.max(0.5, q0 + +b.dataset.d); grpScale(r.d, r.id, nq / q0); break; }
@@ -2153,9 +2150,8 @@ document.addEventListener('click', async e => {
     case 'swDelOne': { const s = b.closest('.swipe'); commit({ t: 'del', p: who(), day: s.dataset.d, id: s.dataset.id }, false); toast('Gelöscht'); break; }
     case 'print': window.print(); break;
     case 'protoGo': { const v = $('#pv').value, w = $("#pbis").value; if (isDay(v) && isDay(w)) location.hash = `#/protokoll/${v <= w ? v : w}/${v <= w ? w : v}`; break; }
-    case 'keySave': { const k = ($('#ckey').value || '').trim(); if (!/^sk-ant-/.test(k)) { toast('Der Schlüssel beginnt mit „sk-ant-“'); break; } claudeKey = k; lsSet('claudeKey', k);
-      try { await dbxPutJson('/naehrwerte-claude.json', { key: k }); toast('Gespeichert, gilt auch auf dem anderen iPhone'); } catch (err) { toast('Auf diesem iPhone gespeichert'); } render(); break; }
-    case 'keyDel': { claudeKey = ''; lsDel('claudeKey'); try { await dbxPutJson('/naehrwerte-claude.json', {}); } catch (err) {} toast('Schlüssel entfernt'); render(); break; }
+    case 'keySave': { const k = ($('#ckey').value || '').trim(); if (!/^[a-f0-9]{64}$/i.test(k)) { toast('Bitte den 64-stelligen GutEssen-Zugang eingeben, nicht den OpenAI-Schlüssel.'); break; } gutessenToken = k; lsSet('gutessenToken', k); $('#ckey').value = ''; toast('Auf diesem Gerät gespeichert'); render(); break; }
+    case 'keyDel': { gutessenToken = ''; lsDel('gutessenToken'); toast('Zugang auf diesem Gerät entfernt'); render(); break; }
     case 'wheelPick': { const w = b.closest('.wscroll'), i = MEALS.findIndex(m => m.id === b.dataset.meal); w.scrollTo({ top: i * WH, behavior: 'smooth' }); wheelApply(w, b.dataset.meal); break; }
     case 'drink': {
       const f = DRINKS[lsGet('drinkType', 'd-wasser')], ml = +b.dataset.ml, d = b.dataset.d;
@@ -2180,7 +2176,7 @@ document.addEventListener('click', async e => {
     }
     case 'saveEntry': {
       const c = currentFood(); if (!c || !(amt.g > 0)) { toast('Bitte eine Menge eingeben'); break; }
-      commit({ t: 'set', p: who(), day: r.d, id, patch: { g: Math.round(amt.g * 10) / 10, u: amt.u, q: amt.q, meal: amtMeal || c.e.meal }, moveTo: amtDay || r.d }, true);
+      commit({ t: 'set', p: who(), day: r.d, id, patch: { g: Math.round(amt.g * 10) / 10, u: amt.u, q: amt.q, meal: amtMeal || c.e.meal, ...(c.e.photo ? {n:amt.photoN.slice(),name:(amt.photoName||c.e.name).trim()||c.e.name,...(amt.photoName.trim()!==c.e.name ? {food:null} : {})} : {}) }, moveTo: amtDay || r.d }, true);
       location.hash = dayHref(amtDay || r.d); break;
     }
     case 'quickAdd': {
@@ -2246,7 +2242,11 @@ document.addEventListener('input', e => {
   if (t.id === 'rzeq' && rz) { const v = num(t.value); if (v > 0) { rz.eat = v; rz.eatG = 0; const g = $('#rzeg'); if (g) g.value = ''; } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.id === 'rzs' && rz) { rz.pq = t.value; const el = $('#rzres'); if (el) { const tmp = document.createElement('div'); tmp.innerHTML = rzPickHtml(+t.dataset.i); el.innerHTML = tmp.querySelector('#rzres').innerHTML; } }
   if (t.classList && t.classList.contains('rzg') && rz) { rz.rows[+t.dataset.i].g = num(t.value); if (rz.pieceG) { rz.serves = Math.max(0.5, Math.round(rzTotalG() / rz.pieceG * 10) / 10); const rs = $('#rs'); if (rs) rs.value = fmtG(rz.serves); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
-  if (t.classList && t.classList.contains('fg') && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.g = num(t.value); fotoSumRefresh(); } }
+  if (t.id==='photoEntryName' && amt) amt.photoName=t.value;
+  if (t.classList && t.classList.contains('photoEntryN') && amt && amt.photoN) { const j=+t.dataset.n; if(j>=0&&j<8&&t.value.trim()!==''){amt.photoN[j]=Math.max(0,num(t.value));const c=currentFood(), r=route();if(c){const v=entryVals({n:amt.photoN,g:amt.g,unit:'g',food:c.e.food,name:c.e.name});const grid=$('#amount .nutgrid'), pre=$('#amount .preview'), btn=$('.bottom .primary');if(grid)grid.innerHTML=fotoNutSummary(v);if(pre)pre.innerHTML='<div class="ahead">Danach</div>'+previewRows(amtDay||r.d,c.f,amt.g,c.e);if(btn)btn.textContent='Speichern · '+fmtK(v.kcal)+' kcal';}} }
+  if (t.classList && t.classList.contains('fotoName') && foto.rows) { const x=foto.rows[+t.dataset.i]; if(x && t.value.trim()){if(t.value.trim()!==x.name){x.override=fotoRowVals(x).n.slice();x.food='';x.name=t.value.trim();} fotoSumRefresh();} }
+  if (t.classList && t.classList.contains('fotoN') && foto.rows) { const x=foto.rows[+t.dataset.i], j=+t.dataset.n; if(x && Number.isInteger(j)&&j>=0&&j<8 && t.value.trim()!==''){x.override=fotoRowVals(x).n.slice();x.override[j]=Math.max(0,num(t.value)); if(j===0)x.pending=false;fotoSumRefresh();} }
+  if (t.classList && t.classList.contains('fg') && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.g = Math.max(0, Math.round(num(t.value)*10)/10); fotoSumRefresh(); } }
   if (t.id === 'rq') { rezQ = t.value; const r = route(), el = $('#rzlist'); if (el) el.innerHTML = rezListHtml(r.d, r.ml); }
   if (t.id === 'zq') { zutatQ = t.value; const r = route(), el = $('#zlist'); if (el) el.innerHTML = zutatListHtml(r.d, r.ml); }
   if (t.id === 'eq') { est.q = t.value; const el = $('#estlist'); if (el) el.innerHTML = estListHtml(); }
@@ -2268,15 +2268,20 @@ document.addEventListener('change', e => {
   if (a === 'amtMeal') { amtMeal = t.value; const l = t.closest('.mealpick'); if (l) l.setAttribute('style', mealStyle(meal(t.value))); }
   if (a === 'amtDay' && isDay(t.value)) { amtDay = t.value <= dkey() ? t.value : dkey(); refreshAmount(); }
   if (a === 'rzFood' && rz) { const x = rz.rows[+t.dataset.i]; x.food = t.value; const f = t.value ? foodAny(t.value) : null; if (f && !x.g) x.g = Math.round(ingGrams(x, f)); render(); }
-  if (a === 'fotoFood' && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.food = t.value; fotoSumRefresh(); } }
+  if (a === 'fotoFood' && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.food = t.value; x.override=null; if(t.value){x.pending=false;const f=foodAny(t.value);if(f)x.cn=nOf(f).slice();} render(); } }
   if (a === 'grpMeal') { const r = route(); if (r.v === 'group') { const items = grpEntries(r.d, r.id); items.forEach((e, i) => commit({ t: 'set', p: who(), day: r.d, id: e.id, patch: { meal: t.value } }, true)); amtMeal = null; } }
   if (a === 'swMeal') { const s = t.closest('.swipe'); swipeMove(s, { meal: t.value }); }
   if (a === 'swDay' && isDay(t.value)) { const s = t.closest('.swipe'); const to = t.value <= dkey() ? t.value : dkey(); if (to !== s.dataset.d) swipeMove(s, {}, to); }
   if ((t.id === 'labelin' || t.id === 'labelin2') && t.files && t.files[0]) {
+    const labelContext = who() + location.hash;
     const lb = $('#labelbtn'); if (lb) lb.classList.add('busy');
     const say = (m, bad) => { const h = $('#labelstat'); if (h) { h.hidden = false; h.style.color = bad ? 'var(--danger)' : ''; h.innerHTML = (lb && lb.classList.contains('busy') && !bad ? '<span class="spinner"></span> ' : '') + esc(m); } };
+    if (lb && lb.dataset.running === '1') return;
+    if (lb) lb.dataset.running = '1';
     say('Foto wird vorbereitet …');
-    shrinkImage(t.files[0], 1600).then(img => { say('Claude liest die Tabelle … (10 bis 30 Sekunden)'); return askLabel(img); }).then(L => {
+    shrinkImage(t.files[0], 1600).then(img => { say('OpenAI liest die Tabelle …'); return askLabel(img); }).then(L => {
+      if (labelContext !== who() + location.hash || !$('#foodform')) return;
+      if (!L.lesbar) { if(lb)lb.classList.remove('busy'); say('Tabelle nicht sicher lesbar – bitte neues Foto oder manuell eingeben.', true); return; }
       const set = (id, v) => { const el = $('#' + id); if (el && v !== '' && v != null) el.value = typeof v === 'number' ? fmtG(v) : v; };
       if (!$('#fn').value.trim()) set('fn', L.name); if (!$('#fb').value.trim()) set('fb', L.marke);
       const ub = document.querySelector(`[data-act="funit"][data-unit="${L.einheit === 'ml' ? 'ml' : 'g'}"]`); if (ub) ub.click();
@@ -2284,7 +2289,7 @@ document.addEventListener('change', e => {
       if (L.portion_name && L.portion_menge > 0) { const po = $('#fpo'); if (po && !po.value.includes(L.portion_name)) po.value = (po.value ? po.value + '\n' : '') + L.portion_name.replace(/^1\s+/, '') + ' ' + fmtG(L.portion_menge); }
       foodKcalHint(); if (lb) lb.classList.remove('busy');
       say(L.lesbar ? 'Werte übernommen – bitte kurz prüfen' : 'Schlecht lesbar – bitte Werte prüfen'); toast(L.lesbar ? 'Werte übernommen, bitte prüfen' : 'Tabelle schlecht lesbar, bitte prüfen');
-    }).catch(err => { if (lb) lb.classList.remove('busy'); say('Fehler: ' + (err.message || err) + ' – bitte nochmal versuchen', true); toast(err.message || String(err)); }).finally(() => { const h = $('#labelbtn'); if (h) h.classList.remove('busy'); t.value = ''; });
+    }).catch(err => { if (lb) lb.classList.remove('busy'); say('Fehler: ' + (err.message || err) + ' – bitte nochmal versuchen', true); toast(err.message || String(err)); }).finally(() => { const h = $('#labelbtn'); if (h) { h.classList.remove('busy'); delete h.dataset.running; } t.value = ''; });
   }
   if (t.id === 'eanphoto' && t.files && t.files[0]) {
     const f = t.files[0], m = $('#scanmsg'); t.value = ''; if (m) m.textContent = 'Foto wird gelesen …';
@@ -2297,17 +2302,19 @@ document.addEventListener('change', e => {
   }
   if ((t.id === 'fotoin' || t.id === 'fotoin2') && t.files && t.files[0]) {
     const note = ($('#fnote') || {}).value || '';
-    foto = { busy: true, stage: 'Foto wird vorbereitet …', img: '', res: null, rows: null, err: '' }; render();
-    shrinkImage(t.files[0]).then(img => { foto.img = img; foto.stage = 'Claude schaut sich das Foto an … (dauert meist 10 bis 30 Sekunden)'; render(); return askClaude(img, note); })
-      .then(res => loadBls().catch(() => null).then(() => { foto.res = res; foto.rows = fotoRows(res); foto.busy = false; render(); }))
-      .catch(err => { foto.err = err.message || String(err); foto.busy = false; render(); toast(foto.err); });
+    if (foto.busy) return;
+    const r=route(), key=who()+'/'+r.d+'/'+r.ml, task={key,busy:true,stage:'Foto wird vorbereitet …',img:'',res:null,rows:null,err:''}; foto=task; render();
+    const active=()=>foto===task && route().v==='foto' && key===who()+'/'+route().d+'/'+route().ml;
+    shrinkImage(t.files[0]).then(img => { if(!active())return null; task.img=img;task.stage='OpenAI analysiert das Foto …';render();return askMeal(img,note); })
+      .then(res => {if(!res||!active())return;return loadBls().catch(()=>null).then(()=>{if(!active())return;task.res=res;task.rows=fotoRows(res);task.busy=false;render();});})
+      .catch(err => {if(active()){task.err=err.message||String(err);task.busy=false;render();toast(task.err);}});
   }
 });
 document.addEventListener('submit', async e => {
   const f = e.target, a = f.dataset.act; e.preventDefault();
   if (a === 'fotoAdd' && foto.rows) { const t = ($('#fadd').value || '').trim(); if (!t) return; const m = t.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s*(g|ml)?$/i), name = (m ? m[1] : t).trim(), g = m ? num(m[2]) : 0;
-    const best = ingBest(name); if (!best) { toast('Nichts Passendes gefunden, anders schreiben?'); return; }
-    foto.rows.push({ name, q: name, g: g || Math.round((portionsOf(best)[0] || {}).g || 100), food: best.id, cn: nOf(best) }); $('#fadd').value = ''; render(); return; }
+    const best = fotoExact(name,name);
+    foto.rows.push({name,q:name,g:g>0?g:100,food:best?best.id:'',cn:best?nOf(best).slice():Array(8).fill(0),pending:!best,edit:!best}); $('#fadd').value = ''; render(); return; }
   if (a === 'search') { const i = f.querySelector('input'); if (i) i.blur(); return; }
   if (a === 'ean') { const v = f.querySelector('input').value.replace(/\D/g, ''); if (v.length < 6) { toast('Bitte die Nummer unter dem Strichcode eintippen'); return; } stopScan(); lookupEan(v); return; }
   if (a === 'profile') {
@@ -2353,7 +2360,7 @@ async function boot() {
   if (!connected()) store.status = 'off';
   persist(); view = computeView();
   render();
-  sync(); checkUpdate(); refreshHealth(); loadClaudeKey(); setTimeout(scheduleStatus, 6000);
+  sync(); checkUpdate(); refreshHealth(); setTimeout(scheduleStatus, 6000);
   if (connected()) setTimeout(() => loadBls().catch(() => {}), 1200); // vorab laden, damit die Suche sofort antwortet
 }
 let lastDay = dkey();
@@ -2361,6 +2368,7 @@ window.addEventListener('hashchange', () => { closeEanScan(); { const rr = route
   const r = route(), prev = lastRouteKey ? JSON.parse(lastRouteKey) : {};
   if (!['amount', 'entry', 'quick', 'combo', 'estimate', 'foto'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id) { amt = null; amtMeal = null; amtDay = null; }
   if (r.v !== 'food') foodDel = false;
+  if (r.v !== 'foto' && foto.busy) foto = {busy:false,img:'',res:null,rows:null,err:''};
   if (r.v === 'foods' || r.v === 'amount' || r.v === 'entry') foodBack = location.hash;
   delAsk = false; dayDelAsk = false; scanBusy = false;
   render();
