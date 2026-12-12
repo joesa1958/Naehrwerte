@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 54;
+const APP_VERSION = 55;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -894,26 +894,38 @@ function stack(segs, total) {
   return `<div class="stack">${segs.filter(s => s.v > 0).map(s => `<span style="flex:${s.v};background:${s.c};color:${s.t || '#1C2421'}" title="${esc(s.n)}">${s.v / (total || sum) > 0.12 ? esc(s.l) : ''}</span>`).join('')}</div>
     <div class="legend">${segs.filter(s => s.v > 0).map(s => `<span><i style="background:${s.c}"></i>${esc(s.n)} ${esc(s.l)}</span>`).join('')}</div>`;
 }
-function saltSources(all) {
-  return all.map(e => ({e, v:entryVals(e).salt})).filter(x => Number.isFinite(x.v) && x.v > 0).sort((a,b) => b.v-a.v);
+let analysePick = {context:'', key:''};
+function toggleAnalyse(current,key,context) {
+  if(!ANALYSE_ORDER.includes(key)) return current;
+  return {context,key:current.context===context && current.key===key ? '' : key};
 }
-function saltSourceHtml(all,d,total,goal) {
-  const sources=saltSources(all), max=sources.length?sources[0].v:1;
-  const fmtSalt=v=>v>0&&v<0.05?'&lt; 0,1':fmtG(v);
-  return `<section class="card ablock"><div class="ahead">${nIcon('salt',14)} Salzquellen</div>
-    <div class="sub"><b style="color:${textColor(barColor('salt',total,goal))}">${fmtSalt(total)} g</b> / ${fmtG(goal)} g Tagesziel</div>
-    ${sources.length ? sources.map(({e,v})=>`<a class="row" href="#/eintrag/${esc(d)}/${esc(encodeURIComponent(e.id))}"><span class="listtext"><span class="fname">${esc(e.name)}</span><span class="liststat">${esc(meal(mealId(e.meal)).name)} · ${esc(amountText(e))}</span><span class="track" style="height:5px;margin-top:3px"><span style="width:${v/max*100}%;background:${barColor('salt',total,goal)}"></span></span></span><b style="white-space:nowrap;font-variant-numeric:tabular-nums">${fmtSalt(v)} g</b><span class="chev">${I.chev}</span></a>`).join(''):'<p class="hint">Keine Salzmenge in den heutigen Einträgen erfasst.</p>'}
-    <p class="hint">Nach Salzmenge der tatsächlich eingetragenen Portion sortiert. Einträge antippen zum Öffnen. Fehlende Nährwerte können die Summe zu niedrig ausfallen lassen.</p></section>`;
+function nutrientSources(all,k) {
+  return all.map(e => ({e, v:entryVals(e)[k]})).filter(x => Number.isFinite(x.v) && x.v > 0).sort((a,b) => b.v-a.v);
+}
+function sourceValue(k,v) {
+  if(k==='fluid') return v>0&&v<0.0005?'&lt; 1 ml':fmtK(v*1000)+' ml';
+  if(k==='kcal') return v>0&&v<0.5?'&lt; 1 kcal':fmtK(v)+' kcal';
+  return (v>0&&v<0.05?'&lt; 0,1':fmtG(v))+' g';
+}
+function nutrientSourceHtml(all,d,k,total,goal) {
+  const sources=nutrientSources(all,k), max=sources.length?sources[0].v:1;
+  const titles={kcal:'Kalorienquellen',f:'Fettquellen',c:'Kohlenhydratquellen',sugar:'Zuckerquellen',fiber:'Ballaststoffquellen',p:'Eiweißquellen',salt:'Salzquellen',fluid:'Flüssigkeitsquellen'};
+  const fmtTotal=v=>k==='fluid'?fmtL(v)+' l':sourceValue(k,v);
+  return `<section class="card ablock" id="nutrientSources"><div class="ahead">${nIcon(k,14)} ${titles[k]}</div>
+    <div class="sub"><b style="color:${textColor(barColor(k,total,goal))}">${fmtTotal(total)}</b> / ${fmtTotal(goal)} Tagesziel</div>
+    ${sources.length ? sources.map(({e,v})=>`<a class="row" href="#/eintrag/${esc(d)}/${esc(encodeURIComponent(e.id))}"><span class="listtext"><span class="fname">${esc(e.name)}</span><span class="liststat">${esc(meal(mealId(e.meal)).name)} · ${esc(amountText(e))}${k==='fluid'?(e.unit==='ml'?' · Getränk':' · Wasser aus Essen'):''}</span><span class="track" style="height:5px;margin-top:3px;flex:none"><span style="width:${v/max*100}%;background:${barColor(k,total,goal)}"></span></span></span><b style="white-space:nowrap;font-variant-numeric:tabular-nums">${sourceValue(k,v)}</b><span class="chev">${I.chev}</span></a>`).join(''):'<p class="hint">Keine entsprechende Menge in den Einträgen erfasst.</p>'}
+    <p class="hint">Nach Beitrag der tatsächlich eingetragenen Portion sortiert. Einträge antippen zum Öffnen. Fehlende Nährwerte können die Summe zu niedrig ausfallen lassen.${k==='sugar'?' Hier zählt der Zucker wie in der Tagesbilanz (frisches Obst und Gemüse gegebenenfalls halb).':''}</p></section>`;
 }
 function vAnalyse(d) {
   const g = goalsOf(), all = dayEntries(d), s = sumVals(all), act = activeToday(who(), d);
+  const context=who()+'/'+d, selected=analysePick.context===context?analysePick.key:'';
   const rows = ANALYSE_ORDER.map(k => {
     const n = nut(k), v = s[k], c = barColor(k, v, g[k]);
     const val = k === 'fluid' ? fmtG(v) : k === 'salt' ? fmtG(v) : fmtK(v), gl = k === 'fluid' ? fmtG(g[k]) : fmtK(g[k]);
-    return `<div class="arow" role="img" aria-label="${n.name} ${val} von ${gl} ${n.unit}"><span class="nic" style="color:${textColor(c)}">${nIcon(k)}</span>
+    return `<button type="button" class="arow analyse-toggle${selected===k?' on':''}" data-act="analysePick" data-id="${k}" aria-expanded="${selected===k}" aria-label="${n.name} ${val} von ${gl} ${n.unit}, Quellen ${selected===k?'schließen':'anzeigen'}"><span class="nic" style="color:${textColor(c)}">${nIcon(k)}</span>
       <span class="ab" style="color:${textColor(c)}">${n.sub ? '↳ ' : ''}${n.ab}</span>
       <span class="track"><span style="width:${pctW(v, g[k])}%;background:${c}"></span><i style="left:${100 / SCALE}%"></i></span>
-      <span class="aval"><b>${val}</b>/${gl}</span></div>`;
+      <span class="aval"><b>${val}</b>/${gl}</span></button>`;
   }).join('');
   const sugarSrc = all.map(e => ({ n: e.name, v: entryVals(e).sugar })).filter(x => x.v >= 0.5).sort((a, b) => b.v - a.v);
   const top = sugarSrc.slice(0, 4), rest = sugarSrc.slice(4).reduce((a, x) => a + x.v, 0);
@@ -932,12 +944,13 @@ function vAnalyse(d) {
     <header class="top">${topBar(dayHref(d))}<div class="titlerow"><h1>Analyse</h1><span class="sub">${esc(dayLabel(d))}</span></div></header>
     <main class="content">
       <section class="card acard">${rows}<div class="afoot"><span><i class="tick"></i>Soll</span>${act ? `<span>Aktiv ${fmtK(act)} kcal</span>` : ''}${isPause(d) ? '<span>Pause</span>' : ''}</div></section>
-      ${saltSourceHtml(all,d,s.salt,g.salt)}
-      ${sugarSegs.length ? `<section class="card ablock"><div class="ahead">${nIcon('sugar', 14)} Zuckerquellen</div>${stack(sugarSegs)}</section>` : ''}
-      <p class="hint">Zucker aus frischem Obst und Gemüse zählt nur halb (das Limit gilt für freien Zucker). Trockenobst, Saft und gezuckerte Konserven zählen voll.${s.sugarAll - s.sugar >= 0.5 ? ` Heute: ${r0(s.sugar)} g zählen, Zucker gesamt ${r0(s.sugarAll)} g.` : ''}</p>
-      <p class="hint">Der farbige Strich unter jedem Eintrag zeigt, wie viel dieser Eintrag von deinem Tages-Zuckerlimit (${fmtK(g.sugar)} g) ausmacht: ${SUGAR_STEPS.map((x, i) => `<span style="white-space:nowrap"><i style="display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:3px;background:${x[1]}"></i>${i < 3 ? 'bis ' + x[0] + ' %' : 'mehr'}</span>`).join(' · ')}.</p>
-      ${s.kcal ? `<section class="card ablock"><div class="ahead">${nIcon('kcal', 14)} Kalorien je Mahlzeit</div>${stack(mealSegs)}<div class="mguide">${mealGuide}<div class="mghint"><i></i>Richtwert (Anteil am Tagesziel ${fmtK(g.kcal)} kcal)</div></div></section>` : ''}
-      <section class="card ablock"><div class="ahead">${nIcon('fluid', 14)} Flüssigkeit</div>${stack(fluidSegs, g.fluid)}</section>
+      <p class="hint">Nährwertbalken antippen, um die Quellen anzuzeigen. Erneut antippen zum Schließen.</p>
+      ${selected ? nutrientSourceHtml(all,d,selected,s[selected],g[selected]) : ''}
+      ${selected==='sugar' && sugarSegs.length ? `<section class="card ablock"><div class="ahead">${nIcon('sugar', 14)} Zuckeranteile</div>${stack(sugarSegs)}</section>` : ''}
+${selected==='sugar' ? `<p class="hint">Zucker aus frischem Obst und Gemüse zählt nur halb (das Limit gilt für freien Zucker). Trockenobst, Saft und gezuckerte Konserven zählen voll.${s.sugarAll - s.sugar >= 0.5 ? ` Heute: ${r0(s.sugar)} g zählen, Zucker gesamt ${r0(s.sugarAll)} g.` : ''}</p>` : ''}
+${selected==='sugar' ? `<p class="hint">Der farbige Strich unter jedem Eintrag zeigt, wie viel dieser Eintrag von deinem Tages-Zuckerlimit (${fmtK(g.sugar)} g) ausmacht: ${SUGAR_STEPS.map((x, i) => `<span style="white-space:nowrap"><i style="display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:3px;background:${x[1]}"></i>${i < 3 ? 'bis ' + x[0] + ' %' : 'mehr'}</span>`).join(' · ')}.</p>` : ''}
+      ${selected==='kcal' && s.kcal ? `<section class="card ablock"><div class="ahead">${nIcon('kcal', 14)} Kalorien je Mahlzeit</div>${stack(mealSegs)}<div class="mguide">${mealGuide}<div class="mghint"><i></i>Richtwert (Anteil am Tagesziel ${fmtK(g.kcal)} kcal)</div></div></section>` : ''}
+${selected==='fluid' ? `<section class="card ablock"><div class="ahead">${nIcon('fluid', 14)} Flüssigkeit</div>${stack(fluidSegs, g.fluid)}</section>` : ''}
     </main></div>`;
 }
 
@@ -2103,11 +2116,12 @@ document.addEventListener('click', async e => {
   if (b.tagName === 'INPUT' || b.tagName === 'SELECT' || b.tagName === 'FORM' || ['code', 'search', 'ean', 'profile', 'quick', 'addMeal', 'amtMeal', 'amtDay', 'rzFood', 'fotoFood', 'fotoAdd', 'grpMeal', 'swMeal', 'swDay'].includes(a)) return;
   e.preventDefault();
   switch (a) {
+    case 'analysePick': { const r=route(); if(r.v==='analyse'){analysePick=toggleAnalyse(analysePick,id,who()+'/'+r.d);render();} break; }
     case 'refresh': sync(true); break;
     case 'logout': logout(); break;
-    case 'who': labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; lsSet('who', id); render(); break;
+    case 'who': analysePick={context:'',key:''}; labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; lsSet('who', id); render(); break;
     case 'font': lsSet('font.' + who(), +b.dataset.z); render(); break;
-    case 'whoNext': { labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; lsSet('who', nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
+    case 'whoNext': { analysePick={context:'',key:''}; labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; lsSet('who', nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
     case 'tab': lsSet('tab', id); refreshResults(); break;
     case 'drinkType': lsSet('drinkType', id); document.querySelectorAll('.dtype').forEach(x => x.classList.toggle('on', x === b)); break;
     case 'comboAdd': { const c = ((view.combos || {}).alle || {})[id]; if (c && comboEnter(c, r.d, r.ml)) { searchText = ''; location.hash = dayHref(r.d); } break; }
@@ -2378,7 +2392,7 @@ async function boot() {
   if (connected()) setTimeout(() => loadBls().catch(() => {}), 1200); // vorab laden, damit die Suche sofort antwortet
 }
 let lastDay = dkey();
-window.addEventListener('hashchange', () => { labelJob=null; closeEanScan(); { const rr = route(); if (rr.v === 'add' && rr.grp) addGrp = { d: rr.d, grp: rr.grp }; else if (!['add', 'amount', 'scan', 'food'].includes(rr.v)) addGrp = null; if (rr.v !== 'group') grpDelAsk = false; }
+window.addEventListener('hashchange', () => { analysePick={context:'',key:''}; labelJob=null; closeEanScan(); { const rr = route(); if (rr.v === 'add' && rr.grp) addGrp = { d: rr.d, grp: rr.grp }; else if (!['add', 'amount', 'scan', 'food'].includes(rr.v)) addGrp = null; if (rr.v !== 'group') grpDelAsk = false; }
   const r = route(), prev = lastRouteKey ? JSON.parse(lastRouteKey) : {};
   if (!['amount', 'entry', 'quick', 'combo', 'estimate', 'foto'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id) { amt = null; amtMeal = null; amtDay = null; }
   if (r.v !== 'food') foodDel = false;

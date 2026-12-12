@@ -356,3 +356,8 @@ button.star { font-size: 26px; color: #C29200; }
 .cgline { display: flex; align-items: center; gap: 8px; }
 .cgline input { width: 90px; flex: none; text-align: right; }
 .cgline span { color: var(--muted); font-size: 14px; }
+
+/* V55: selectable nutrient bars */
+.analyse-toggle { width:100%; border:0; border-radius:6px; background:transparent; color:inherit; padding:0; text-align:left; min-height:34px; }
+.analyse-toggle.on { background:var(--line2); outline:1px solid var(--cardline); }
+.analyse-toggle:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
