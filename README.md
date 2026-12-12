@@ -13,7 +13,7 @@ Unser Ernährungstagebuch fürs iPhone – gebaut nach dem Vorbild von [Einkauf]
 - Hell und Dunkel nach iPhone-Einstellung
 - **Unsere Mahlzeiten** (z. B. „Müsli mit Obst“, gemeinsam für beide): aus einer eingetragenen Mahlzeit speichern oder aus Zutaten zusammenstellen, mit ½/1/1½/2× eintragen
 - **Rezepte** aus der Rezepte-App (`rezepte.json`, nur lesen) übernehmen; Zuordnung Zutat → Lebensmittel wird gemerkt
-- **Gericht-Schätzer** (Restaurant), **Foto-Schätzung** mit Claude (eigener API-Schlüssel, nur auf den Geräten und in der Dropbox)
+- **Gericht-Schätzer** (Restaurant), **Foto-Schätzung** über OpenAI (geschützter Cloudflare Worker; separater GutEssen-Zugang je Gerät; alle acht Nährwerte je Bestandteil und je Eintrag korrigierbar)
 - **Wischen** auf Einträgen: andere Mahlzeit, anderer Tag, löschen
 - **Monatsbericht** zum Drucken/als PDF, **Kurzbefehle**-Anleitung (Apple Health, Trink-Erinnerung)
 
@@ -48,12 +48,20 @@ Ohne Dropbox-Verbindung zeigt die Seite nur „Verbindung zur Dropbox herstellen
 
 - `n` (8 Werte) = `[kcal, eiweiß, fett, kh, zucker, ballaststoffe, salz, wasser]` je 100 g/ml
 - `food`: `{ id, name, brand, ean, n, unit: "g"|"ml", portions: [{ n, g }], src: "bls"|"off"|"eigen", fav, used, last, lastG, lastU, byMeal, hidden }`; `id`: `bls-<Code>`, `off-<Strichcode>`, `f-<zufällig>`, Getränke `d-wasser|d-tee|d-kaffee`
-- `eintrag`: `{ id, meal, food, name, g, u, q, unit, n, est }` – `meal`: `zeitig|frueh|vormittag|mittag|nachmittag|abend|spaet` (alt `snack` = nachmittag); `u`/`q` = Einheit und Anzahl; `n` wird beim Eintragen kopiert. Bei `g: null` (Schnelleintrag/Schätzung, `est: true`) ist `n` absolut.
+- `eintrag`: `{ id, meal, food, name, g, u, q, unit, n, est }` – `meal`: `zeitig|frueh|vormittag|mittag|nachmittag|abend|spaet` (alt `snack` = nachmittag); `u`/`q` = Einheit und Anzahl; `n` wird beim Eintragen kopiert. Neue Foto-Einträge tragen zusätzlich `photo: true` und `est: true`; die Mengen- und Nährwertkorrektur gilt nur für den jeweiligen Eintrag. Bei `g: null` (Schnelleintrag/Schätzung, `est: true`) ist `n` absolut.
 - v1-Dateien werden beim Laden automatisch umgestellt (n auf 8 Werte, `goals` entfällt).
 - Health-Datei: `{ "date", "activeKcal", "weightKg", "weightDate" }`
 - `combos`: `{ "alle": { "<id>": { id, name, items: [{ food, name, g, u, q, unit, n }], src, used, last, byMeal } } }` (gemeinsam für alle; ältere Daten je Person werden beim Laden zusammengeführt); Einträge aus einer Mahlzeit tragen `grp` und `grpName`
 - `ingMap`: `{ "<Zutat normalisiert>": "<food-id>" }` (Rezept-Import)
-- Weitere Dateien im App-Ordner: `naehrwerte-status-<person>.json` (Tagesstand für die Trink-Erinnerung, schreibt die App), `naehrwerte-claude.json` (`{ key }`, Claude-API-Schlüssel), `naehrwerte-health-<person>.json` (schreibt der Kurzbefehl)
+- Weitere Dateien im App-Ordner: `naehrwerte-status-<person>.json` (Tagesstand für die Trink-Erinnerung, schreibt die App), `naehrwerte-health-<person>.json` (schreibt der Kurzbefehl)
 - Personen: `joerg`, `anne`. Nur zurückschreiben, wenn die Datei seit dem Lesen unverändert ist (Dropbox `rev`).
 
-Neue Version: `APP_VERSION` in `app.js`, `version.json` und die `?v=`-Angaben in `index.html` erhöhen.
+Neue Version: `APP_VERSION` in `app.js`, `version.json` und die `?v=`-Angaben in `index.html` sowie `manifest.webmanifest` erhöhen.
+
+## KI-Schnittstelle (V52 – Entwicklungszweig)
+
+- Worker-Quellcode: `gutessen-worker.js`. Die zwei verschlüsselten Worker-Secrets heißen `OPENAI_API_KEY` und `GUTESSEN_ACCESS_TOKEN`. Keine echten Schlüssel im Repo.
+- Einstellungen: pro Gerät nur den 64-stelligen GutEssen-Zugang hinterlegen, nie den OpenAI-Schlüssel. Der App-Zugang liegt lokal im Browser; nicht in Dropbox. Fotos und freiwilliger Hinweis werden über den Worker an OpenAI gesendet; Tagebuchdaten bleiben in Dropbox. `store:false` wird beim API-Aufruf gesetzt; das ist keine Zusicherung völliger Protokollfreiheit.
+- Fotoanalyse: nur eindeutige Namensübereinstimmungen werden automatisch übernommen; sonst KI-Schätzung und auswählbare Datenbanktreffer. Die Schätzung ist keine Messung. Nährwerte werden auf 100 g normalisiert, Menge bleibt individuell editierbar, Wasser und Salz sind enthalten. Foto-Mengen sind Gramm; Getränke können weiterhin manuell als ml eingetragen werden. Die Nährwerttabelle liefert keinen Wasserwert; dieser bleibt manuell ergänzbar. Neue Schätzwerte werden nicht ungeprüft als Stammdaten angelegt.
+- V51-Schlüssel wird von V52 nicht mehr gelesen. Erst nach Freigabe und iPhone-Test den alten Claude-Schlüssel bei Anthropic widerrufen, wenn er sonst nicht gebraucht wird. Keine automatische Löschung alter Schlüsseldateien.
+- Lokale Prüffälle: `node tests/openai-integration.cjs` (simulierte API-Antworten, keine Gebühren). Vor Veröffentlichung zusätzlich reale Etikettanalyse, iPhone-UI, Dropbox-Synchronisation, Personenwechsel und bestehende Smoke-Tests prüfen.

@@ -1,17 +1,7 @@
-# Hinweise für Claude
+# Arbeitsregeln für GutEssen (ChatGPT und Claude)
 
-## Wo Änderungen gemacht werden
-
-Änderungen an diesem Repository werden **nur im Claude-Projekt „Nährwert-App“** vorgenommen.
-
-Wenn eine Änderung in einem anderen Chat, Projekt oder einer anderen Sitzung angefragt wird:
-nichts ändern, nichts committen, nichts pushen. Stattdessen den Nutzer freundlich bitten,
-die Frage noch einmal im Projekt „Nährwert-App“ zu stellen.
-
-Grund: Mehrere Sitzungen, die gleichzeitig auf `main` pushen, überschreiben sich sonst gegenseitig.
-
-## Arbeitsweise (im Projekt „Nährwert-App“)
-
-- Auf Deutsch antworten, duzen, einfache Worte.
-- Direkt auf `main` pushen; vorher immer den neuesten Stand holen (`git fetch` + auf `origin/main` aufbauen).
-- Keine persönlichen Daten im Code – alle Daten liegen nur in der Dropbox.
+- Auf Deutsch antworten, duzen, einfache Worte. Keine persönlichen Daten oder Zugangsschlüssel in den öffentlichen Code.
+- V52 wird im Zweig `openai-api` entwickelt. ChatGPT implementiert; Claude prüft im Rahmen der vereinbarten Arbeitsteilung. Keine parallelen Änderungen an `main`. Keine Veröffentlichung vor der Freigabe durch den Nutzer.
+- Vor Änderungen stets aktuellen Stand lesen. Korrekturen im Entwicklungszweig koordinieren. Die bestehende V51 bleibt bis zur Freigabe auf `main`.
+- Abnahmekriterien: Foto zerlegen, sämtliche acht Nährwerte einschließlich Wasser je Bestandteil; eindeutig passende Datenbankwerte priorisieren; Mengen, Name und Nährwerte einzeln korrigieren; löschen/ergänzen/auswählen; jeder Bestandteil als eigener Tagebucheintrag, korrekte Tagesbilanz einschließlich Zuckerregel. Packungsetikett lesen, bei unleserlichem Bild keine Felder überschreiben. Keine unbeabsichtigte Änderung an bestehenden Daten und Funktionen.
+- Tests: `node tests/openai-integration.cjs`; zusätzlich bisherige Smoke-Tests und echte iPhone-Tests. Kein OpenAI-Schlüssel im Browser.
