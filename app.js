@@ -2280,8 +2280,8 @@ document.addEventListener('change', e => {
     const say = (m, bad) => { const h = $('#labelstat'); if (h) { h.hidden = false; h.style.color = bad ? 'var(--danger)' : ''; h.innerHTML = (lb && lb.classList.contains('busy') && !bad ? '<span class="spinner"></span> ' : '') + esc(m); } };
     if (lb) lb.dataset.running = '1';
     say('Foto wird vorbereitet …');
-    shrinkImage(t.files[0], 1600).then(img => { say('OpenAI liest die Tabelle …'); return askLabel(img); }).then(L => {
-      if (labelJob !== job || labelContext !== who() + location.hash || !$('#foodform')) return;
+    shrinkImage(t.files[0], 1600).then(img => { if(labelJob!==job || labelContext!==who()+location.hash)return null; say('OpenAI liest die Tabelle …'); return askLabel(img); }).then(L => {
+      if (!L || labelJob !== job || labelContext !== who() + location.hash || !$('#foodform')) return;
       if (!L.lesbar) { if(lb)lb.classList.remove('busy'); say('Tabelle nicht sicher lesbar – bitte neues Foto oder manuell eingeben.', true); return; }
       const set = (id, v) => { const el = $('#' + id); if (el && v !== '' && v != null) el.value = typeof v === 'number' ? fmtG(v) : v; };
       if (!$('#fn').value.trim()) set('fn', L.name); if (!$('#fb').value.trim()) set('fb', L.marke);
