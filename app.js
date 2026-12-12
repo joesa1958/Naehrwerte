@@ -1762,6 +1762,7 @@ async function dbxPutJson(path, obj) {
   if (!r.ok) throw new Error('Dropbox HTTP ' + r.status); return r.json();
 }
 let foto = { busy: false, img: '', res: null, err: '' };
+let labelJob = null;
 async function shrinkImage(file, max = 1024) {
   if (window.createImageBitmap) {
     try {
@@ -1809,7 +1810,7 @@ function fotoRows(R) {
 }
 function fotoRowVals(r) {
   const f = r.food ? foodAny(r.food) : null;
-  return { n: r.override || (f ? nOf(f) : r.cn), g:r.g, unit:'g', food:f ? f.id : null, name:r.override ? r.name : f ? f.name : r.name };
+  return { n: r.override || (f ? nOf(f) : r.cn), g:r.g, unit:'g', food:f ? f.id : null, name:f ? f.name : r.name };
 }
 function fotoSum() { return sumVals((foto.rows || []).filter(r => r.g > 0).map(fotoRowVals)); }
 function fotoNutSummary(v) { return nutGridInner({...v,sugar:v.sugarAll}) + '<div><b>' + fmtG(v.salt) + '</b><span>Salz g</span></div><div><b>' + fmtG(v.foodWater) + '</b><span>Wasser g</span></div>' + (Math.abs(v.sugarAll-v.sugar)>0.001 ? '<div><b>'+fmtG(v.sugar)+'</b><span>Zucker angerechnet g</span></div>' : ''); }
@@ -2091,9 +2092,9 @@ document.addEventListener('click', async e => {
   switch (a) {
     case 'refresh': sync(true); break;
     case 'logout': logout(); break;
-    case 'who': foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; lsSet('who', id); render(); break;
+    case 'who': labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; lsSet('who', id); render(); break;
     case 'font': lsSet('font.' + who(), +b.dataset.z); render(); break;
-    case 'whoNext': { foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; lsSet('who', nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
+    case 'whoNext': { labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; lsSet('who', nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
     case 'tab': lsSet('tab', id); refreshResults(); break;
     case 'drinkType': lsSet('drinkType', id); document.querySelectorAll('.dtype').forEach(x => x.classList.toggle('on', x === b)); break;
     case 'comboAdd': { const c = ((view.combos || {}).alle || {})[id]; if (c && comboEnter(c, r.d, r.ml)) { searchText = ''; location.hash = dayHref(r.d); } break; }
@@ -2135,7 +2136,7 @@ document.addEventListener('click', async e => {
       const ml = amtMeal || r.ml, v = fotoSum(), grp = 'f-' + uid(), grpName = (foto.res.gericht || 'Foto').trim();
       rows.forEach(x => { const f = x.food ? foodAny(x.food) : null, val = fotoRowVals(x);
         const e = f ? newEntry(f, ml, {u:'g',q:1,g:x.g}) : {id:uid(),meal:ml,food:null,name:x.name,g:Math.round(x.g*10)/10,u:'g',q:1,unit:'g'};
-        Object.assign(e,{name:x.override ? x.name : e.name,n:val.n.slice(),est:true,grp,grpName,photo:true});
+        Object.assign(e,{n:val.n.slice(),est:true,grp,grpName,photo:true});
         commit({ t:'add',p:who(),day:r.d,e,copy:f && !view.foods[f.id] && !f.drink ? foodCopy(f) : null },true);
       });
       toast(`${rows.length} Teile eingetragen · ≈ ${fmtK(v.kcal)} kcal`); foto = {busy:false,img:'',res:null,rows:null,err:''}; location.hash = dayHref(r.d); break; }
@@ -2243,7 +2244,7 @@ document.addEventListener('input', e => {
   if (t.id === 'rzeq' && rz) { const v = num(t.value); if (v > 0) { rz.eat = v; rz.eatG = 0; const g = $('#rzeg'); if (g) g.value = ''; } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.id === 'rzs' && rz) { rz.pq = t.value; const el = $('#rzres'); if (el) { const tmp = document.createElement('div'); tmp.innerHTML = rzPickHtml(+t.dataset.i); el.innerHTML = tmp.querySelector('#rzres').innerHTML; } }
   if (t.classList && t.classList.contains('rzg') && rz) { rz.rows[+t.dataset.i].g = num(t.value); if (rz.pieceG) { rz.serves = Math.max(0.5, Math.round(rzTotalG() / rz.pieceG * 10) / 10); const rs = $('#rs'); if (rs) rs.value = fmtG(rz.serves); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
-  if (t.id==='photoEntryName' && amt) {amt.photoName=t.value; const c=currentFood();if(c&&c.e){const v=entryVals({n:amt.photoN,g:amt.g,unit:c.e.unit,food:photoEntryFood(c.e),name:amt.photoName});const grid=$('#amount .nutgrid'), pre=$('#amount .preview');if(grid)grid.innerHTML=fotoNutSummary(v);if(pre)pre.innerHTML='<div class="ahead">Danach</div>'+previewRows(amtDay||route().d,c.f,amt.g,c.e);}}
+  if (t.id==='photoEntryName' && amt && amt.photoN) {amt.photoName=t.value; const c=currentFood();if(c&&c.e){const v=entryVals({n:amt.photoN,g:amt.g,unit:c.e.unit,food:photoEntryFood(c.e),name:amt.photoName});const grid=$('#amount .nutgrid'), pre=$('#amount .preview');if(grid)grid.innerHTML=fotoNutSummary(v);if(pre)pre.innerHTML='<div class="ahead">Danach</div>'+previewRows(amtDay||route().d,c.f,amt.g,c.e);}}
   if (t.classList && t.classList.contains('photoEntryN') && amt && amt.photoN) { const j=+t.dataset.n; if(j>=0&&j<8&&t.value.trim()!==''){amt.photoN[j]=Math.max(0,num(t.value));const c=currentFood(), r=route();if(c){const v=entryVals({n:amt.photoN,g:amt.g,unit:'g',food:photoEntryFood(c.e),name:amt.photoName||c.e.name});const grid=$('#amount .nutgrid'), pre=$('#amount .preview'), btn=$('.bottom .primary');if(grid)grid.innerHTML=fotoNutSummary(v);if(pre)pre.innerHTML='<div class="ahead">Danach</div>'+previewRows(amtDay||r.d,c.f,amt.g,c.e);if(btn)btn.textContent='Speichern · '+fmtK(v.kcal)+' kcal';}} }
   if (t.classList && t.classList.contains('fotoName') && foto.rows) { const x=foto.rows[+t.dataset.i]; if(x && t.value.trim()){if(t.value.trim()!==x.name){x.override=fotoRowVals(x).n.slice();x.food='';x.name=t.value.trim();x.q=x.name;const sel=document.querySelector('[data-act="fotoFood"][data-i="'+t.dataset.i+'"]');if(sel)sel.value='';} fotoSumRefresh();} }
   if (t.classList && t.classList.contains('fotoN') && foto.rows) { const x=foto.rows[+t.dataset.i], j=+t.dataset.n; if(x && Number.isInteger(j)&&j>=0&&j<8 && t.value.trim()!==''){x.override=fotoRowVals(x).n.slice();x.override[j]=Math.max(0,num(t.value)); if(j===0)x.pending=false;fotoSumRefresh();} }
@@ -2274,14 +2275,13 @@ document.addEventListener('change', e => {
   if (a === 'swMeal') { const s = t.closest('.swipe'); swipeMove(s, { meal: t.value }); }
   if (a === 'swDay' && isDay(t.value)) { const s = t.closest('.swipe'); const to = t.value <= dkey() ? t.value : dkey(); if (to !== s.dataset.d) swipeMove(s, {}, to); }
   if ((t.id === 'labelin' || t.id === 'labelin2') && t.files && t.files[0]) {
-    const labelContext = who() + location.hash; const labelForm = $('#foodform');
-    const lb = $('#labelbtn'); if (lb) lb.classList.add('busy');
+    const lb = $('#labelbtn'); if (labelJob || (lb && lb.dataset.running === '1')) return;
+    const labelContext = who() + location.hash; const job = {}; labelJob = job; if (lb) lb.classList.add('busy');
     const say = (m, bad) => { const h = $('#labelstat'); if (h) { h.hidden = false; h.style.color = bad ? 'var(--danger)' : ''; h.innerHTML = (lb && lb.classList.contains('busy') && !bad ? '<span class="spinner"></span> ' : '') + esc(m); } };
-    if (lb && lb.dataset.running === '1') return;
     if (lb) lb.dataset.running = '1';
     say('Foto wird vorbereitet …');
     shrinkImage(t.files[0], 1600).then(img => { say('OpenAI liest die Tabelle …'); return askLabel(img); }).then(L => {
-      if (labelContext !== who() + location.hash || !$('#foodform')) return;
+      if (labelJob !== job || labelContext !== who() + location.hash || !$('#foodform')) return;
       if (!L.lesbar) { if(lb)lb.classList.remove('busy'); say('Tabelle nicht sicher lesbar – bitte neues Foto oder manuell eingeben.', true); return; }
       const set = (id, v) => { const el = $('#' + id); if (el && v !== '' && v != null) el.value = typeof v === 'number' ? fmtG(v) : v; };
       if (!$('#fn').value.trim()) set('fn', L.name); if (!$('#fb').value.trim()) set('fb', L.marke);
@@ -2290,7 +2290,7 @@ document.addEventListener('change', e => {
       if (L.portion_name && L.portion_menge > 0) { const po = $('#fpo'); if (po && !po.value.includes(L.portion_name)) po.value = (po.value ? po.value + '\n' : '') + L.portion_name.replace(/^1\s+/, '') + ' ' + fmtG(L.portion_menge); }
       foodKcalHint(); if (lb) lb.classList.remove('busy');
       say(L.lesbar ? 'Werte übernommen – bitte kurz prüfen' : 'Schlecht lesbar – bitte Werte prüfen'); toast(L.lesbar ? 'Werte übernommen, bitte prüfen' : 'Tabelle schlecht lesbar, bitte prüfen');
-    }).catch(err => { if (lb) lb.classList.remove('busy'); say('Fehler: ' + (err.message || err) + ' – bitte nochmal versuchen', true); toast(err.message || String(err)); }).finally(() => { const h = $('#labelbtn'); if (h) { h.classList.remove('busy'); delete h.dataset.running; } t.value = ''; });
+    }).catch(err => { if(labelJob!==job)return; if (lb) lb.classList.remove('busy'); say('Fehler: ' + (err.message || err) + ' – bitte nochmal versuchen', true); toast(err.message || String(err)); }).finally(() => { if(labelJob===job){labelJob=null;const h = $('#labelbtn'); if (h) { h.classList.remove('busy'); delete h.dataset.running; }} t.value = ''; });
   }
   if (t.id === 'eanphoto' && t.files && t.files[0]) {
     const f = t.files[0], m = $('#scanmsg'); t.value = ''; if (m) m.textContent = 'Foto wird gelesen …';
@@ -2365,7 +2365,7 @@ async function boot() {
   if (connected()) setTimeout(() => loadBls().catch(() => {}), 1200); // vorab laden, damit die Suche sofort antwortet
 }
 let lastDay = dkey();
-window.addEventListener('hashchange', () => { closeEanScan(); { const rr = route(); if (rr.v === 'add' && rr.grp) addGrp = { d: rr.d, grp: rr.grp }; else if (!['add', 'amount', 'scan', 'food'].includes(rr.v)) addGrp = null; if (rr.v !== 'group') grpDelAsk = false; }
+window.addEventListener('hashchange', () => { labelJob=null; closeEanScan(); { const rr = route(); if (rr.v === 'add' && rr.grp) addGrp = { d: rr.d, grp: rr.grp }; else if (!['add', 'amount', 'scan', 'food'].includes(rr.v)) addGrp = null; if (rr.v !== 'group') grpDelAsk = false; }
   const r = route(), prev = lastRouteKey ? JSON.parse(lastRouteKey) : {};
   if (!['amount', 'entry', 'quick', 'combo', 'estimate', 'foto'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id) { amt = null; amtMeal = null; amtDay = null; }
   if (r.v !== 'food') foodDel = false;
