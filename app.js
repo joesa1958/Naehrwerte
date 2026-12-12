@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 53;
+const APP_VERSION = 54;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -894,6 +894,17 @@ function stack(segs, total) {
   return `<div class="stack">${segs.filter(s => s.v > 0).map(s => `<span style="flex:${s.v};background:${s.c};color:${s.t || '#1C2421'}" title="${esc(s.n)}">${s.v / (total || sum) > 0.12 ? esc(s.l) : ''}</span>`).join('')}</div>
     <div class="legend">${segs.filter(s => s.v > 0).map(s => `<span><i style="background:${s.c}"></i>${esc(s.n)} ${esc(s.l)}</span>`).join('')}</div>`;
 }
+function saltSources(all) {
+  return all.map(e => ({e, v:entryVals(e).salt})).filter(x => Number.isFinite(x.v) && x.v > 0).sort((a,b) => b.v-a.v);
+}
+function saltSourceHtml(all,d,total,goal) {
+  const sources=saltSources(all), max=sources.length?sources[0].v:1;
+  const fmtSalt=v=>v>0&&v<0.05?'&lt; 0,1':fmtG(v);
+  return `<section class="card ablock"><div class="ahead">${nIcon('salt',14)} Salzquellen</div>
+    <div class="sub"><b style="color:${textColor(barColor('salt',total,goal))}">${fmtSalt(total)} g</b> / ${fmtG(goal)} g Tagesziel</div>
+    ${sources.length ? sources.map(({e,v})=>`<a class="row" href="#/eintrag/${esc(d)}/${esc(encodeURIComponent(e.id))}"><span class="listtext"><span class="fname">${esc(e.name)}</span><span class="liststat">${esc(meal(mealId(e.meal)).name)} · ${esc(amountText(e))}</span><span class="track" style="height:5px;margin-top:3px"><span style="width:${v/max*100}%;background:${barColor('salt',total,goal)}"></span></span></span><b style="white-space:nowrap;font-variant-numeric:tabular-nums">${fmtSalt(v)} g</b><span class="chev">${I.chev}</span></a>`).join(''):'<p class="hint">Keine Salzmenge in den heutigen Einträgen erfasst.</p>'}
+    <p class="hint">Nach Salzmenge der tatsächlich eingetragenen Portion sortiert. Einträge antippen zum Öffnen. Fehlende Nährwerte können die Summe zu niedrig ausfallen lassen.</p></section>`;
+}
 function vAnalyse(d) {
   const g = goalsOf(), all = dayEntries(d), s = sumVals(all), act = activeToday(who(), d);
   const rows = ANALYSE_ORDER.map(k => {
@@ -921,6 +932,7 @@ function vAnalyse(d) {
     <header class="top">${topBar(dayHref(d))}<div class="titlerow"><h1>Analyse</h1><span class="sub">${esc(dayLabel(d))}</span></div></header>
     <main class="content">
       <section class="card acard">${rows}<div class="afoot"><span><i class="tick"></i>Soll</span>${act ? `<span>Aktiv ${fmtK(act)} kcal</span>` : ''}${isPause(d) ? '<span>Pause</span>' : ''}</div></section>
+      ${saltSourceHtml(all,d,s.salt,g.salt)}
       ${sugarSegs.length ? `<section class="card ablock"><div class="ahead">${nIcon('sugar', 14)} Zuckerquellen</div>${stack(sugarSegs)}</section>` : ''}
       <p class="hint">Zucker aus frischem Obst und Gemüse zählt nur halb (das Limit gilt für freien Zucker). Trockenobst, Saft und gezuckerte Konserven zählen voll.${s.sugarAll - s.sugar >= 0.5 ? ` Heute: ${r0(s.sugar)} g zählen, Zucker gesamt ${r0(s.sugarAll)} g.` : ''}</p>
       <p class="hint">Der farbige Strich unter jedem Eintrag zeigt, wie viel dieser Eintrag von deinem Tages-Zuckerlimit (${fmtK(g.sugar)} g) ausmacht: ${SUGAR_STEPS.map((x, i) => `<span style="white-space:nowrap"><i style="display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:3px;background:${x[1]}"></i>${i < 3 ? 'bis ' + x[0] + ' %' : 'mehr'}</span>`).join(' · ')}.</p>
@@ -1061,6 +1073,7 @@ function previewRowsVals(d, add, skipId) {
   }).join('');
 }
 const nutGridInner = v => `<div><b>${fmtK(v.kcal)}</b><span>kcal</span></div><div><b>${fmtG(v.f)}</b><span>Fett g</span></div><div><b>${fmtG(v.c)}</b><span>KH g</span></div><div><b>${fmtG(v.sugar)}</b><span>Zucker g</span></div><div><b>${fmtG(v.fiber)}</b><span>Ballast. g</span></div><div><b>${fmtG(v.p)}</b><span>Eiweiß g</span></div>`;
+const fullNutGrid = v => nutGridInner(v) + '<div><b>' + fmtG(v.salt) + '</b><span>Salz g</span></div><div><b>' + fmtG(v.drink > 0 ? v.drink : v.foodWater) + '</b><span>' + (v.drink > 0 ? 'Getränk ml' : 'Wasser g') + '</span></div>';
 function amountInner(d, f, entry) {
   const a = amt, unit = f.unit || 'g', v = entryVals({ n: f.n, g: a.g, unit, ...(entry && entry.photo ? {food:photoEntryFood(entry),name:amt.photoName||entry.name} : {}) });
   return `<section class="units">${[...portionsOf(f), { n: 'g', g: null }].map(p => `<button class="unitbtn ${a.u === p.n ? 'on' : ''}" data-act="unit" data-u="${esc(p.n)}" data-g="${p.g || ''}">${p.n === 'g' ? (unit === 'ml' ? 'Milliliter' : 'Gramm') : esc(p.n)}<small>${p.g ? fmtG(p.g) + ' ' + unit : 'frei'}</small></button>`).join('')}</section>
@@ -1068,7 +1081,7 @@ function amountInner(d, f, entry) {
       <button class="cbtn" data-act="step" data-dir="-1" aria-label="Weniger">−</button>
       <div class="cval">${a.u === 'g' ? `<input id="grams" inputmode="decimal" value="${esc(fmtG(a.g))}" aria-label="Menge in ${unit}"><small>${unit}</small>` : `<b>${fmtQ(a.q)}</b><small>${esc(a.u)} · ${fmtG(a.g)} ${unit}</small>`}</div>
       <button class="cbtn" data-act="step" data-dir="1" aria-label="Mehr">+</button></section>
-    <section class="nutgrid card">${entry && entry.photo ? fotoNutSummary(v) : nutGridInner(v)}</section>
+    <section class="nutgrid card">${entry && entry.photo ? fotoNutSummary(v) : fullNutGrid(v)}</section>
     <section class="card preview"><div class="ahead">Danach</div>${previewRows(amtDay || d, f, a.g, entry)}</section>
     ${entry && entry.photo ? photoEntryFields(entry, a) : ''}`;
 }
@@ -2257,8 +2270,8 @@ document.addEventListener('input', e => {
     amt.g = num(t.value);
     const c = currentFood(); if (!c) return;
     const box = $('.preview'); if (box) box.innerHTML = '<div class="ahead">Danach</div>' + previewRows(amtDay || route().d, c.f, amt.g, c.e);
-    const v = entryVals({ n: c.f.n, g: amt.g, unit: c.f.unit }), ng = $('.nutgrid');
-    if (ng) ng.innerHTML = nutGridInner(v);
+    const v = entryVals({ n: c.f.n, g: amt.g, unit: c.f.unit, ...(c.e && c.e.photo ? {food:photoEntryFood(c.e),name:amt.photoName||c.e.name} : {}) }), ng = $('#amount .nutgrid');
+    if (ng) ng.innerHTML = c.e && c.e.photo ? fotoNutSummary(v) : fullNutGrid(v);
     const b = $('.bottom .primary'); if (b) b.textContent = (c.e ? 'Speichern' : 'Eintragen') + ' · ' + fmtK(c.f.n[0] * amt.g / 100) + ' kcal';
   }
 });
