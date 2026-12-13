@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 56;
+const APP_VERSION = 57;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -699,9 +699,13 @@ async function lookupEan(ean) {
 
 
 /* ---------- Suche ---------- */
+function matchesSearch(text, tokens) {
+  const name = norm(text);
+  return tokens.every(token => name.includes(token));
+}
 function searchMine(q) {
   const k = norm(q), toks = k.split(' ').filter(Boolean);
-  return Object.values(view.foods).filter(f => !f.hidden && f.n && toks.every(t => norm(f.name + ' ' + (f.brand || '')).includes(t)))
+  return Object.values(view.foods).filter(f => !f.hidden && f.n && matchesSearch(f.name + ' ' + (f.brand || ''), toks))
     .sort((a, b) => (b.used || 0) - (a.used || 0)).slice(0, 12);
 }
 /* Alltagswörter → Wörter im BLS */
@@ -1015,11 +1019,57 @@ function quickList(d, ml) {
   return `${comboList(d, ml)}<div class="seg3" role="tablist">${[['fav', 'Favoriten'], ['recent', 'Zuletzt'], ['often', 'Häufig']].map(([id, n]) => `<button role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}" data-act="tab" data-id="${id}">${n}</button>`).join('')}</div>
     ${list.length ? `<div class="card">${list.map(f => quickRow(f, d, ml)).join('')}</div><p class="hint center">Plus trägt die zuletzt gegessene Menge ein.</p>` : `<div class="card"><div class="empty">${empty}</div></div>`}`;
 }
+function historySearch(tokens, mine) {
+  const log = view.log[who()] || {}, found = [];
+  const shown = new Set(mine.map(f => norm(f.name + (f.brand ? ' (' + f.brand + ')' : ''))));
+  for (const day of Object.keys(log).sort().reverse()) {
+    for (const item of groupItems(log[day]).reverse()) {
+      const photoGroup = item.grp?.startsWith('f-') && item.grpName && matchesSearch(item.grpName, tokens);
+      const group = Boolean(item.items || photoGroup);
+      const name = photoGroup ? item.grpName : item.name;
+      if ((!group && view.foods[item.food]?.hidden) || !matchesSearch(name, tokens)) continue;
+      const key = norm(name);
+      if (shown.has(key)) continue;
+      shown.add(key);
+      const items = photoGroup ? log[day].filter(e => e.grp === item.grp) : item.items || [item];
+      found.push({ day, name, group, id: group ? item.grp : item.id, items });
+      if (found.length === 12) return found;
+    }
+  }
+  return found;
+}
+function historySearchRow(hit) {
+  const { day, name, group, id, items } = hit;
+  const g = items.reduce((total, e) => total + (e.g || 0), 0);
+  const amount = group ? (g ? fmtG(g) + ' g' : items[0].grpAmt || '') : amountText(items[0]);
+  const info = [dayLabel(day), amount, (items.some(e => e.est) ? '≈ ' : '') + fmtK(sumVals(items).kcal) + ' kcal'].filter(Boolean).join(' · ');
+  return `<button class="row food estrow" data-act="historySearchAdd" data-day="${esc(day)}" data-id="${esc(id)}" data-group="${group ? '1' : '0'}" aria-label="${esc(name + ', ' + info + ', erneut eintragen')}"><span class="listtext"><span class="fname">${esc(name)}</span><span class="liststat">${esc(info)}</span></span><span class="chev">${I.plus}</span></button>`;
+}
+function repeatHistoryEntry(to, ml, from, id, group) {
+  const items = dayEntries(from).filter(e => group ? e.grp === id : e.id === id);
+  if (!items.length) return false;
+  const sourceId = group ? id.split('~')[0] : '';
+  const grp = group ? sourceId + '~' + uid() : undefined;
+  const es = items.map(e => ({ ...e, id: uid(), meal: ml, grp }));
+  commit({ t: 'addCombo', p: who(), day: to, meal: ml, id: sourceId, es }, true);
+  toast(`${(group ? items[0].grpName : items[0].name) || 'Mahlzeit'} erneut eingetragen`);
+  return true;
+}
 function addResults(d, ml) {
   const q = searchText.trim();
   if (!q) return quickList(d, ml);
-  const mine = searchMine(q), bls = searchBls(q);
-  return `${comboList(d, ml, q)}${mine.length ? `<section class="group"><div class="grouphead"><span class="grouptitle">Unsere Lebensmittel</span></div><div class="card">${mine.map(f => quickRow(f, d, ml)).join('')}</div></section>` : ''}
+  const tokens = norm(q).split(' ').filter(Boolean);
+  const mine = searchMine(q), bls = searchBls(q), recent = historySearch(tokens, mine);
+  const drinks = Object.values(DRINKS).filter(f => matchesSearch(f.name, tokens));
+  const estimates = estimateMatches(tokens);
+  if (!rezepte && !rezErr && !rezLoading) startRecipeSearch();
+  const recipes = recipeMatches(tokens).slice(0, 12);
+  return `${recent.length ? `<section class="group"><div class="grouphead"><span class="grouptitle">Schon eingetragen</span></div><div class="card">${recent.map(historySearchRow).join('')}</div></section>` : ''}
+    ${comboList(d, ml, q)}${mine.length ? `<section class="group"><div class="grouphead"><span class="grouptitle">Unsere Lebensmittel</span></div><div class="card">${mine.map(f => quickRow(f, d, ml)).join('')}</div></section>` : ''}
+    ${recipes.length ? `<section class="group"><div class="grouphead"><span class="grouptitle">Rezepte</span></div><div class="card">${recipes.map(x => recipeSearchRow(x, d, ml)).join('')}</div></section>`
+      : rezErr ? '<button class="dashed" data-act="recipeSearchRetry">Rezepte erneut laden</button>'
+        : !rezepte ? '<p class="hint">Rezepte werden geladen …</p>' : ''}
+    ${drinks.length ? `<section class="group"><div class="grouphead"><span class="grouptitle">Getränke</span></div><div class="card">${drinks.map(f => foodRow(f, d, ml)).join('')}</div></section>` : ''}
     <section class="group"><div class="grouphead"><span class="grouptitle">Bundeslebensmittelschlüssel</span></div>
       ${!BLS ? '<div class="card"><div class="empty">Lebensmittel werden geladen …</div></div>' : bls.length ? `<div class="card">${bls.map(f => foodRow(f, d, ml)).join('')}</div>` : '<div class="card"><div class="empty">Nichts gefunden</div></div>'}</section>
     <section class="group"><div class="grouphead"><span class="grouptitle">Markenprodukte (Open Food Facts)</span></div>
@@ -1028,6 +1078,7 @@ function addResults(d, ml) {
         : q.length < 3 ? '<div class="card"><div class="empty">Ab 3 Buchstaben wird hier mitgesucht</div></div>'
         : `<button class="dashed" data-act="offSearch">${I.search} ${offErr ? 'Nochmal versuchen' : `„${esc(q)}“ bei Open Food Facts suchen`}</button>`}
       ${offErr ? `<p class="hint">${esc(offErr)}</p>` : ''}</section>
+    ${estimates.length ? `<section class="group"><div class="grouphead"><span class="grouptitle">Gericht-Schätzwerte</span></div><div class="card">${estimates.map(([g, i]) => `<button class="row food estrow" data-act="searchEstimate" data-i="${i}"><span class="listtext"><span class="fname">${esc(g[0])}</span></span><span class="chev">${I.chev}</span></button>`).join('')}</div></section>` : ''}
     <a class="dashed" href="#/lebensmittel/neu/${d}/${ml}">${I.plus} „${esc(q)}“ als eigenes Lebensmittel anlegen</a>`;
 }
 /* Mahlzeit-Walze: vorherige und nächste Mahlzeit blass sichtbar, wischen oder antippen */
@@ -1059,7 +1110,7 @@ function vAdd(d, ml) {
     ${miniBar(d)}
     <header class="top">${topBar(dayHref(d))}
       <div class="titlerow"><h1>Eintragen</h1>${mealSelect(ml, 'addMeal')}</div>
-      <form class="addform" data-act="search" role="search">${I.search}<input id="q" type="search" placeholder="Lebensmittel suchen" value="${esc(searchText)}" autocomplete="off" autocorrect="off" enterkeyhint="search"></form>
+      <form class="addform" data-act="search" role="search">${I.search}<input id="q" type="search" placeholder="Lebensmittel und Gerichte suchen" value="${esc(searchText)}" autocomplete="off" autocorrect="off" enterkeyhint="search"></form>
       <div class="tools four"><a class="tool" href="#/scan/${d}/${ml}">${I.barcode}Strichcode</a><a class="tool" href="#/schaetzen/${d}/${ml}">${I.dish}Schätzen</a><a class="tool" href="#/rezepte/${d}/${ml}">${I.book}Rezept</a><a class="tool" href="#/lebensmittel/neu/${d}/${ml}">${I.own}Eigenes</a></div>
     </header>
     <main class="content" id="results">${addResults(d, ml)}</main>
@@ -1412,7 +1463,7 @@ const combosOf = () => Object.values((view.combos || {}).alle || {});
 const comboVals = (c, fac = 1) => sumVals(c.items.map(it => ({ ...it, g: it.g * fac })));
 function comboList(d, ml, q) {
   let list = combosOf();
-  if (q) { const toks = norm(q).split(' ').filter(Boolean); list = list.filter(c => toks.every(t => norm(c.name).includes(t))); }
+  if (q) { const toks = norm(q).split(' ').filter(Boolean); list = list.filter(c => matchesSearch(c.name, toks)); }
   const cs = myComboStats(), sc = c => { const x = cs[c.id] || {}; return ((x.byMeal || {})[ml] || 0) * 3 + (x.used || 0); }; // Reihenfolge nach eigener Nutzung der aktiven Person
   list.sort((a, b) => sc(b) - sc(a) || a.name.localeCompare(b.name, 'de'));
   if (!list.length && q) return '';
@@ -1514,16 +1565,28 @@ function vCombos() {
 }
 
 /* ---------- Rezepte aus der Rezepte-App (nur lesen) ---------- */
-let rezepte = null, rezErr = '', rezQ = '', rz = null;
-async function loadRezepte() {
-  const r = await dbxDownload('/rezepte.json');
-  const all = r && r.data && r.data.recipes ? Object.values(r.data.recipes) : [];
-  rezepte = all.filter(x => x && x.kind !== 'notiz' && Array.isArray(x.ingredients) && x.ingredients.some(t => !/:\s*$/.test(t))).sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'));
+let rezepte = null, rezLoading = null, rezErr = '', rezQ = '', rz = null;
+function loadRezepte() {
+  if (!rezLoading) rezLoading = dbxDownload('/rezepte.json').then(r => {
+    const all = r && r.data && r.data.recipes ? Object.values(r.data.recipes) : [];
+    rezepte = all.filter(x => x && x.kind !== 'notiz' && Array.isArray(x.ingredients) && x.ingredients.some(t => !/:\s*$/.test(t))).sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'));
+  }).finally(() => { rezLoading = null; });
+  return rezLoading;
+}
+function startRecipeSearch() {
+  rezErr = '';
+  loadRezepte().catch(e => { rezErr = e.message || 'Rezepte konnten nicht geladen werden'; }).then(refreshResults);
+}
+function recipeMatches(tokens) {
+  return (rezepte || []).filter(x => matchesSearch(x.name, tokens));
+}
+function recipeSearchRow(x, d, ml) {
+  return `<a class="row food" href="#/rezept/${d}/${ml}/${encodeURIComponent(x.id)}"><span class="listtext"><span class="fname">${esc(x.name)}</span><span class="liststat">${x.serves ? 'für ' + esc(x.serves) + ' · ' : ''}${x.ingredients.filter(t => !/:\s*$/.test(t)).length} Zutaten</span></span><span class="chev">${I.chev}</span></a>`;
 }
 function rezListHtml(d, ml) {
-  const toks = norm(rezQ).split(' ').filter(Boolean), list = (rezepte || []).filter(x => toks.every(t => norm(x.name).includes(t)));
+  const list = recipeMatches(norm(rezQ).split(' ').filter(Boolean));
   return rezErr ? `<div class="card"><div class="empty">Die Rezepte konnten nicht geladen werden: ${esc(rezErr)}</div></div>` : !rezepte ? '<div class="card"><div class="empty">Rezepte werden geladen …</div></div>'
-      : list.length ? `<div class="card">${list.map(x => `<a class="row food" href="#/rezept/${d}/${ml}/${encodeURIComponent(x.id)}"><span class="listtext"><span class="fname">${esc(x.name)}</span><span class="liststat">${x.serves ? 'für ' + esc(x.serves) + ' · ' : ''}${x.ingredients.filter(t => !/:\s*$/.test(t)).length} Zutaten</span></span><span class="chev">${I.chev}</span></a>`).join('')}</div>`
+      : list.length ? `<div class="card">${list.map(x => recipeSearchRow(x, d, ml)).join('')}</div>`
       : '<div class="card"><div class="empty">Kein Rezept gefunden</div></div>';
 }
 function vRezepte(d, ml) {
@@ -1755,8 +1818,11 @@ function estVals(g) {
   const ff = f * fs, k = (kcal + (ff - f) * 9) * sz;
   return { name: g[0], n: [k, p * sz, ff * sz, c * sz, s * sz, fib * sz, salt * sz, 0] };
 }
+function estimateMatches(tokens) {
+  return GERICHTE.map((g, i) => [g, i]).filter(([g]) => matchesSearch(g[0], tokens));
+}
 function estListHtml() {
-  const toks = norm(est.q).split(' ').filter(Boolean), list = GERICHTE.map((g, i) => [g, i]).filter(([g]) => toks.every(t => norm(g[0]).includes(t)));
+  const list = estimateMatches(norm(est.q).split(' ').filter(Boolean));
   return list.map(([g, i]) => { const v = estVals(g); return `<button class="row food estrow ${est.i === i ? 'sel' : ''}" data-act="estPick" data-i="${i}"><span class="listtext"><span class="fname">${esc(g[0])}</span><span class="liststat">Fett ${fmtK(v.n[2])} g · Zucker ${fmtK(v.n[4])} g</span></span><span class="kcal">≈ ${fmtK(v.n[0])}</span></button>`; }).join('') || '<div class="empty">Nichts gefunden. Nimm „Nur kcal“ oder such im Bundeslebensmittelschlüssel, dort gibt es viele Fertiggerichte.</div>';
 }
 function vEstimate(d, ml) {
@@ -2123,6 +2189,16 @@ document.addEventListener('click', async e => {
     case 'font': lsSet('font.' + who(), +b.dataset.z); render(); break;
     case 'whoNext': { analysePick={context:'',key:''}; labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; lsSet('who', nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
     case 'tab': lsSet('tab', id); refreshResults(); break;
+    case 'recipeSearchRetry': startRecipeSearch(); refreshResults(); break;
+    case 'historySearchAdd':
+      if (r.v === 'add' && repeatHistoryEntry(r.d, r.ml, b.dataset.day, id, b.dataset.group === '1')) {
+        searchText = ''; offRes = null; location.hash = dayHref(r.d);
+      }
+      break;
+    case 'searchEstimate':
+      est = { q: searchText.trim(), i: +b.dataset.i, size: 1, style: 1 };
+      location.hash = `#/schaetzen/${r.d}/${r.ml}`;
+      break;
     case 'drinkType': lsSet('drinkType', id); document.querySelectorAll('.dtype').forEach(x => x.classList.toggle('on', x === b)); break;
     case 'comboAdd': { const c = ((view.combos || {}).alle || {})[id]; if (c && comboEnter(c, r.d, r.ml)) { searchText = ''; location.hash = dayHref(r.d); } break; }
     case 'comboPick': { const f = foodAny(id); if (!combo || !f) break; const a2 = lastAmount({ ...f, n: nOf(f) });
