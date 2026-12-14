@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 57;
+const APP_VERSION = 57.1;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1743,8 +1743,37 @@ function ingCandidates(name, cur) {
   searchBls(name).slice(0, 6).forEach(f => ids.push(f.id));
   return [...new Set(ids)].map(id => foodAny(id)).filter(Boolean);
 }
+// Portwerte bleiben von der optionalen, editierbaren Zutatenrechnung getrennt.
+function recipePortion(x, count) {
+  const p = x?.nutrition?.port, basis = x?.nutritionBasis;
+  if (!p || x.nutritionMethod === 'filtrate' || !Number.isFinite(count) || count <= 0) return null;
+  if (basis && (x.serves !== basis.serves || JSON.stringify(x.ingredients) !== JSON.stringify(basis.ingredients))) return null;
+  const keys = ['kcal','e','f','kh'];
+  if (!keys.every(k => Number.isFinite(p[k]) && p[k] >= 0)) return null;
+  const n = [p.kcal,p.e,p.f,p.kh,null,p.b ?? null,null,null].map(v=>v === null ? null : v*count);
+  return n.every(v=>v===null || Number.isFinite(v) && v>=0) ? n : null;
+}
+
+function portionCount(value) {
+  const clean=String(value ?? '').trim().replace(',', '.');
+  return /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(clean) ? Number(clean) : NaN;
+}
+function recipePortionView(x,d,ml) {
+  const back=topBar('#/rezepte/'+d+'/'+ml);
+  const title='<header class="top">'+back+'<div class="titlerow"><h1 class="foodtitle">'+esc(x.name)+'</h1>'+mealSelect(amtMeal || ml,'amtMeal')+'</div></header>';
+  const screen=body=>'<div class="screen">'+miniBar(d)+title+'<main class="content" id="rezept"><section class="card"><div class="field">'+body+'</div></section></main></div>';
+  if (x.nutritionMethod==='filtrate') return screen('Abgesiebtes Gericht. Ein Teil der Zutaten bleibt im Sieb. Für die Flüssigkeit liegen keine verlässlichen Nährwerte vor.');
+  if (rz.fromIngredients || !recipePortion(x,1)) return '';
+  const row=recipePortion(x,1).map((v,i)=>v==null ? '' : fmtG(v)+' '+['kcal','g Eiweiß','g Fett','g Kohlenhydrate','','g Ballaststoffe'][i]).filter(Boolean).join(' · ');
+  return screen('<b>Schätzung je Portion</b><p>'+esc(row)+'</p><small>Zucker, Salz und Wasser sowie fehlende Ballaststoffe werden nicht erfasst.</small>'+
+    '<label for="rzPortions">Portionen</label><input id="rzPortions" type="text" inputmode="decimal" value="'+esc(rz.countText ?? '1')+'">'+
+    '<button type="button" class="primary" data-act="rzPortEnter">Portionswerte eintragen</button>'+
+    '<button type="button" class="secondary" data-act="rzIngredients">Aus Zutaten neu berechnen</button>');
+}
+
 function rzInit(d, ml, rid) {
-  const key = d + '/' + ml + '/' + rid; if (rz && rz.key === key) return rz;
+  const key = d + '/' + ml + '/' + rid;
+  if (rz && rz.key === key && rz.owner === who() && rezepte?.includes(rz.recipe)) return rz;
   const x = (rezepte || []).find(y => y.id === rid); if (!x) return null;
   const map = view.ingMap || {};
   const rows = x.ingredients.filter(t => !/:\s*$/.test(t)).map(t => {
@@ -1755,7 +1784,7 @@ function rzInit(d, ml, rid) {
     return { ...p, key: k, food: fid || '', g };
   });
   const pg = num((view.ingMap || {})['#stueck:' + rid]); // gemerktes Stückgewicht für dieses Rezept
-  rz = { key, rid, name: x.name, serves: num(x.serves) || 1, rows, pieceG: pg > 0 ? pg : 0 };
+  rz = { key, rid, recipe:x, owner:who(), name: x.name, serves: num(x.serves) || 1, rows, pieceG: pg > 0 ? pg : 0 };
   if (rz.pieceG) rz.serves = Math.max(0.5, Math.round(rzTotalG() / rz.pieceG * 10) / 10);
   return rz;
 }
@@ -1778,6 +1807,8 @@ function vRezept(d, ml, rid) {
   if (!rezepte && !rezErr) { loadRezepte().then(render).catch(e => { rezErr = e.message; render(); }); return `<div class="screen"><div class="login"><p class="sub">Rezepte werden geladen …</p></div></div>`; }
   if (!BLS) { loadBls().then(render); return `<div class="screen"><div class="login"><p class="sub">Lebensmittel werden geladen …</p></div></div>`; }
   const R = rzInit(d, ml, rid); if (!R) return vMissing('#/rezepte/' + d + '/' + ml);
+  const directView=recipePortionView(R.recipe,d,ml);
+  if (directView) return directView;
   if (R.eat == null) R.eat = 1;
   return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/rezepte/' + d + '/' + ml)}<div class="titlerow"><h1 class="foodtitle">${esc(R.name)}</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div>
       <div class="sub">Tipp auf eine Zuordnung, um sie zu ändern. Die App merkt sich das.</div></header>
@@ -2213,6 +2244,20 @@ document.addEventListener('click', async e => {
     case 'rzStep': if (rz) { rz.eat = Math.max(0.5, (rz.eatG > 0 ? 1 : rz.eat || 1) + (rz.eatG > 0 ? 0 : +b.dataset.d)); rz.eatG = 0; const g = $('#rzeg'), q = $('#rzeq'); if (g) g.value = ''; if (q) q.value = fmtG(rz.eat); const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); } break;
     case 'rzOpen': if (rz) { const i = +b.dataset.i, o = $('#rzs'); if (o) o.remove(); rz.pick = rz.pick === i ? null : i; rz.pq = null; render(); const el = $('#rzs'); if (el) { el.focus(); el.select(); } } break;
     case 'rzSel': if (rz) { const o = $('#rzs'); if (o) o.remove(); const x = rz.rows[+b.dataset.i]; x.food = b.dataset.id; const f = x.food ? foodAny(x.food) : null; if (f && !x.g) x.g = Math.round(ingGrams(x, f)); rz.pick = null; rz.pq = null; render(); } break;
+    case 'rzIngredients':
+      if (rz && rz.recipe.nutritionMethod !== 'filtrate') { rz.fromIngredients=true; render(); }
+      break;
+    case 'rzPortEnter': {
+      const count = portionCount($('#rzPortions')?.value);
+      const n = recipePortion(rz?.recipe,count);
+      if (!n || !rz || rz.key !== r.d+'/'+r.ml+'/'+r.id || rz.owner !== who() || !rezepte?.includes(rz.recipe)) {
+        toast('Rezept und Portionszahl prüfen'); break;
+      }
+      const name = rz.name + ' · ' + count.toLocaleString('de-DE',{maximumFractionDigits:8}) + ' Port.';
+      commit({t:'add',p:who(),day:r.d,e:{id:uid(),meal:amtMeal || r.ml,food:null,name,g:null,n,est:true}},true);
+      rz=null;location.hash=dayHref(r.d);
+      toast(fmtK(n[0])+' kcal eingetragen');break;
+    }
     case 'rzEnter': {
       if (!rz) break; const ok = rz.rows.filter(x => x.food && x.g > 0), fr = rzFrac();
       if (!ok.length || !(fr > 0)) { toast(ok.length ? 'Bitte eine Menge wählen' : 'Bitte mindestens eine Zutat zuordnen'); break; }
@@ -2344,6 +2389,7 @@ document.addEventListener('input', e => {
   if (t.id === 'rs' && rz) { rz.serves = Math.max(0.5, num(t.value) || 1); rz.pieceG = 0; const pg = $('#rpg'); if (pg) { pg.value = ''; pg.placeholder = fmtG(Math.round(rzTotalG() / rz.serves)); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.id === 'rpg' && rz) { const g = num(t.value); if (g > 0) { rz.pieceG = g; rz.serves = Math.max(0.5, Math.round(rzTotalG() / g * 10) / 10); const rs = $('#rs'); if (rs) rs.value = fmtG(rz.serves); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.id === 'rzeg' && rz) { rz.eatG = num(t.value); const q = $('#rzeq'); if (q && rz.eatG > 0) q.value = ''; const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
+  if (t.id === 'rzPortions' && rz) rz.countText=t.value;
   if (t.id === 'rzeq' && rz) { const v = num(t.value); if (v > 0) { rz.eat = v; rz.eatG = 0; const g = $('#rzeg'); if (g) g.value = ''; } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.id === 'rzs' && rz) { rz.pq = t.value; const el = $('#rzres'); if (el) { const tmp = document.createElement('div'); tmp.innerHTML = rzPickHtml(+t.dataset.i); el.innerHTML = tmp.querySelector('#rzres').innerHTML; } }
   if (t.classList && t.classList.contains('rzg') && rz) { rz.rows[+t.dataset.i].g = num(t.value); if (rz.pieceG) { rz.serves = Math.max(0.5, Math.round(rzTotalG() / rz.pieceG * 10) / 10); const rs = $('#rs'); if (rs) rs.value = fmtG(rz.serves); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
@@ -2464,13 +2510,14 @@ async function boot() {
   if (!connected()) store.status = 'off';
   persist(); view = computeView();
   render();
-  sync(); checkUpdate(); refreshHealth(); setTimeout(scheduleStatus, 6000);
+  sync().then(refreshHealth); checkUpdate(); setTimeout(scheduleStatus, 6000); // Erst die synchronisierten Profile verwenden.
   if (connected()) setTimeout(() => loadBls().catch(() => {}), 1200); // vorab laden, damit die Suche sofort antwortet
 }
 let lastDay = dkey();
 window.addEventListener('hashchange', () => { analysePick={context:'',key:''}; labelJob=null; closeEanScan(); { const rr = route(); if (rr.v === 'add' && rr.grp) addGrp = { d: rr.d, grp: rr.grp }; else if (!['add', 'amount', 'scan', 'food'].includes(rr.v)) addGrp = null; if (rr.v !== 'group') grpDelAsk = false; }
   const r = route(), prev = lastRouteKey ? JSON.parse(lastRouteKey) : {};
   if (!['amount', 'entry', 'quick', 'combo', 'estimate', 'foto'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id) { amt = null; amtMeal = null; amtDay = null; }
+  if (r.v !== 'rezept') rz=null;
   if (r.v !== 'food') foodDel = false;
   if (r.v !== 'foto' && foto.key) foto = {busy:false,img:'',res:null,rows:null,err:''};
   if (r.v === 'foods' || r.v === 'amount' || r.v === 'entry') foodBack = location.hash;
