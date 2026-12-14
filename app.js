@@ -1997,6 +1997,30 @@ function ingCandidates(name, cur) {
   searchBls(name).slice(0, 6).forEach(f => ids.push(f.id));
   return [...new Set(ids)].map(id => foodAny(id)).filter(Boolean);
 }
+// Portwerte bleiben von der optionalen, editierbaren Zutatenrechnung getrennt.
+function recipePortion(x, count) {
+  const p = x?.nutrition?.port, basis = x?.nutritionBasis;
+  if (!p || x.nutritionMethod === 'filtrate' || !Number.isFinite(count) || count <= 0) return null;
+  if (basis && (x.serves !== basis.serves || JSON.stringify(x.ingredients) !== JSON.stringify(basis.ingredients))) return null;
+  const keys = ['kcal','e','f','kh'];
+  if (!keys.every(k => Number.isFinite(p[k]) && p[k] >= 0)) return null;
+  const n = [p.kcal,p.e,p.f,p.kh,null,p.b ?? null,null,null].map(v=>v === null ? null : v*count);
+  return n.every(v=>v===null || Number.isFinite(v) && v>=0) ? n : null;
+}
+function recipePortionView(x,d,ml) {
+  const back = topBar('#/rezepte/' + d + '/' + ml);
+  const title = '<header class="top">'+back+mealSelect(amtMeal || ml,'amtMeal')+'<h1 class="foodtitle">'+esc(x.name)+'</h1></header>';
+  const screen = body => '<div class="screen">'+title+'<main class="content"><section class="card"><div class="field">'+body+'</div></section></main></div>';
+  if (x.nutritionMethod === 'filtrate') return screen('Abgesiebtes Gericht. Die Zutaten bleiben im Sieb teilweise zurück. Ohne verlässliche Werte für die Flüssigkeit ist kein Eintrag möglich.');
+  const n = recipePortion(x,1);
+  if (!n || rz.fromIngredients) return '';
+  const row = ['kcal','g Eiweiß','g Fett','g Kohlenhydrate',null,'g Ballaststoffe'].map((u,i)=>u && n[i]!=null ? fmtG(n[i])+' '+u : '').filter(Boolean).join(' · ');
+  return screen('<p>Schätzung je Portion</p><p>'+esc(row)+'</p><p>Zucker, Salz und Wasser sowie fehlende Ballaststoffe werden nicht erfasst.</p>'+
+    '<label for="rzPortions">Portionen</label><input id="rzPortions" type="number" step="any" min="0.01" required value="1">'+
+    '<button class="primary" data-act="rzPortEnter">Portionswerte eintragen</button>'+
+    '<button class="secondary" data-act="rzIngredients">Aus Zutaten neu berechnen</button>');
+}
+
 function rzInit(d, ml, rid) {
   const key = d + '/' + ml + '/' + rid; if (rz && rz.key === key) return rz;
   const x = (rezepte || []).find(y => y.id === rid); if (!x) return null;
@@ -2009,7 +2033,7 @@ function rzInit(d, ml, rid) {
     return { ...p, key: k, food: f?fid:'', g };
   });
   const pg = num((view.ingMap || {})['#stueck:' + rid]); // gemerktes Stückgewicht für dieses Rezept
-  rz = { key, rid, name: x.name, serves: num(x.serves) || 1, rows, pieceG: pg > 0 ? pg : 0 };
+  rz = { key, rid, recipe:x, name: x.name, serves: num(x.serves) || 1, rows, pieceG: pg > 0 ? pg : 0 };
   if (rz.pieceG) rz.serves = Math.max(0.5, rzTotalG() / rz.pieceG);
   return rz;
 }
@@ -2032,6 +2056,8 @@ function vRezept(d, ml, rid) {
   if (!rezepte && !rezErr) { loadRezepte().then(render).catch(e => { rezErr = e.message; render(); }); return `<div class="screen"><div class="login"><p class="sub">Rezepte werden geladen …</p></div></div>`; }
   if (!BLS) { loadBls().then(render); return `<div class="screen"><div class="login"><p class="sub">Lebensmittel werden geladen …</p></div></div>`; }
   const R = rzInit(d, ml, rid); if (!R) return vMissing('#/rezepte/' + d + '/' + ml);
+  const portionView = recipePortionView(R.recipe,d,ml);
+  if (portionView) return portionView;
   if (R.eat == null) R.eat = 1;
   return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/rezepte/' + d + '/' + ml)}<div class="titlerow"><h1 class="foodtitle">${esc(R.name)}</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div>
       <div class="sub">Tipp auf eine Zuordnung, um sie zu ändern. Die App merkt sich das.</div></header>
@@ -2471,8 +2497,8 @@ let lastTap={};
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, r = route();
-  if(['saveEntry','fotoEnter','rzEnter','rzTake','comboSave','comboEnter'].includes(a)&&$('input:invalid')){$('input:invalid').reportValidity();return;}
-  if(['addEntry','quickAdd','quickSave','comboAdd','historySearchAdd','drink','likeYesterday','estEnter','fotoEnter','rzEnter'].includes(a)){
+  if(['saveEntry','fotoEnter','rzPortEnter','rzEnter','rzTake','comboSave','comboEnter'].includes(a)&&$('input:invalid')){$('input:invalid').reportValidity();return;}
+  if(['addEntry','quickAdd','quickSave','comboAdd','historySearchAdd','drink','likeYesterday','estEnter','fotoEnter','rzPortEnter','rzEnter'].includes(a)){
     const key=[who(),a,id,location.hash,b.dataset.ml,b.dataset.meal].join('/');
     if(lastTap.key===key&&performance.now()-lastTap.time<450){e.preventDefault();return;}
     lastTap={key,time:performance.now()};
@@ -2513,6 +2539,15 @@ document.addEventListener('click', async e => {
     case 'rzStep': if (rz) { rz.eat = Math.max(0.5, (rz.eatG > 0 ? 1 : rz.eat || 1) + (rz.eatG > 0 ? 0 : +b.dataset.d)); rz.eatG = 0; const g = $('#rzeg'), q = $('#rzeq'); if (g) g.value = ''; if (q) q.value = fmtG(rz.eat); const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); } break;
     case 'rzOpen': if (rz) { const i = +b.dataset.i, o = $('#rzs'); if (o) o.remove(); rz.pick = rz.pick === i ? null : i; rz.pq = null; render(); const el = $('#rzs'); if (el) { el.focus(); el.select(); } } break;
     case 'rzSel': if (rz) { const o = $('#rzs'); if (o) o.remove(); const x = rz.rows[+b.dataset.i]; x.food = b.dataset.id; const f = x.food ? foodAny(x.food) : null; if (f && !x.g) x.g = ingGrams(x, f); rz.pick = null; rz.pq = null; render(); } break;
+    case 'rzIngredients':
+      if (rz && rz.recipe.nutritionMethod !== 'filtrate') { rz.fromIngredients=true; render(); }
+      break;
+    case 'rzPortEnter': {
+      const count = $('#rzPortions')?.valueAsNumber, n = recipePortion(rz?.recipe,count);
+      if (!n || !rz || rz.key !== r.d+'/'+r.ml+'/'+r.id) { toast('Portionsangaben prüfen'); break; }
+      addEstimate(r.d, amtMeal || r.ml, rz.name+' · '+fmtG(count)+' Port.', n);
+      rz=null; location.hash=dayHref(r.d); break;
+    }
     case 'rzEnter': {
       if (!rz) break; const ok = rz.rows.filter(x => x.food && x.g > 0), fr = rzFrac();
       if (!ok.length || !(fr > 0)) { toast(ok.length ? 'Bitte eine Menge wählen' : 'Bitte mindestens eine Zutat zuordnen'); break; }
