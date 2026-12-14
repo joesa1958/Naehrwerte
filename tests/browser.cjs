@@ -1,0 +1,55 @@
+const {webkit}=require('playwright'),fs=require('node:fs'),path=require('node:path');
+const assert=require('node:assert/strict');
+const sample=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'data/naehrwerte.beispiel.json')));
+const entry=(id='test',kcal=100)=>({id,meal:'mittag',name:'Probe',unit:'g',g:100,n:[kcal,2,4,10,5,1,.04,70]});
+const add=(id='test',p='alpha',day='2024-01-02')=>({t:'add',day,p,e:entry(id)});
+module.exports=async function run(title,test,initial={}){
+ const b=await webkit.launch(),ctx=await b.newContext({locale:'de-DE',timezoneId:'Europe/Berlin',viewport:{width:390,height:844}});
+ let count=0;
+ try{
+ const errors=[],state={doc:sample(),rev:1,puts:[],health:{},...initial};
+ const url='https://gutessen.invalid/';
+ await ctx.route('**/*',async r=>{
+  const request=r.request(),u=new URL(request.url()),a=JSON.parse(request.headers()['dropbox-api-arg']||'{}');
+  const reply=(json,status=200,headers={})=>r.fulfill({json,status,headers});
+  if(u.origin+'/'===url){
+    const f=u.pathname==='/'?'index.html':u.pathname.slice(1);
+    if(!/^[a-z0-9._-]+$/.test(f)||!fs.existsSync(path.join(__dirname,'..',f)))return r.abort();
+    return r.fulfill({path:path.join(__dirname,'..',f)});
+  }
+  if(u.hostname==='api.dropboxapi.com')return reply({account_id:'test-account',access_token:'local',expires_in:3600});
+  if(u.hostname!=='content.dropboxapi.com')return r.abort();
+  const head={'Dropbox-API-Result':JSON.stringify({rev:'r'+state.rev,server_modified:new Date().toISOString()}),'Access-Control-Expose-Headers':'Dropbox-API-Result'};
+  if(u.pathname.endsWith('/download')){
+    if(state.offline)return r.abort();
+    if(a.path in state.health)return r.fulfill({body:state.health[a.path],headers:head});
+    return a.path==='/naehrwerte.json'&&state.doc?reply(state.doc,200,head):reply({error_summary:'path/not_found/'},409);
+  }
+  if(!u.pathname.endsWith('/upload'))return r.abort();
+  const doc=JSON.parse(request.postData());state.puts.push({a,doc});
+  if(a.path==='/naehrwerte.json'){
+    if(state.offline)return r.abort();
+    if(state.conflict||!a.strict_conflict||(state.doc?a.mode.update!=='r'+state.rev:a.mode['.tag']!=='add'))return reply({},409);
+    state.doc=doc;state.rev++;
+    if(state.drop){state.drop=false;return r.abort();}
+  }
+  return reply({rev:'r'+state.rev});
+ });
+ await ctx.addInitScript(seed=>{
+   if(!localStorage.getItem('seed')){
+    localStorage.setItem('seed','1');
+    for(const [k,v] of Object.entries(seed))localStorage.setItem('naehrwerte.'+k,JSON.stringify(v));
+   }
+   const real=window.fetch;window.fetch=async(u,o)=>{if(o?.body instanceof Blob)o.body=await o.body.text();return real(u,o)};
+ },{refresh:'mock',who:'alpha',...initial.seed});
+ const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(5000);
+ const ev=(fn,v)=>p.evaluate(fn,v);
+ const go=async h=>{await p.goto(url+'#/'+h);await p.waitForTimeout(70)};
+ const ready=()=>p.waitForFunction(()=>typeof writer!=='undefined'&&writer&&!syncing&&['ok','err','offline'].includes(store.status));
+ const check=(name,v,expected=true)=>{assert.deepStrictEqual(v,expected,name+' · '+JSON.stringify(v));count++;console.log('OK',name)};
+ await p.goto(url);await ready();
+ await test({p,ctx,state,check,go,ev,ready,entry,add,sample,url});
+ check('Keine Skriptfehler',errors,[]);
+ console.log(title,count,'bestanden');
+ }finally{await b.close()}
+};

@@ -2,3 +2,6 @@
 
 ## Stufe 0 · Referenz
 main und referenz-v57-07fadb7 zeigen auf 07fadb7feb9323802d5af34b95900bacab510f97. Der Entwicklungszweig beginnt auf dem Dokumentationscommit a0b70c0. Die 37 Übergabeprüfungen laufen mit synthetischen Profilen, WebKit und lokalem Server. Der Testadapter liest Blob-Inhalte und prüft das erwartete Revisionsargument. Keine reale Kontoanmeldung.
+
+## Stufe 1 · Lokaler Bestand, Profile und Sicherungen
+Ein atomarer Speicherwert ersetzt die vier voneinander abhängigen Einzelwerte. V57-Aufträge werden zuerst übernommen, anschließend zusammen mit der Basis gesichert. Eine Web-Locks-Sperre erlaubt nur ein schreibendes Fenster. Abgelaufene Anmeldung behält die Warteschlange, entfernt aber lokale Zugänge und Health-Cache. Geschützte Sicherung mit AES-GCM und eigener Passphrase, Prüfung alter JSON-Exporte und kontrollierte Wiederherstellung. Health wird beim Start nach dem Tagebuch geladen.

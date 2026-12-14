@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 57;
+const APP_VERSION = 58;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -117,7 +117,7 @@ const NUTS = [
 ];
 const nut = k => NUTS.find(x => x.k === k);
 const ANALYSE_ORDER = ['kcal', 'f', 'c', 'sugar', 'fiber', 'p', 'salt', 'fluid']; // wie auf der Nährwerttabelle
-const HOME_ORDER = ANALYSE_ORDER; // Startseite ebenfalls klassisch (Wunsch Jörg)
+const HOME_ORDER = ANALYSE_ORDER; // Startseite ebenfalls klassisch
 /* Ampel für Obergrenzen: bis 80 % grün, bis 90 gelb, bis 100 orange, bis 115 rot, darüber dunkelrot */
 const AMPEL = [[80, 'ok', '#6FB26A'], [90, 'warn', '#E5C04B'], [100, 'near', '#F0A35E'], [115, 'over', '#E0675A'], [Infinity, 'way', '#9E2419']];
 const AMPEL_STD = [80, 90, 100, 115];
@@ -200,8 +200,8 @@ const blsFood = id => { const b = BLS && BLS.byId[id]; return b ? { id, name: b.
    food: { id, name, brand, ean, n:[8 Werte] je 100, unit:'g'|'ml', portions:[{n,g}], src, fav, used, last, lastG, lastU, byMeal:{meal:n}, hidden }
    eintrag: { id, meal, food, name, g, u (Einheit), q (Anzahl), n:[…] je 100 (bei g == null absolut), est (geschätzt), unit } */
 const DEFAULT_PEOPLE = [
-  { id: 'joerg', name: 'Jörg', profile: { sex: 'm', born: 1965, cm: 178, kg: 80, pal: 1.4, deficit: 15, targetKg: 0 }, custom: {} },
-  { id: 'anne', name: 'Anne', profile: { sex: 'w', born: 1965, cm: 166, kg: 65, pal: 1.4, deficit: 15, targetKg: 0 }, custom: {} }
+  { id: 'profil-a', name: 'Profil A', profile: { sex: 'm', born: 1965, cm: 178, kg: 80, pal: 1.4, deficit: 15, targetKg: 0 }, custom: {} },
+  { id: 'profil-b', name: 'Profil B', profile: { sex: 'w', born: 1965, cm: 166, kg: 65, pal: 1.4, deficit: 15, targetKg: 0 }, custom: {} }
 ];
 function ensureDoc(doc) {
   doc = doc && typeof doc === 'object' ? doc : {};
@@ -210,7 +210,7 @@ function ensureDoc(doc) {
     const def = DEFAULT_PEOPLE.find(x => x.id === p.id) || DEFAULT_PEOPLE[0];
     p.profile = Object.assign({}, def.profile, p.profile || {});
     if (!p.custom || typeof p.custom !== 'object') p.custom = {};
-    delete p.goals; // Version 1: feste Ziele, jetzt berechnet
+    // Historische Zielangaben unverändert mitführen.
   });
   for (const k of ['foods', 'log', 'weight', 'pause', 'combos', 'ingMap']) if (!doc[k] || typeof doc[k] !== 'object') doc[k] = {};
   // Mahlzeiten sind gemeinsam (früher je Person): alles unter combos.alle zusammenführen
@@ -357,29 +357,106 @@ function applyOp(doc, op) {
     case 'profile': { const p = doc.people.find(x => x.id === op.p); if (p) { p.profile = { ...p.profile, ...op.profile }; p.custom = { ...op.custom }; } break; }
     case 'weight': { const W = doc.weight[op.p] || (doc.weight[op.p] = {}); if (op.kg) W[op.day] = op.kg; else delete W[op.day]; break; }
     case 'pause': { const P = doc.pause[op.p] || (doc.pause[op.p] = {}); if (op.on) P[op.day] = true; else delete P[op.day]; break; }
-    case 'replaceAll': { const d = ensureDoc(clone(op.doc)); Object.keys(doc).forEach(k => delete doc[k]); Object.assign(doc, d); break; }
+    case 'restore': { const d = ensureDoc(clone(op.doc)); Object.keys(doc).forEach(k => delete doc[k]); Object.assign(doc, d); break; }
   }
 }
 
-const store = {
-  base: ensureDoc(lsGet('base', null) || emptyDoc()),
-  rev: lsGet('rev', null),
-  pending: lsGet('pending', []),
-  lastSync: lsGet('lastSync', 0),
-  status: 'idle', error: ''
-};
-let view = computeView();
-function computeView() { const d = ensureDoc(clone(store.base)); store.pending.forEach(op => applyOp(d, op)); return d; }
-function persist() { lsSet('base', store.base); lsSet('rev', store.rev); lsSet('pending', store.pending); lsSet('lastSync', store.lastSync); }
-function commit(op, noRender) {
-  op.at = op.at || new Date().toISOString();
-  store.pending.push(op); persist(); view = computeView(); if (!noRender) render(); scheduleSync(); scheduleStatus();
+let writer=false, startupError='', selected=lsGet('who',''), memoryOnly=false;
+const who=()=>selected;
+function chooseProfile(id){
+  if(!person(id))return;
+  selected=id; lsSet('who',id);
+  combo=null; rz=null; searchText=''; addGrp=null; delAsk=false; dayDelAsk=false;
 }
-const who = () => lsGet('who', '');
-
+const store={base:emptyDoc(),rev:null,pending:[],owner:null,lastSync:0,status:'idle',error:''};
+let view=computeView();
+function computeView(){
+  const d=ensureDoc(clone(store.base));
+  store.pending.forEach(op=>applyOp(d,op));
+  return d;
+}
+function persist(){
+  if(!writer || startupError)return false;
+  try{
+    Journal.write(localStorage,LS,store);
+    memoryOnly=false;
+    document.getElementById('diskError')?.remove();
+    return true;
+  }catch{
+    memoryOnly=true;
+    if(!$('#diskError'))document.body.insertAdjacentHTML('beforeend',
+      '<aside id="diskError" role="alert" style="position:fixed;inset:0 0 auto;z-index:20000;background:#902020;color:white;padding:18px">Speicherfehler. Fenster offen lassen! <button data-act="backup">Sicherung</button> <button data-act="retryDisk">Erneut sichern</button></aside>');
+    return false;
+  }
+}
+function commit(op,noRender){
+  if(!writer || startupError || !connected())throw Error('Keine aktive Schreibsitzung.');
+  if(op.p && op.p!==who())throw Error('Profil hat gewechselt.');
+  op.at=op.at||new Date().toISOString();
+  store.pending.push(op);
+  view=computeView();
+  persist();
+  if(!noRender)render();
+  scheduleSync();
+}
+function loadLocal(){
+  const data=Journal.read(localStorage,LS);
+  Object.assign(store,data,{base:data.base?ensureDoc(data.base):emptyDoc()});
+  view=Journal.validate(computeView());
+  if(!persist())return;
+  // Erst nach erfolgreicher Übernahme die veralteten Einzelwerte entfernen.
+  for(const key of ['base','pending','lastSync','rev'])lsDel(key);
+}
+function downloadJson(data,file){
+  const u=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  const link=document.createElement('a'); link.href=u;link.download=file;
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+}
+function passwordForBackup(create){
+  return new Promise(resolve=>{
+    const d=document.createElement('dialog');
+    d.innerHTML='<form method="dialog"><p>Passwort der Sicherung (mindestens 12 Zeichen)</p><input required minlength="12" type="password" autocomplete="off">'+
+      (create?'<p>Zur Kontrolle wiederholen. Passwort getrennt aufbewahren.</p><input required minlength="12" type="password" autocomplete="off">':'')+
+      '<p><button value="ok">Weiter</button> <button formnovalidate value="cancel">Abbrechen</button></p></form>';
+    document.body.append(d);
+    d.onclose=()=>{const [a,b]=d.querySelectorAll('input');d.remove();
+      if(b&&a.value!==b.value){toast('Passwörter stimmen nicht überein');resolve(null);}
+      else resolve(d.returnValue==='ok'?a.value:null);};
+    d.showModal();
+  });
+}
+async function backup(){
+  const password=await passwordForBackup(true);
+  if(!password)return false;
+  const snapshot=JSON.stringify(view);
+  const sealed=await Journal.seal(JSON.parse(snapshot),password,store.owner);
+  if(JSON.stringify(await Journal.open(sealed,password,store.owner))!==snapshot)throw Error('Sicherung nicht lesbar');
+  downloadJson(sealed,'GutEssen-'+Date.now()+'.json');
+  return snapshot;
+}
+async function restoreFile(file){
+  if(!file)return;
+  if(syncing || store.pending.length || memoryOnly || !store.owner)throw Error('Erst alle offenen Änderungen abgleichen.');
+  const rev=store.missing?null:store.rev,owner=store.owner,original=JSON.stringify(view);
+  const raw=JSON.parse(await file.text());
+  const password=raw.gutessen?await passwordForBackup(false):'';
+  if(password===null)return;
+  const doc=await Journal.open(raw,password,owner);
+  const signature=d=>d.people.map(p=>p.id).sort().join('/');
+  if(store.rev && signature(doc)!==signature(view))throw Error('Die Profile stimmen nicht überein.');
+  const summary=doc.people.map(p=>p.name+' · '+Object.values(doc.log[p.id]||{}).flat().length+' Einträge').join('\n');
+  if(!confirm('Geprüfte Datei für beide Profile\n'+summary+'\nAktuellen Stand zuvor verschlüsselt sichern?'))return;
+  if(await backup()!==original || !confirm('Sicherung heruntergeladen und aufbewahrt? Gesamtes gemeinsames Tagebuch durch diese Datei ersetzen?'))return;
+  if(owner!==store.owner||!connected()||syncing||memoryOnly||store.pending.length||rev!==(store.missing?null:store.rev)||original!==JSON.stringify(view))throw Error('Stand geändert. Wiederherstellung erneut prüfen.');
+  const remote=await dbxDownload();
+  if((remote?.rev||null)!==rev || syncing || store.pending.length || rev!==(store.missing?null:store.rev) || owner!==store.owner)throw Error('Dropbox-Stand geändert. Bitte abgleichen.');
+  if(store.missing)store.rev=null;
+  commit({t:'restore',doc,expected:rev});
+  await sync(true);
+}
 /* ---------- Dropbox ---------- */
 const auth = { refresh: lsGet('refresh', null), access: null, exp: 0 };
-const connected = () => !!auth.refresh;
+const connected = () => writer && !startupError && !!auth.refresh;
 const redirectUri = () => location.origin + location.pathname;
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 function b64url(buf) { return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
@@ -418,24 +495,66 @@ async function finishLogin(code) {
   const params = { grant_type: 'authorization_code', code: code.trim(), code_verifier: verifier };
   if (lsGet('withRedirect', false)) params.redirect_uri = redirectUri();
   const j = await tokenRequest(params);
+  if(!j.refresh_token)throw Error('Dropbox-Anmeldung unvollständig.');
+  await bindAccount(j,true);
+  localStorage.setItem(LS+'refresh',JSON.stringify(j.refresh_token));
   auth.refresh = j.refresh_token; auth.access = j.access_token; auth.exp = Date.now() + (j.expires_in - 60) * 1000;
   lsSet('refresh', auth.refresh); lsDel('verifier'); lsDel('withRedirect');
 }
-function logout() {
-  auth.refresh = null; auth.access = null; lsDel('refresh'); store.status = 'off';
-  ['base', 'rev', 'pending', 'lastSync'].forEach(lsDel); // nichts von euren Daten auf dem Gerät zurücklassen
-  store.base = emptyDoc(); store.rev = null; store.pending = [];
-  view = computeView(); render();
+function forgetCaches(){
+  for(const k of Object.keys(health))delete health[k];
+  for(const k of ['health','gutessenToken','verifier','withRedirect','who'])lsDel(k);
+  selected=''; gutessenToken=''; clearTimeout(statusT); statusLast=''; healthAt=0;
+  foto={busy:false,img:'',res:null,rows:null,err:''};labelJob=null;combo=null;rz=null;amt=null;
 }
-async function accessToken() {
-  if (auth.access && Date.now() < auth.exp) return auth.access;
-  try {
-    const j = await tokenRequest({ grant_type: 'refresh_token', refresh_token: auth.refresh });
-    auth.access = j.access_token; auth.exp = Date.now() + (j.expires_in - 60) * 1000; return auth.access;
-  } catch (e) {
-    if (e.code === 'invalid_grant') { logout(); throw new Error('Dropbox-Anmeldung abgelaufen – bitte neu verbinden.'); }
-    throw e;
+let session=0,renewal=null;
+function logout(expired=false){
+  if(!expired && (syncing||memoryOnly||store.pending.length)){
+    toast('Offene Änderungen zuerst sichern und abgleichen.');return false;
   }
+  session++; renewal=null; clearTimeout(syncTimer);
+  auth.refresh=null; auth.access=null;lsDel('refresh');store.status='off';
+  forgetCaches();
+  if(!expired){
+    for(const k of ['journal','base','rev','pending','lastSync'])lsDel(k);
+    location.replace(location.pathname);return true;
+  }
+  render();return true;
+}
+async function bindAccount(j,interactive=false){
+  let id=j.account_id;
+  if(!id){
+    const r=await fetch('https://api.dropboxapi.com/2/users/get_current_account',{method:'POST',headers:{Authorization:'Bearer '+j.access_token}});
+    if(r.ok)id=(await r.json()).account_id;
+  }
+  if(!id)throw Error('Dropbox-Konto konnte nicht bestätigt werden.');
+  if(store.owner && store.owner!==id)throw Error('Anderes Dropbox-Konto. Bitte das ursprüngliche Konto verwenden.');
+  if(interactive && !store.owner && (store.rev||store.pending.length)){
+    const r=await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',
+      headers:{Authorization:'Bearer '+j.access_token,'Dropbox-API-Arg':dbxArg({path:DATA_PATH})}});
+    if(!r.ok||!store.rev||JSON.parse(r.headers.get('Dropbox-API-Result')||'{}').rev!==store.rev)
+      throw Error('V57-Konto nicht eindeutig zuordenbar. Lokale Sicherung behalten.');
+  }
+  store.owner=id;
+  if(!persist())throw Error('Kontozuordnung konnte nicht gesichert werden.');
+}
+async function accessToken(){
+  if(auth.access && Date.now()<auth.exp)return auth.access;
+  if(!connected())throw Error('Erneut anmelden.');
+  if(renewal)return renewal;
+  const stamp=session;
+  renewal=(async()=>{
+    try{
+      const j=await tokenRequest({grant_type:'refresh_token',refresh_token:auth.refresh});
+      if(stamp!==session)throw Error('Anmeldung geändert');
+      await bindAccount(j);
+      auth.access=j.access_token;auth.exp=Date.now()+(j.expires_in-60)*1000;return auth.access;
+    } catch(e){
+      if(e.code==='invalid_grant' && session===stamp){logout(true);throw Error('Anmeldung abgelaufen. Offene Einträge bleiben lokal.');}
+      throw e;
+    } finally {if(stamp===session)renewal=null;}
+  })();
+  return renewal;
 }
 const dbxArg = o => JSON.stringify(o).replace(/[\u007f-￿]/g, c => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4));
 async function dbxDownload(path = DATA_PATH) {
@@ -447,7 +566,10 @@ async function dbxDownload(path = DATA_PATH) {
   const metaHdr = r.headers.get('Dropbox-API-Result');
   const data = await r.json();
   let rev = metaHdr ? JSON.parse(metaHdr).rev : null;
-  if (!rev) { const m = await dbxApi('files/get_metadata', { path }).catch(() => null); if (m) rev = m.rev; }
+  if(path===DATA_PATH){
+    if(!rev)throw Error('Dateiversion fehlt. Erneut abrufen.');
+    Journal.validate(data);
+  }
   return { data, rev };
 }
 async function dbxApi(ep, body) {
@@ -475,6 +597,7 @@ async function dbxUpload(doc, rev) {
 let syncTimer = null, syncing = null, syncAgain = false;
 function scheduleSync() { if (!connected()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(), 900); }
 async function sync(manual) {
+  if (memoryOnly&&!persist())return;
   if (!connected()) { if (manual) { toast('Noch nicht mit Dropbox verbunden'); location.hash = '#/einstellungen'; } return; }
   if (syncing) { syncAgain = true; return syncing; }
   store.status = 'busy'; renderStatus();
@@ -484,14 +607,17 @@ async function sync(manual) {
         const sent = store.pending.length;
         if (!sent) {
           const remote = await dbxDownload();
-          if (remote) { if (remote.rev !== store.rev) { store.base = ensureDoc(remote.data); store.rev = remote.rev; } }
-          else { const up = await dbxUpload(computeView(), null); if (up.conflict) continue; store.base = computeView(); store.rev = up.rev; }
+          if (remote) { store.missing=false; if (remote.rev !== store.rev) { store.base = ensureDoc(remote.data); store.rev = remote.rev; } }
+          else {store.missing=true;throw Error('Datei fehlt – bitte Wiederherstellung prüfen.');}
           break;
         }
-        const up = await dbxUpload(computeView(), store.rev);
+        await accessToken();
+        if(!store.rev && store.pending[0]?.t!=='restore')throw Error('Lokale Einträge gesichert. Dropbox-Datei prüfen.');
+        if(store.pending[0]?.t==='restore' && store.pending[0].expected!==store.rev)throw Error('Wiederherstellung blockiert.');
+        const up = await dbxUpload(Journal.validate(computeView()), store.rev);
         if (up.conflict) { // jemand anderes hat gespeichert: neu laden, eigene Änderungen darauf anwenden
           const remote = await dbxDownload();
-          if (remote) { store.base = ensureDoc(remote.data); store.rev = remote.rev; } else store.rev = null;
+          if (remote) { store.base = ensureDoc(remote.data); store.rev = remote.rev; } else throw Error('Datei fehlt.');
           continue;
         }
         store.base = clone(store.base); store.pending.slice(0, sent).forEach(op => applyOp(store.base, op));
@@ -513,6 +639,7 @@ async function sync(manual) {
 }
 const typing = () => !!document.querySelector('input:focus,textarea:focus,select:focus');
 function statusInfo() {
+  if(memoryOnly)return {cls:'err',text:'Speichern fehlgeschlagen – bitte sichern'};
   if (!connected()) return { cls: '', text: 'Nicht mit Dropbox verbunden – hier einrichten' };
   if (store.status === 'busy') return { cls: 'busy', text: 'Wird abgeglichen …' };
   if (store.status === 'offline') return { cls: 'busy', text: 'Offline – Änderungen werden später gespeichert' };
@@ -1343,6 +1470,7 @@ function vLogin() {
   return `<div class="screen"><div class="login">
     <img src="apple-touch-icon.png?v=${APP_VERSION}" alt="" style="width:96px;height:96px;border-radius:22px">
     <h2 style="margin:0;font-size:28px">${APP_NAME}</h2>
+    ${store.pending.length?'<p>Offene Einträge bleiben auf diesem Gerät. Mit demselben Konto anmelden.</p><button class="secondary" data-act="backup">Lokal sichern</button>':''}
     <p class="sub" style="max-width:320px">Das Tagebuch liegt in eurer Dropbox. Ohne Verbindung wird nichts angezeigt.</p>
     <a class="primary" data-act="login" href="${esc(loginHref(!isStandalone()))}" ${isStandalone() ? 'target="_blank" rel="noopener"' : ''} style="max-width:340px">Verbindung zur Dropbox herstellen</a>
     ${code ? `<form class="field" data-act="code" style="width:100%;max-width:340px;border:0;padding:0"><label for="code">Nach der Anmeldung zeigt Dropbox einen Code. Kopieren und hier einfügen:</label>
@@ -1387,7 +1515,10 @@ function vSettings() {
           <div class="btnrow"><button class="secondary" data-act="keySave">Speichern</button>${gutessenToken ? '<button class="secondary danger" data-act="keyDel">Entfernen</button>' : ''}</div></div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Sicherung</span></div>
         <div class="card"><div class="para">Dropbox hebt frühere Versionen von <b>naehrwerte.json</b> auf. Zusätzlich als Datei sichern:</div>
-          <div class="btnrow"><button class="secondary" data-act="export">Exportieren</button></div></div></section>
+          <div class="btnrow"><button class="secondary" data-act="backup">Verschlüsselt sichern</button><button class="secondary" data-act="restoreFile">Wiederherstellen</button></div>
+          <input type="file" id="restoreInput" accept=".json,application/json" hidden>
+          <div class="para">Sicherung umfasst beide Profile. Passwort getrennt aufbewahren. Alte JSON-Exporte sind ebenfalls lesbar.</div>
+          <div class="btnrow"><button class="secondary" data-act="export">JSON exportieren (unverschlüsselt)</button></div></div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Quellen</span></div>
         <div class="card"><div class="para">Lebensmittel: <b>Bundeslebensmittelschlüssel (BLS) 4.0</b>, Max Rubner-Institut, Lizenz CC BY 4.0 (DOI 10.25826/Data20251217-134202-0).<br>
           Markenprodukte: <b>Open Food Facts</b> (openfoodfacts.org), Datenbank unter Open Database License (ODbL).<br>
@@ -1429,6 +1560,7 @@ const FONT_SIZES = [[1, 'Normal'], [1.15, 'Groß'], [1.3, 'Sehr groß']];
 const fontZoom = () => num(lsGet('font.' + who(), 1)) || 1;
 function applyFont() { const z = fontZoom(); document.body.style.zoom = z === 1 ? '' : String(z); }
 function render() {
+  if(!writer || startupError)return;
   applyFont();
   const r = route(), key = JSON.stringify(r);
   if (r.v === 'scan' && key === lastRouteKey && $('#scanvideo')) { renderStatus(); return; } // Kamera nicht unterbrechen
@@ -2073,7 +2205,7 @@ function scheduleStatus() {
   }, 4000);
 }
 function vShortcuts() {
-  const id = esc(who() || 'joerg'), dir = '/Apps/Wohnmobil-Checkliste/';
+  const id = esc(who() || 'profil-a'), dir = '/Apps/Wohnmobil-Checkliste/';
   return `<div class="screen">${miniBar(dkey())}<header class="top">${topBar('#/einstellungen')}<h1>Kurzbefehle</h1></header>
     <main class="content guide">
       <section class="group"><div class="grouphead"><span class="grouptitle">1 · Apple Health: aktive Energie und Gewicht</span></div><div class="card"><div class="para">
@@ -2100,7 +2232,7 @@ function vShortcuts() {
         <li>Nicht abtippen, sondern einsetzen: In der Leiste über der Tastatur auf <b>Variable auswählen</b> tippen, dann auf den Baustein mit der <b>Aktivitätsenergie</b> tippen. Es erscheint ein blaues Feld „Health-Messungen“.</li>
         <li>Zeilenumbruch (Return), dann <b>Gewicht: </b> schreiben.</li>
         <li>Wieder <b>Variable auswählen</b> → diesmal den Baustein mit dem <b>Gewicht</b> antippen.</li></ol>
-        <p class="hint">Die Datei sieht dann etwa so aus: „Energie: 0.27 0.53 … Gewicht: 99.501“. Das ist richtig so.</p>
+        <p class="hint">Beispiel mit erfundenen Zahlen · Energie: 100 kcal, Gewicht: 70 kg.</p>
         <p class="gstep"><b>E · In Dropbox sichern</b></p>
         <ol><li>Baustein <b>Datei sichern</b> hinzufügen (Suchfeld: „sichern“).</li>
         <li>Auf den Pfeil <b>›</b> im Baustein tippen. <b>Fragen, wo gesichert werden soll</b> ausschalten.</li>
@@ -2185,9 +2317,9 @@ document.addEventListener('click', async e => {
     case 'analysePick': { const r=route(); if(r.v==='analyse'){analysePick=toggleAnalyse(analysePick,id,who()+'/'+r.d);render();} break; }
     case 'refresh': sync(true); break;
     case 'logout': logout(); break;
-    case 'who': analysePick={context:'',key:''}; labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; lsSet('who', id); render(); break;
+    case 'who': analysePick={context:'',key:''}; labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; chooseProfile(id); render(); break;
     case 'font': lsSet('font.' + who(), +b.dataset.z); render(); break;
-    case 'whoNext': { analysePick={context:'',key:''}; labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; lsSet('who', nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
+    case 'whoNext': { analysePick={context:'',key:''}; labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; chooseProfile(nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
     case 'tab': lsSet('tab', id); refreshResults(); break;
     case 'recipeSearchRetry': startRecipeSearch(); refreshResults(); break;
     case 'historySearchAdd':
@@ -2322,6 +2454,9 @@ document.addEventListener('click', async e => {
     case 'foodDel': foodDel = true; render(); break;
     case 'foodDelNo': foodDel = false; render(); break;
     case 'foodDelYes': foodDel = false; commit({ t: 'delFood', id }, true); toast('Entfernt'); location.hash = '#/lebensmittel'; break;
+    case 'retryDisk': if(persist())sync(true);break;
+    case 'backup': backup().catch(err=>alert(err.message));break;
+    case 'restoreFile': $('#restoreInput').click();break;
     case 'export': {
       const blob = new Blob([JSON.stringify(view, null, 1)], { type: 'application/json' });
       const u = URL.createObjectURL(blob), x = document.createElement('a');
@@ -2366,6 +2501,10 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('change', e => {
+  if(e.target.id==='restoreInput'){
+    const file=e.target.files[0];e.target.value='';
+    restoreFile(file).catch(err=>alert('Wiederherstellung gestoppt. Passwort und Datei prüfen. '+err.message));return;
+  }
   if (e.target.id === 'grpq' || e.target.id === 'grpg') { const r = route(), items = r.v === 'group' ? grpEntries(r.d, r.id) : []; const v = num(e.target.value);
     if (items.length && v > 0) { const k = e.target.id === 'grpq' ? v / (items[0].grpQ || 1) : v / (items.reduce((a, x) => a + (x.g || 0), 0) || v); e.target.defaultValue = e.target.value; grpScale(r.d, r.id, k); } }
   const t = e.target, a = t.dataset.act;
@@ -2448,7 +2587,7 @@ async function checkUpdate() {
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     const j = await r.json();
-    if (j.v > APP_VERSION && !typing()) location.replace(location.pathname + '?u=' + j.v + location.hash);
+    if (writer && !startupError && !memoryOnly && !syncing && !store.pending.length && j.v > APP_VERSION && !typing()) location.replace(location.pathname + '?u=' + j.v + location.hash);
   } catch (e) {}
 }
 let healthAt = 0;
@@ -2462,9 +2601,8 @@ async function boot() {
     history.replaceState(null, '', location.pathname + '#/einstellungen'); toast('Anmeldung abgebrochen');
   } else if (q.get('u')) history.replaceState(null, '', location.pathname + location.hash);
   if (!connected()) store.status = 'off';
-  persist(); view = computeView();
   render();
-  sync(); checkUpdate(); refreshHealth(); setTimeout(scheduleStatus, 6000);
+  await sync(); checkUpdate(); refreshHealth(); setTimeout(scheduleStatus, 6000);
   if (connected()) setTimeout(() => loadBls().catch(() => {}), 1200); // vorab laden, damit die Suche sofort antwortet
 }
 let lastDay = dkey();
@@ -2483,4 +2621,18 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('online', () => sync());
 setInterval(() => { if (document.visibilityState === 'visible' && connected() && !typing()) sync(); }, 30000);
-boot();
+function blockedScreen(message){
+  startupError=message;
+  $('#app').innerHTML='<main class="login"><h2>GutEssen</h2><p>'+esc(message)+'</p><button class="secondary" onclick="location.reload()">Erneut öffnen</button></main>';
+}
+async function startWriter(lock){
+  if(!lock){blockedScreen('GutEssen ist bereits geöffnet. Bitte das andere Fenster verwenden oder schließen.');return;}
+  writer=true;
+  try { loadLocal(); await boot(); }
+  catch(e){blockedScreen('Start gestoppt. Lokale Daten behalten. '+e.message);}
+  await new Promise(resolve=>window.addEventListener('pagehide',()=>{writer=false;session++;resolve();},{once:true}));
+}
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+if(navigator.locks)navigator.locks.request(LS+'writer',{ifAvailable:true},startWriter).catch(e=>blockedScreen(e.message));
+else blockedScreen('Der Browser unterstützt keine sichere Fenstersperre. Bitte einen aktuellen Browser verwenden.');
+

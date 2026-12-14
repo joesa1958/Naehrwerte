@@ -92,7 +92,6 @@ async function mockNetwork(page, { connected = true } = {}) {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await mockNetwork(page);
   await page.goto(url); await page.waitForTimeout(3500);
-  await page.evaluate(()=>loadHealth());
   const body = await page.textContent('body');
   ok('Heute-Seite lädt Beispieldaten aus der (Attrappen-)Dropbox', /Frühstück/.test(body) && /Hafer Flocken/.test(body));
   await shot(page, '02-heute');
