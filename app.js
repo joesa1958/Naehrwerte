@@ -33,7 +33,7 @@ const fmtQ = q => q===.5?'½':q%1===.5?Math.floor(q)+'½':Number(q.toFixed(5)).t
 const dkey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const dparse = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 const dadd = (k, n) => { const d = dparse(k); d.setDate(d.getDate() + n); return dkey(d); };
-const isDay = k => /^\d{4}-\d{2}-\d{2}$/.test(k || '');
+const isDay = k=>Journal.validDay(k);
 function dayLabel(k) {
   const t = dkey();
   if (k === t) return 'Heute';
@@ -221,13 +221,13 @@ const emptyDoc = () => ensureDoc({});
 const food = id => (view.foods[id] && !view.foods[id].hidden ? view.foods[id] : null) || blsFood(id) || null;
 const person = (id = who()) => view.people.find(p => p.id === id) || null;
 const dayEntries = (k, p = who()) => ((view.log[p] || {})[k] || []);
-const isPause = (k, p = who()) => !!((view.pause[p] || {})[k]);
+const isPause = (k,p=who())=>!!view.pause[p]?.[k] && !dayEntries(k,p).length;
 /* ---------- Ziele ----------
    Grundumsatz nach Mifflin-St Jeor; Ziel = Grundumsatz × PAL × (1 − Unterdeckung), nie unter Grundumsatz bzw. 1.500 (m) / 1.200 (w) kcal. */
 function currentKg(p) {
   const W = view.weight[p.id] || {}, last = Object.keys(W).sort().pop();
   const h = healthOf(p.id);
-  if (h && h.weightKg && (!last || (h.weightDate || '') >= last)) return num(h.weightKg);
+  if (h && h.weightKg && (!last || (h.weightDate || '') > last)) return num(h.weightKg);
   return last ? num(W[last]) : num(p.profile.kg);
 }
 function goalsOf(p = person()) {
@@ -243,37 +243,75 @@ function forecast(p = person()) {
 /* Apple Health: ein Kurzbefehl schreibt /naehrwerte-health-<person>.txt („Energie: 523 kcal“ / „Gewicht: 82,3 kg“); alte Form .json { date, activeKcal, weightKg, weightDate } geht weiter */
 const health = lsGet('health', {});
 const healthOf = pid => health[pid] || null;
-async function loadHealth() {
-  for (const p of view.people) {
-    try {
-      const t = await dbxDownloadText('/naehrwerte-health-' + p.id + '.txt'); // einfacher Kurzbefehl: zwei Zeilen Text
-      if (t) { health[p.id] = healthFromText(t.text, t.modified); continue; }
-      const r = await dbxDownload('/naehrwerte-health-' + p.id + '.json'); // alte Form (JSON)
-      if (r && r.data) health[p.id] = { ...r.data, src: 'json' };
-    } catch (e) {}
-  }
-  lsSet('health', health);
-}
 async function dbxDownloadText(path) {
   const r = await fetch('https://content.dropboxapi.com/2/files/download', { method: 'POST', headers: { Authorization: 'Bearer ' + await accessToken(), 'Dropbox-API-Arg': dbxArg({ path }) } });
-  if (r.status === 409) return null; if (!r.ok) throw new Error('Dropbox HTTP ' + r.status);
+  if (r.status === 409 && (await r.text()).includes('not_found')) return null; if (!r.ok) throw new Error('Dropbox HTTP ' + r.status);
   let meta = null; try { meta = JSON.parse(r.headers.get('Dropbox-API-Result') || 'null'); } catch (e) {}
   const text = await r.text();
-  if (!meta || !meta.server_modified) meta = await dbxApi('files/get_metadata', { path }).catch(() => null);
-  return { text, modified: meta && meta.server_modified ? new Date(meta.server_modified) : new Date() };
+
+  return { text, modified: meta && meta.server_modified ? new Date(meta.server_modified) : null };
 }
 // Zahl aus Kurzbefehl-Text: „1.234,5 kcal“, „82,3 kg“, „523 kcal“
 const deNum = t => { let x = (String(t).match(/\d[\d.,]*/) || [''])[0]; if (/,/.test(x)) x = x.replace(/\./g, '').replace(',', '.'); return parseFloat(x) || 0; }; // Kurzbefehle schreiben Punkt als Komma: „99.501“ = 99,501
-function healthFromText(text, when) {
-  const raw = String(text || '').replace(/\r/g, '').trim(), d = dkey(when);
-  if (raw[0] === '{') { try { return { ...JSON.parse(raw), raw: raw.slice(0, 300), src: 'txt' }; } catch (e) {} }
-  const t = raw.replace(/\u00a0|\u202f/g, ' '), gi = t.search(/gewicht/i);
-  // Energie-Teil: alle Zahlen zusammenzählen (der Kurzbefehl kann viele einzelne Messungen liefern); Gewicht: erste Zahl
-  const ePart = gi >= 0 ? t.slice(0, gi) : t, wPart = gi >= 0 ? t.slice(gi) : '';
-  const nums = x => (x.match(/\d[\d.,]*/g) || []).map(deNum);
-  const kcal = nums(ePart.replace(/^[^:\n]*energie[^:\n]*:?/i, '')).reduce((a, b) => a + b, 0);
-  const kg = nums(wPart)[0] || 0;
-  return { date: d, activeKcal: Math.round(kcal), weightKg: kg > 20 && kg < 400 ? Math.round(kg * 10) / 10 : 0, weightDate: d, raw: raw.slice(0, 300), src: 'txt' };
+const healthWarning={};
+let healthRequest=0;
+function healthJson(obj,pid){
+  if(!obj||!Journal.validDay(obj.date)||obj.date>dkey() ||
+    (obj.person!=null&&obj.person!==pid)||(obj.profileId!=null&&obj.profileId!==pid) ||
+    (obj.energyUnit!=null&&obj.energyUnit!=='kcal')||(obj.weightUnit!=null&&obj.weightUnit!=='kg'))
+    throw Error('Datum, Person oder Einheit prüfen');
+  if(obj.v!=null&&![1,2].includes(obj.v))throw Error('Unbekannte Health-Version');
+  if(obj.v===2&&(!pid||obj.profileId!==pid||obj.energyUnit!=='kcal'||obj.weightUnit!=='kg'||
+     !Number.isFinite(Date.parse(obj.createdAt)) || !Number.isFinite(Date.parse(obj.measuredAt)) ||
+     dkey(new Date(obj.measuredAt))!==obj.date || Date.parse(obj.createdAt)<Date.parse(obj.measuredAt) ||
+     (obj.weightKg && !obj.weightDate)))throw Error('Unvollständige Messzeit');
+  const activeKcal=decimal(obj.activeKcal),weightKg=decimal(obj.weightKg)??0,weightDate=obj.weightDate||obj.date;
+  if(!Number.isFinite(activeKcal)||activeKcal>50000||!Number.isFinite(weightKg)||
+     (weightKg!==0&&(weightKg<=20||weightKg>=400||!Journal.validDay(weightDate)||weightDate>obj.date)))
+    throw Error('Messwerte prüfen');
+  return {date:obj.date,activeKcal,weightKg,weightDate,src:'json',measuredAt:obj.measuredAt||''};
+}
+function healthFromText(text,when,pid){
+  const t=String(text||'').trim().replace(/[\u00a0\u202f]/g,' ');
+  if(t.startsWith('{'))return healthJson(JSON.parse(t),pid);
+  if(!when||!Number.isFinite(+when))throw Error('Dateizeit fehlt');
+  const match=t.match(/^Energie\s*:\s*([\s\S]*?)(?:\s*Gewicht\s*:\s*([\s\S]*))?$/i);
+  if(!match)throw Error('Unvollständige Health-Datei');
+  const parse=(part,unit)=>{
+    const stripped=part.replace(new RegExp('([0-9])\\s*'+unit+'(?=\\s|$)','gi'),'$1');
+    return stripped.trim().split(/\s+/).map(s=>{
+      if(!/^(?:\d+(?:[.,]\d+)?|\d{1,3}(?:\.\d{3})+,\d+)$/.test(s))throw Error('Zahl oder Einheit prüfen');
+      return deNum(s);
+    });
+  };
+  if(/^\d{1,3}\.\d{3}\s*kcal$/i.test(match[1].trim()))throw Error('Mehrdeutige Energieangabe');
+  const values=parse(match[1],'kcal'),kg=match[2]?.trim()?parse(match[2],'kg'):[];
+  if(kg.length>1)throw Error('Mehrere Gewichtswerte');
+  const value=healthJson({date:dkey(when),activeKcal:Math.round(values.reduce((a,b)=>a+b,0)),weightKg:kg[0]},pid);
+  return {...value,src:'txt'};
+}
+async function loadHealth(){
+  const stamp=session,seq=++healthRequest;
+  if(!connected()||!store.owner)return;
+  for(const p of view.people){
+    const candidates=[],errors=[];
+    for(const ext of ['txt','json']){
+      try{
+        const r=await dbxDownloadText('/naehrwerte-health-'+p.id+'.'+ext);
+        if(r)candidates.push({...healthFromText(r.text,r.modified,p.id),uploaded:r.modified?.getTime()||0});
+      }catch(e){errors.push(e.message);}
+      if(stamp!==session||seq!==healthRequest||!connected())return;
+    }
+    const newest=candidates.sort((a,b)=>b.date.localeCompare(a.date)||b.uploaded-a.uploaded)[0],old=health[p.id];
+    if(newest&&(!old||newest.date>old.date||(newest.date===old.date&&newest.uploaded>=(old.uploaded||0)))){
+      if(old?.weightKg&&(!newest.weightKg||old.weightDate>newest.weightDate)){
+        newest.weightKg=old.weightKg;newest.weightDate=old.weightDate;
+      }
+      health[p.id]=newest;
+    }
+    healthWarning[p.id]=errors.length?'Import unvollständig. Datum, Einheit und Verbindung prüfen.':!newest&&old?'Keine aktuelle Datei. Letzter Stand bleibt erhalten.':'';
+  }
+  lsSet('health',health);scheduleStatus();
 }
 const activeToday = (pid, d) => { const h = healthOf(pid); return h && h.date === d ? num(h.activeKcal) : 0; };
 
@@ -300,6 +338,7 @@ function applyOp(doc, op) {
       Object.assign(e, op.patch);
       if (op.moveTo && op.moveTo !== op.day) {
         day.splice(day.indexOf(e), 1); if (!day.length) delete doc.log[op.p][op.day];
+        if(doc.pause[op.p])delete doc.pause[op.p][op.moveTo];
         const L = doc.log[op.p]; (L[op.moveTo] || (L[op.moveTo] = [])).push(e);
       }
       if (e.food && doc.foods[e.food] && e.g) { doc.foods[e.food].lastG = e.g; doc.foods[e.food].lastU = e.u || ''; }
@@ -326,7 +365,7 @@ function applyOp(doc, op) {
     case 'fav': if (doc.foods[op.id]) doc.foods[op.id].fav = !!op.on; else if (op.copy) doc.foods[op.id] = { ...clone(op.copy), fav: !!op.on }; break;
     case 'profile': { const p = doc.people.find(x => x.id === op.p); if (p) { p.profile = { ...p.profile, ...op.profile }; p.custom = { ...op.custom }; } break; }
     case 'weight': { const W = doc.weight[op.p] || (doc.weight[op.p] = {}); if (op.kg) W[op.day] = op.kg; else delete W[op.day]; break; }
-    case 'pause': { const P = doc.pause[op.p] || (doc.pause[op.p] = {}); if (op.on) P[op.day] = true; else delete P[op.day]; break; }
+    case 'pause': { const P = doc.pause[op.p] || (doc.pause[op.p] = {}); if (op.on && !doc.log[op.p]?.[op.day]?.length) P[op.day] = true; else delete P[op.day]; break; }
     case 'restore': { const d = ensureDoc(clone(op.doc)); Object.keys(doc).forEach(k => delete doc[k]); Object.assign(doc, d); break; }
   }
 }
@@ -335,7 +374,7 @@ let writer=false, startupError='', selected=lsGet('who',''), memoryOnly=false;
 const who=()=>selected;
 function chooseProfile(id){
   if(!person(id))return;
-  selected=id; lsSet('who',id);
+  selected=id; lsSet('who',id);scheduleStatus();
   combo=null; rz=null; searchText=''; addGrp=null; delAsk=false; dayDelAsk=false;
 }
 const store={base:emptyDoc(),rev:null,pending:[],owner:null,lastSync:0,status:'idle',error:''};
@@ -472,9 +511,10 @@ async function finishLogin(code) {
   lsSet('refresh', auth.refresh); lsDel('verifier'); lsDel('withRedirect');
 }
 function forgetCaches(){
-  for(const k of Object.keys(health))delete health[k];
+  healthRequest++;for(const k of Object.keys(health))delete health[k];
+  for(const k of Object.keys(healthWarning))delete healthWarning[k];
   for(const k of ['health','gutessenToken','verifier','withRedirect','who'])lsDel(k);
-  selected=''; gutessenToken=''; clearTimeout(statusT); statusLast=''; healthAt=0;
+  selected=''; gutessenToken=''; clearTimeout(statusT); statusLast.clear();statusErrors.clear(); healthAt=0;
   foto={busy:false,img:'',res:null,rows:null,err:''};labelJob=null;combo=null;rz=null;amt=null;
 }
 let session=0,renewal=null;
@@ -707,6 +747,7 @@ function statusInfo() {
   if (store.status === 'offline') return { cls: 'busy', text: 'Offline – Änderungen werden später gespeichert' };
   if (store.status === 'err') return { cls: 'err', text: 'Abgleich fehlgeschlagen – erneut versuchen' };
   if (store.pending.length) return { cls: 'busy', text: 'Änderungen noch nicht gespeichert' };
+  if(statusErrors.size)return {cls:'err',text:'Tagebuch synchron · Trinkstatus wird erneut gesendet'};
   return { cls: 'ok', text: 'Dropbox synchron' + (store.lastSync ? ' · ' + fmtTime(store.lastSync) : '') };
 }
 
@@ -1441,8 +1482,8 @@ function vFood(id, d, ml, ean) {
 /* ---------- Verlauf ---------- */
 const counts = (k, p = who()) => dayEntries(k, p).length > 0 && !isPause(k, p);
 function inGoal(k) { const g = goalsOf(), s = dayVals(k); return s.kcal <= g.kcal && s.sugar <= g.sugar; }
-function streak() {
-  let n = 0, k = dkey();
+function streak(end=dkey()) {
+  let n = 0, k = end;
   if (!counts(k) || !inGoal(k)) k = dadd(k, -1); // heute zählt erst mit, wenn schon gut
   for (let i = 0; i < 400; i++, k = dadd(k, -1)) {
     if (isPause(k) || !dayEntries(k).length) { if (isPause(k)) continue; break; }
@@ -1453,9 +1494,9 @@ function streak() {
 function vHistory(d) {
   const g = goalsOf(), end = d > dkey() ? dkey() : d, days = Array.from({ length: 7 }, (_, i) => dadd(end, i - 6));
   const sums = days.map(k => ({ k, s: dayVals(k), on: counts(k), pause: isPause(k) }));
-  const used = sums.filter(x => x.on), avg = used.length ? Object.fromEntries(['kcal', 'sugar', 'fiber', 'p', 'salt', 'fluid'].map(k => [k, used.reduce((a, x) => a + x.s[k], 0) / used.length])) : null;
+  const used = sums.filter(x => x.on), avg = used.length ? Object.fromEntries(ANALYSE_ORDER.map(k => [k, used.reduce((a, x) => a + x.s[k], 0) / used.length])) : null;
   const max = Math.max(g.kcal * SCALE, ...sums.map(x => x.s.kcal)) || 1;
-  const bal = used.reduce((a, x) => a + (g.kcal - x.s.kcal), 0), st = streak(), fc = forecast();
+  const bal = used.reduce((a, x) => a + (g.kcal - x.s.kcal), 0), st = streak(end), fc = forecast();
   return `<div class="screen">${miniBar(dkey())}
     <header class="top">${topBar('#/')}<h1>Verlauf</h1>
       <div class="daynav small"><a class="iconbtn" href="#/verlauf/${dadd(end, -7)}" aria-label="Woche davor">${I.back}</a><span class="sub">${dayShort(days[0])} – ${dayShort(days[6])}</span>
@@ -1471,7 +1512,7 @@ function vHistory(d) {
       <section class="card">
         <div class="kpis"><div><b>${used.length ? (bal >= 0 ? '−' : '+') + fmtK(Math.abs(bal)) : '–'}</b><span>kcal Bilanz der Woche</span></div><div><b>${st}</b><span>${st === 1 ? 'Tag' : 'Tage'} in Folge im Soll</span></div></div>
         ${avg ? `<div class="nutgrid">${nutGridInner(avg)}</div><p class="hint" style="padding:0 14px">Salz ${fmtG(avg.salt)} g · Flüssigkeit ${fmtG(avg.fluid)} l im Schnitt</p>
-          <p class="hint" style="padding:0 14px 12px">Durchschnitt aus ${used.length} ${used.length === 1 ? 'Tag' : 'Tagen'} mit Einträgen; Pausentage zählen nicht. „Im Soll“ heißt: Kalorien und Zucker nicht über dem Ziel.</p>` : '<div class="empty">Diese Woche noch nichts eingetragen</div>'}
+          <p class="hint" style="padding:0 14px 12px">Durchschnitt aus ${used.length} ${used.length === 1 ? 'Tag' : 'Tagen'} mit Einträgen; Pausentage zählen nicht. Vergleich mit heutigen Zielen. Auch reine Trinktage zählen. „Im Soll“ heißt: Kalorien und Zucker nicht über dem Ziel.</p>` : '<div class="empty">Diese Woche noch nichts eingetragen</div>'}
       </section>
       <a class="dashed" href="#/bericht/${d.slice(0, 7)}">${I.chart} Monatsbericht (zum Drucken oder als PDF)</a>
       <a class="dashed" href="#/protokoll/${dadd(d, -6)}/${d}">${I.book} Ernährungsprotokoll für einen Zeitraum (PDF)</a>
@@ -1586,7 +1627,7 @@ ${conn ? `<div class="btnrow"><button class="secondary" data-act="refresh">Jetzt
         </div>
         ${store.error && conn ? `<p class="hint">Letzter Fehler: ${esc(store.error)}</p>` : ''}</section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Apple Health</span></div>
-        <div class="card"><div class="para">${h ? `Zuletzt übernommen: aktive Energie ${fmtK(num(h.activeKcal))} kcal${h.weightKg ? ', Gewicht ' + esc(fmtG(num(h.weightKg))) + ' kg' : ''} (${esc(h.date || '')}).${h.raw != null && !num(h.activeKcal) && !num(h.weightKg) ? `<br><span class="hint">In der Datei naehrwerte-health-${esc(who())}.txt wurden keine Werte gefunden. Inhalt: „${esc(h.raw.slice(0, 120)) || 'leer'}“</span>` : ''}` : 'Noch keine Daten. Ein Kurzbefehl schreibt aktive Energie und Gewicht in die Dropbox-Datei <b>naehrwerte-health-' + esc(who()) + '.txt</b>.'}</div>
+        <div class="card"><div class="para">${esc(healthWarning[who()]||'')} ${h?.date&&h.date!==dkey()?'Letzter Stand ist nicht von heute. ':''}${h?.src==='txt'?'Datum nach Datei-Upload. ':''}${h ? `Zuletzt übernommen: aktive Energie ${fmtK(num(h.activeKcal))} kcal${h.weightKg ? ', Gewicht ' + esc(fmtG(num(h.weightKg))) + ' kg' : ''} (${esc(h.date || '')}).${h.raw != null && !num(h.activeKcal) && !num(h.weightKg) ? `<br><span class="hint">In der Datei naehrwerte-health-${esc(who())}.txt wurden keine Werte gefunden. Inhalt: „${esc(h.raw.slice(0, 120)) || 'leer'}“</span>` : ''}` : 'Noch keine Daten. Ein Kurzbefehl schreibt aktive Energie und Gewicht in die Dropbox-Datei <b>naehrwerte-health-' + esc(who()) + '.txt</b>.'}</div>
           <a class="row" href="#/kurzbefehle"><span class="label">Kurzbefehle einrichten (Health, Trink-Erinnerung)</span><span class="chev">${I.chev}</span></a></div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Foto-Schätzung (OpenAI)</span></div>
         <div class="card"><div class="para">${gutessenToken ? 'GutEssen-Zugang ist auf diesem Gerät eingerichtet.' : 'Einmal den separaten GutEssen-Zugang aus „Passwörter“ eintragen. Nicht den OpenAI-API-Schlüssel!'} Der OpenAI-Schlüssel bleibt im geschützten Worker. Foto und freiwillige Zusatzinfo werden zur Analyse übertragen.</div>
@@ -2062,9 +2103,9 @@ function addEstimate(d, ml, name, n) {
 // Nur der separate App-Zugangsschlüssel wird je Gerät lokal gehalten; OpenAI-Schlüssel bleibt serverseitig.
 const GUTESSEN_API = 'https://gutessen-api.blue-poetry-1592.workers.dev/analyse';
 let gutessenToken = lsGet('gutessenToken', '');
-async function dbxPutJson(path, obj) {
+async function dbxPutJson(path, obj, rev) {
   const r = await fetch('https://content.dropboxapi.com/2/files/upload', { method: 'POST',
-    headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': dbxArg({ path, mode: 'overwrite', autorename: false, mute: true }) },
+    headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': dbxArg({ path, mode: rev?{'.tag':'update',update:rev}:{'.tag':'add'}, strict_conflict:true, autorename:false, mute:true }) },
     body: new Blob([JSON.stringify(obj, null, 1)], { type: 'application/octet-stream' }) });
   if (!r.ok) throw new Error('Dropbox HTTP ' + r.status); return r.json();
 }
@@ -2233,7 +2274,7 @@ function vReport(mon) {
   const title = dparse(mon + '-01').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
   return `<div class="screen report"><header class="top noprint">${topBar('#/verlauf')}<div class="daynav"><a class="iconbtn" href="#/bericht/${prev}" aria-label="Monat davor">${I.back}</a><div class="daytitle"><h1>Bericht</h1><span>${esc(title)}</span></div>${mon < now ? `<a class="iconbtn" href="#/bericht/${next}" aria-label="Monat danach">${I.fwd}</a>` : '<span class="iconbtn"></span>'}</div></header>
     <main class="content">
-      <div class="printhead"><b>${esc(APP_NAME)} · ${esc(p.name)} · ${esc(title)}</b><span>Ziel je Tag: ${fmtK(g.kcal)} kcal, Fett ${fmtK(g.f)} g, KH ${fmtK(g.c)} g, Zucker ≤ ${fmtK(g.sugar)} g (Obst/Gemüse zählt halb), Ballaststoffe ≥ ${fmtK(g.fiber)} g, Eiweiß ≥ ${fmtK(g.p)} g, Salz ≤ ${fmtG(g.salt)} g, Flüssigkeit ${fmtG(g.fluid)} l</span></div>
+      <div class="printhead"><b>${esc(APP_NAME)} · ${esc(p.name)} · ${esc(title)}</b><span>Heutiges Ziel je Tag: ${fmtK(g.kcal)} kcal, Fett ${fmtK(g.f)} g, KH ${fmtK(g.c)} g, Zucker ≤ ${fmtK(g.sugar)} g (Obst/Gemüse zählt halb), Ballaststoffe ≥ ${fmtK(g.fiber)} g, Eiweiß ≥ ${fmtK(g.p)} g, Salz ≤ ${fmtG(g.salt)} g, Flüssigkeit ${fmtG(g.fluid)} l</span></div>
       <div class="kpis card"><div><b>${n}</b><span>Tage erfasst</span></div><div><b>${inSoll}</b><span>im Soll</span></div><div><b>${n ? fmtK(tot.kcal / n) : '–'}</b><span>kcal im Schnitt</span></div><div><b>${n ? fmtK(tot.sugar / n) : '–'}</b><span>Zucker g Schnitt</span></div></div>
       <div class="card tablewrap"><table class="rtable"><thead><tr><th>Tag</th><th>kcal</th><th>F</th><th>KH</th><th>Zu</th><th>Bal</th><th>Ew</th><th>Sa</th><th>l</th></tr></thead><tbody>
         ${rows.map(r => `<tr${r.empty ? ' class="empty"' : ''}><td>${esc(dparse(r.d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric' }))}</td>${r.empty ? `<td colspan="8">${r.pause ? 'Pause' : '–'}</td>` : keys.map(k => cell(k, r.s[k])).join('')}</tr>`).join('')}
@@ -2245,8 +2286,9 @@ function vReport(mon) {
 
 /* ---------- Ernährungsprotokoll für einen Zeitraum (alle Einträge, zum Drucken/als PDF) ---------- */
 function vProtocol(von, bis) {
-  bis = bis && bis <= dkey() ? bis : dkey(); von = von && von <= bis ? von : dadd(bis, -6);
-  const p = person(), g = goalsOf(p), days = []; for (let d = von; d <= bis && days.length < 400; d = dadd(d, 1)) days.push(d);
+  bis=isDay(bis)&&bis<=dkey()?bis:dkey();von=isDay(von)&&von<=bis?von:dadd(bis,-6);
+  if(von<dadd(bis,-3659))return '<main class="content"><a href="#/protokoll">Zeitraum neu wählen</a><p>Maximal 3.660 Tage je Bericht. Bitte den Zeitraum aufteilen.</p></main>';
+  const p = person(), g = goalsOf(p), days = []; for (let d = von; d <= bis; d = dadd(d, 1)) days.push(d);
   const num6 = v => `<td>${fmtK(v.kcal)}</td><td>${fmtG(v.f)}</td><td>${fmtG(v.c)}</td><td>${fmtG(v.sugar)}</td><td>${fmtG(v.fiber)}</td><td>${fmtG(v.p)}</td><td>${fmtG(v.salt)}</td>`;
   let n = 0; const tot = { kcal: 0, f: 0, c: 0, sugar: 0, fiber: 0, p: 0, salt: 0, fluid: 0 };
   const body = days.map(d => {
@@ -2262,7 +2304,7 @@ function vProtocol(von, bis) {
   return `<div class="screen report"><header class="top noprint">${topBar('#/verlauf')}<h1>Ernährungsprotokoll</h1>
       <div class="field three" style="padding:8px 0 0"><div><label for="pv">von</label><input type="date" id="pv" value="${von}" max="${dkey()}"></div><div><label for="pbis">bis</label><input type="date" id="pbis" value="${bis}" max="${dkey()}"></div><div style="align-self:end"><button class="secondary" data-act="protoGo" style="width:100%">Anzeigen</button></div></div></header>
     <main class="content">
-      <div class="printhead"><b>${esc(APP_NAME)} · Ernährungsprotokoll · ${esc(p.name)} · ${esc(title)}</b><span>Ziel je Tag: ${fmtK(g.kcal)} kcal, Fett ${fmtK(g.f)} g, KH ${fmtK(g.c)} g, Zucker ≤ ${fmtK(g.sugar)} g (Obst/Gemüse zählt halb), Ballaststoffe ≥ ${fmtK(g.fiber)} g, Eiweiß ≥ ${fmtK(g.p)} g, Salz ≤ ${fmtG(g.salt)} g, Flüssigkeit ${fmtG(g.fluid)} l</span></div>
+      <div class="printhead"><b>${esc(APP_NAME)} · Ernährungsprotokoll · ${esc(p.name)} · ${esc(title)}</b><span>Heutiges Ziel je Tag: ${fmtK(g.kcal)} kcal, Fett ${fmtK(g.f)} g, KH ${fmtK(g.c)} g, Zucker ≤ ${fmtK(g.sugar)} g (Obst/Gemüse zählt halb), Ballaststoffe ≥ ${fmtK(g.fiber)} g, Eiweiß ≥ ${fmtK(g.p)} g, Salz ≤ ${fmtG(g.salt)} g, Flüssigkeit ${fmtG(g.fluid)} l</span></div>
       <div class="card tablewrap"><table class="rtable ptable"><thead><tr><th>Was</th><th>kcal</th><th>Fett</th><th>KH</th><th>Zucker</th><th>Ballast.</th><th>Eiweiß</th><th>Salz</th></tr></thead><tbody>${body}
         ${n ? `<tr class="avg"><td>Schnitt je Tag (${n} ${n === 1 ? 'Tag' : 'Tage'})</td>${num6(Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, v / n])))}</tr>` : ''}</tbody></table></div>
       <button class="primary noprint" data-act="print">Drucken oder als PDF sichern</button>
@@ -2279,13 +2321,42 @@ function statusOf(pid) {
   return { date: d, entries: es.length, pause: isPause(d, pid), fluidL: Math.round(s.fluid * 100) / 100, fluidGoalL: g.fluid, fluidPct: g.fluid ? Math.round(s.fluid / g.fluid * 100) : 0,
     remindBelowPct: due, kcal: Math.round(s.kcal), kcalGoal: g.kcal, sugar: Math.round(s.sugar), updated: new Date().toISOString() };
 }
-let statusT = null, statusLast = '';
-function scheduleStatus() {
-  if (!connected() || !who()) return; clearTimeout(statusT);
-  statusT = setTimeout(async () => {
-    const st = statusOf(who()), sig = JSON.stringify({ ...st, updated: '' }); if (sig === statusLast) return;
-    try { await dbxPutJson('/naehrwerte-status-' + who() + '.json', st); statusLast = sig; } catch (e) {}
-  }, 4000);
+let statusT=null,statusLast=new Map(),statusErrors=new Map(),statusSending=false;
+function statusReady(){
+  return connected() && store.owner && store.rev && store.status==='ok' && !store.pending.length &&
+    !store.blocked && !store.missing && !memoryOnly;
+}
+function scheduleStatus(){
+  if(!statusReady())return;
+  clearTimeout(statusT);statusT=setTimeout(sendStatuses,4000);
+}
+async function sendStatuses(){
+  if(statusSending||!statusReady())return;
+  statusSending=true;
+  const stamp=session,rev=store.rev;
+  try{
+    for(const {id} of view.people){
+      if(!statusReady()||stamp!==session||rev!==store.rev)return;
+      const st={...statusOf(id),sourceRev:rev},sig=JSON.stringify({...st,updated:''});
+      if(statusLast.get(id)===sig)continue;
+      try{
+        const path='/naehrwerte-status-'+id+'.json';
+        const prev=await dbxDownload(path);
+        if(prev&&!prev.rev)throw Error('Statusrevision fehlt');
+        const meta=await dbxApi('files/get_metadata',{path:DATA_PATH});
+        if(!statusReady()||stamp!==session||rev!==store.rev)return;
+        if(meta.rev!==rev){scheduleSync();return;}
+        if(prev?.data?.date>st.date)throw Error('Neuere Statusdatei vorhanden');
+        await dbxPutJson(path,st,prev?.rev);
+        if(stamp!==session)return;
+        statusErrors.delete(id);statusLast.set(id,sig);
+      }catch(e){if(stamp===session)statusErrors.set(id,true);}
+    }
+  }finally{
+    statusSending=false;
+    renderStatus();
+    if(statusErrors.size&&connected()){clearTimeout(statusT);statusT=setTimeout(sendStatuses,15000);}
+  }
 }
 function vShortcuts() {
   const id = esc(who() || 'profil-a'), dir = '/Apps/Wohnmobil-Checkliste/';
@@ -2689,7 +2760,7 @@ document.addEventListener('submit', async e => {
   if (a === 'foodSave') { const b = $('.bottom [data-act="foodSave"]'); if (b) saveFood(b); return; }
   if (a === 'code') {
     const v = f.querySelector('input').value; if (!v.trim()) return;
-    try { await finishLogin(v); toast('Mit Dropbox verbunden'); location.hash = '#/'; render(); sync(); } catch (err) { toast('Anmeldung fehlgeschlagen: ' + err.message); }
+    try { await finishLogin(v); toast('Mit Dropbox verbunden'); location.hash = '#/'; render(); await sync(); refreshHealth(); } catch (err) { toast('Anmeldung fehlgeschlagen: ' + err.message); }
   }
 });
 document.addEventListener('keydown', e => {
@@ -2705,7 +2776,7 @@ async function checkUpdate() {
   } catch (e) {}
 }
 let healthAt = 0;
-function refreshHealth() { if (!connected() || Date.now() - healthAt < 60000) return; healthAt = Date.now(); loadHealth().then(() => { if (!typing() && route().v !== 'scan') render(); }); }
+function refreshHealth() { if (!connected() || !store.owner || Date.now() - healthAt < 60000) return; healthAt = Date.now(); loadHealth().then(() => { if (!typing() && route().v !== 'scan') render(); }); }
 async function boot() {
   const q = new URLSearchParams(location.search);
   if (q.get('code')) { // Rückkehr von Dropbox
@@ -2716,7 +2787,7 @@ async function boot() {
   } else if (q.get('u')) history.replaceState(null, '', location.pathname + location.hash);
   if (!connected()) store.status = 'off';
   render();
-  await sync(); checkUpdate(); refreshHealth(); setTimeout(scheduleStatus, 6000);
+  await sync();checkUpdate();refreshHealth();
   if (connected()) setTimeout(() => loadBls().catch(() => {}), 1200); // vorab laden, damit die Suche sofort antwortet
 }
 let lastDay = dkey();

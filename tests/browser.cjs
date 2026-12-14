@@ -17,7 +17,7 @@ module.exports=async function run(title,test,initial={}){
     if(!/^[a-z0-9._-]+$/.test(f)||!fs.existsSync(path.join(__dirname,'..',f)))return r.abort();
     return r.fulfill({path:path.join(__dirname,'..',f)});
   }
-  if(u.hostname==='api.dropboxapi.com')return reply({account_id:'test-account',access_token:'local',expires_in:3600});
+  if(u.hostname==='api.dropboxapi.com')return reply({rev:'r'+state.rev,account_id:'test-account',access_token:'local',expires_in:3600});
   if(u.hostname!=='content.dropboxapi.com')return r.abort();
   const head={'Dropbox-API-Result':JSON.stringify({rev:'r'+state.rev,server_modified:new Date().toISOString()}),'Access-Control-Expose-Headers':'Dropbox-API-Result'};
   if(u.pathname.endsWith('/download')){

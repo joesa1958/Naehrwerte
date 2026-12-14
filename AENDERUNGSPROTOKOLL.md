@@ -11,3 +11,6 @@ Bedingter Upload mit Originalrevision. Bei Konflikten werden Ziele mit dem urspr
 
 ## Stufe 3 · Rechenkern und Quellen
 nutrition.js bündelt Eintragswerte, Zuckerregel, Summen, Zielwerte, Einheitenprüfung und GTIN. Tagesziele bleiben individuell einstellbar. Die automatische Rundung beachtet die bestehende Untergrenze. Unbekannte Einzelwerte neuer Produkte bleiben null. Alte Werte werden nicht ergänzt. BLS-Neutreffer verwenden die Bezugsgröße g der Quelle. Vorhandene Produktkopien behalten ihre Einheit. Schätzungen behalten auch die nicht sichtbaren Felder. Für die spätere Produktquelle gibt es einen rein lokalen Datenvertrag.
+
+## Stufe 4 · Zeiträume, Health und Trinkstatus
+Bei belegten Tagen gilt ein alter Pausenmarker nicht als Ausschluss. Verschieben hebt eine Pause am Ziel auf. Der Wochenschnitt enthält Fett und KH. Protokolle enthalten bis zu 3.660 Tage vollständig, darüber erscheint ein Hinweis. Der bisherige TXT-Import bleibt nutzbar. Neue Prüfungen schützen vor unklaren Einheiten und leeren Dateien. Der Trinkstatus wird nach bestätigter Hauptrevision mit Konfliktschutz gesendet.
