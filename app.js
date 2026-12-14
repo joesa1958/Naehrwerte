@@ -23,13 +23,11 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600);
 }
 const fmtTime = ts => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/\s+/g, ' ').trim();
-const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
 const r0 = n => Math.round(n);
 const r1 = n => (Math.round(n * 10) / 10).toLocaleString('de-DE');
 const fmtG = n => r1(n).replace(/,0$/, '');
 const fmtK = n => Math.round(n).toLocaleString('de-DE');
-const fmtQ = q => q === 0.5 ? '½' : q % 1 ? Math.floor(q) + '½' : String(q);
+const fmtQ = q => q===.5?'½':q%1===.5?Math.floor(q)+'½':Number(q.toFixed(5)).toLocaleString('de-DE',{maximumFractionDigits:5});
 
 /* Datum als Text „2026-12-07“ in Ortszeit */
 const dkey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -103,7 +101,6 @@ function mealNow() { const h = new Date().getHours(); return h < 6 ? 'zeitig' : 
 /* ---------- Nährwerte ----------
    n = [kcal, Eiweiß, Fett, Kohlenhydrate, Zucker, Ballaststoffe, Salz, Wasser] je 100 g/ml.
    Flüssigkeit eines Eintrags: Getränke (ml) zählen ganz, Lebensmittel mit ihrem Wasseranteil. */
-const K = { kcal: 0, p: 1, f: 2, c: 3, sugar: 4, fiber: 5, salt: 6, water: 7 };
 /* Sollwerte: max = Obergrenze (Ampel), min = Mindestziel, rest = Richtwert */
 const NUTS = [
   { k: 'kcal', name: 'Kalorien', ab: 'kcal', unit: 'kcal', kind: 'max', icon: 'kcal' },
@@ -190,8 +187,9 @@ function loadBls() {
     .catch(e => { blsLoading = null; throw e; });
   return blsLoading;
 }
-const isDrinkName = name => /getrank|saft|nektar|schorle|limonade|\bcola\b|\bbier\b|\bwein\b|\bsekt\b|\bmilch\b(?!.*(pulver|schokolade|brot|reis|brei))|\btee\b|kaffee \(getrank|\bwasser\b/.test(norm(name));
-const blsFood = id => { const b = BLS && BLS.byId[id]; return b ? { id, name: b.name, n: b.n, unit: isDrinkName(b.name) ? 'ml' : 'g', portions: [], src: 'bls' } : null; };
+// BLS enthält Werte je 100 g. Keine pauschale Gleichsetzung von Gramm und ml.
+const blsUnit = () => 'g';
+const blsFood = id => { const b = BLS && BLS.byId[id]; return b ? { id, name: b.name, n: b.n, unit: blsUnit(b.code), portions: [], src: 'bls' } : null; };
 
 /* ---------- Daten ----------
    naehrwerte.json: { v:2, people: [{id, name, profile, custom}], foods: {id: food}, log: {person: {tag: [eintrag]}},
@@ -224,30 +222,8 @@ const food = id => (view.foods[id] && !view.foods[id].hidden ? view.foods[id] : 
 const person = (id = who()) => view.people.find(p => p.id === id) || null;
 const dayEntries = (k, p = who()) => ((view.log[p] || {})[k] || []);
 const isPause = (k, p = who()) => !!((view.pause[p] || {})[k]);
-const nOf = e => { const n = (e.n || []).map(Number); while (n.length < 8) n.push(0); return n; };
-/* Werte eines Eintrags als Objekt mit kcal, p, f, c, sugar, fiber, salt, fluid (l), drink (ml) */
-function entryVals(e) {
-  const n = nOf(e), m = e.g == null ? 1 : e.g / 100;
-  const o = {}; Object.entries(K).forEach(([k, i]) => { if (k !== 'water') o[k] = n[i] * m; });
-  const ml = e.g != null && e.unit === 'ml' ? e.g : 0;
-  o.drink = ml; o.foodWater = e.g != null && e.unit !== 'ml' ? n[7] * m : 0;
-  o.fluid = (ml + o.foodWater) / 1000;
-  o.sugarAll = o.sugar; if (halfSugar(e)) o.sugar *= 0.5; // Zucker aus frischem Obst/Gemüse zählt nur halb
-  return o;
-}
-/* Frisches (unverarbeitetes) Obst und Gemüse aus dem BLS (Code F… / G…): Zucker zählt halb gegen das Limit.
-   Trockenobst, Saft, Nektar, gezuckerte Konserven, Konfitüre usw. zählen voll. */
-const PROCESSED = /getrocknet|saft\b|nektar\b|gezuckert|gesusst|konfiture|marmelade|gelee|smoothie|kandiert|sirup|chips|fruchtzubereitung|kaltschale|rumtopf/;
-const halfSugar = e => !!e && /^bls-[FG]/.test(String(e.food || '')) && !PROCESSED.test(norm(e.name || ''));
-function sumVals(list) {
-  const s = { kcal: 0, p: 0, f: 0, c: 0, sugar: 0, sugarAll: 0, fiber: 0, salt: 0, fluid: 0, drink: 0, foodWater: 0 };
-  list.forEach(e => { const v = entryVals(e); Object.keys(s).forEach(k => { s[k] += v[k] || 0; }); });
-  return s;
-}
-
 /* ---------- Ziele ----------
    Grundumsatz nach Mifflin-St Jeor; Ziel = Grundumsatz × PAL × (1 − Unterdeckung), nie unter Grundumsatz bzw. 1.500 (m) / 1.200 (w) kcal. */
-function bmrOf(pr, kg) { const age = new Date().getFullYear() - num(pr.born); return 10 * kg + 6.25 * num(pr.cm) - 5 * age + (pr.sex === 'w' ? -161 : 5); }
 function currentKg(p) {
   const W = view.weight[p.id] || {}, last = Object.keys(W).sort().pop();
   const h = healthOf(p.id);
@@ -255,15 +231,7 @@ function currentKg(p) {
   return last ? num(W[last]) : num(p.profile.kg);
 }
 function goalsOf(p = person()) {
-  const pr = p.profile, kg = p._kg || currentKg(p), bmr = bmrOf(pr, kg), tdee = bmr * num(pr.pal || 1.4);
-  const floor = Math.max(bmr, pr.sex === 'w' ? 1200 : 1500);
-  const kcal = Math.round(Math.max(tdee * (1 - num(pr.deficit) / 100), floor) / 10) * 10;
-  const auto = { kcal, p: Math.round(1.6 * kg), f: Math.round(kcal * 0.3 / 9), sugar: 50, fiber: 30, salt: 6, fluid: Math.round(35 * kg / 100) / 10 };
-  auto.c = Math.max(0, Math.round((kcal - auto.p * 4 - auto.f * 9) / 4));
-  const g = { ...auto };
-  Object.entries(p.custom || {}).forEach(([k, v]) => { if (v != null && v !== '' && num(v) > 0) g[k] = num(v); });
-  if (!(p.custom || {}).c && ((p.custom || {}).kcal || (p.custom || {}).p || (p.custom || {}).f)) g.c = Math.max(0, Math.round((g.kcal - g.p * 4 - g.f * 9) / 4));
-  return { ...g, auto, bmr, tdee, kg, floor };
+  return calculateGoals(p,p._kg||currentKg(p));
 }
 function forecast(p = person()) {
   const g = goalsOf(p), daily = g.tdee - g.kcal, toLose = g.kg - num(p.profile.targetKg);
@@ -317,7 +285,7 @@ function applyOp(doc, op) {
       day.push(clone(op.e));
       if (doc.pause[op.p]) delete doc.pause[op.p][op.day];
       if (op.e.food && !DRINKS[op.e.food]) {
-        if (!doc.foods[op.e.food] && op.copy) doc.foods[op.e.food] = clone(op.copy);
+        if ((!doc.foods[op.e.food]||doc.foods[op.e.food].hidden) && op.copy) doc.foods[op.e.food] = clone(op.copy);
         const f = doc.foods[op.e.food];
         if (f) {
           f.used = (f.used || 0) + 1; f.last = op.at; delete f.hidden;
@@ -753,25 +721,30 @@ const offCache = {}; // gefundene Produkte, die noch nicht eingetragen sind
 function offToFood(p) {
   const m = p.nutriments || {};
   let kcal = m['energy-kcal_100g'];
-  if (kcal == null && m.energy_100g != null) kcal = m.energy_100g / 4.184;
+  if (kcal == null && m.energy_100g != null) kcal = decimal(m.energy_100g)===null?null:decimal(m.energy_100g)/4.184;
   if (kcal == null) return null;
   const name = (p.product_name_de || p.product_name || '').trim() || 'Produkt ' + p.code;
   const qty = String(p.quantity || '');
   const unit = /\d\s*(ml|cl|l)\b/i.test(qty) ? 'ml' : 'g';
   const portions = [];
   const sq = num(p.serving_quantity);
-  if (sq > 0 && sq < 3000) { let nm = String(p.serving_size || '').replace(/\(.*?\)/g, '').replace(/^\s*1\s+/, '').trim(); if (!nm || /\d/.test(nm) || nm.length > 16) nm = 'Portion'; portions.push({ n: nm, g: Math.round(sq * 10) / 10 }); }
+  if (sq > 0 && sq < 3000) { let nm = String(p.serving_size || '').replace(/\(.*?\)/g, '').replace(/^\s*1\s+/, '').trim(); if (!nm || /\d/.test(nm) || nm.length > 16) nm = 'Portion'; portions.push({ n: nm, g: sq }); }
   const pq = num(p.product_quantity);
   if (pq > 0 && pq <= 1500 && pq !== sq) portions.push({ n: 'ganze Packung', g: pq });
-  const v = x => Math.round(num(x) * 10) / 10;
-  return { id: 'off-' + p.code, name, brand: String(p.brands || '').split(',')[0].trim(), ean: String(p.code), n: [Math.round(num(kcal)), v(m.proteins_100g), v(m.fat_100g), v(m.carbohydrates_100g), v(m.sugars_100g), v(m.fiber_100g), v(m.salt_100g), unit === 'ml' ? 90 : 0], unit, portions, src: 'off' };
+  const v=decimal;
+  const result = { id: 'off-' + p.code, name, brand: String(p.brands || '').split(',')[0].trim(), ean: String(p.code), n: [v(kcal), v(m.proteins_100g), v(m.fat_100g), v(m.carbohydrates_100g), v(m.sugars_100g), v(m.fiber_100g), v(m.salt_100g), null], unit, portions, src: 'off' };
+  if(!gtin(result.ean)||!per100(result.n))return null;
+  result.asOf=new Date().toISOString();
+  return result;
 }
 async function offProduct(ean) {
   const r = await fetch('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(ean) + '?fields=' + OFF_FIELDS);
   if (r.status === 404) return null;
   if (!r.ok) throw new Error('Open Food Facts antwortet nicht (' + r.status + ')');
   const j = await r.json();
-  return j.status === 1 && j.product ? offToFood({ ...j.product, code: j.product.code || ean }) : null;
+  if(j.status!==1||!j.product)return null;
+  if(!gtin(ean)||gtin(j.product.code)!==gtin(ean))throw Error('Strichcode der Antwort stimmt nicht überein.');
+  return offToFood(j.product);
 }
 async function offSearch(q) {
   const p = new URLSearchParams({ search_terms: q, search_simple: 1, action: 'process', json: 1, page_size: 30, fields: OFF_FIELDS });
@@ -779,7 +752,11 @@ async function offSearch(q) {
   if (r.status === 429 || r.status === 503) throw new Error('Open Food Facts bremst gerade (höchstens etwa 10 Suchen pro Minute). Gleich nochmal versuchen.');
   if (!r.ok) throw new Error('Open Food Facts antwortet nicht (' + r.status + ')');
   const j = await r.json();
-  return (j.products || []).map(offToFood).filter(Boolean);
+  const seen=new Set(Object.values(view.foods).filter(f=>!f.hidden).map(f=>gtin(f.ean)).filter(Boolean));
+  return (j.products||[]).map(offToFood).filter(f=>{
+    if(!f||seen.has(gtin(f.ean)))return false;
+    seen.add(gtin(f.ean));return true;
+  });
 }
 const foodAny = id => food(id) || offCache[id] || DRINKS[id] || null;
 /* Für den Eintrag: Kopie des Lebensmittels, die in „Unsere Lebensmittel“ landet */
@@ -849,8 +826,8 @@ async function videoScan(videoId, onCode, onMsg) {
 // liefert die Nummer bei Produkt-Strichcodes (EAN/UPC), sonst null
 function productCode(res) {
   const F = ZXing.BarcodeFormat, f = res.getBarcodeFormat ? res.getBarcodeFormat() : null, t = String(res.getText() || '');
-  if ([F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E].includes(f) && /^\d{6,14}$/.test(t)) return t;
-  if (/^\d{8}$|^\d{12,14}$/.test(t)) return t; // z. B. GTIN als Code 128/ITF
+  const value=f===F.UPC_E?expandUPC(t):t;
+  if(gtin(value)&&[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128,F.ITF].includes(f))return value;
   return null;
 }
 const NOT_EAN = t => `Das ist kein Produkt-Strichcode (${t.slice(0, 14)}). Bitte den Strichcode mit der langen Nummer auf der Packung scannen.`;
@@ -907,7 +884,14 @@ function stopScan() { if (scanner) { try { scanner.stop(); } catch (e) {} scanne
 async function lookupEan(ean) {
   ean = String(ean).replace(/\D/g, ''); const r = route(); scanBusy = true;
   const m = $('#scanmsg'); if (m) m.textContent = 'Suche ' + ean + ' …';
-  const mine = Object.values(view.foods).find(f => f.ean === ean && !f.hidden);
+  if(!gtin(ean)){scanBusy=false;toast('Ungültiger Strichcode');return;}
+  const matches=Object.values(view.foods).filter(f=>!f.hidden&&gtin(f.ean)===gtin(ean));
+  let mine=matches[0];
+  if(matches.length>1){
+    const picked=prompt('Mehrere Treffer. Nummer wählen\n'+matches.map((x,i)=>(i+1)+' · '+x.name+' '+(x.brand||'')).join('\n'));
+    mine=matches[Number(picked)-1];
+    if(!mine){scanBusy=false;return;}
+  }
   try {
     let f = mine || null;
     if (!f) { f = await offProduct(ean); if (f) offCache[f.id] = f; }
@@ -959,7 +943,7 @@ function searchBls(q, max = 40) {
   const bf = basicFood(q); if (bf && !mine.has(bf.id)) { const i = out.findIndex(f => f.id === bf.id); if (i > 0) out.splice(i, 1); if (i !== 0) out.unshift(bf); }
   return out.slice(0, max);
 }
-const nutLine = f => `${r0(f.n[0])} kcal · Zu ${fmtG(f.n[4] || 0)} · Ew ${fmtG(f.n[1])} je 100 ${f.unit || 'g'}`;
+const nutLine = f => `${r0(f.n[0])} kcal · Zu ${f.n[4]==null?'–':fmtG(f.n[4])} · Ew ${f.n[1]==null?"–":fmtG(f.n[1])} je 100 ${f.unit || 'g'}`;
 
 /* ---------- Bausteine ---------- */
 function route() {
@@ -1062,8 +1046,8 @@ function groupRow(x, d) {
 }
 function grpScale(d, grp, k) {
   const items = grpEntries(d, grp); if (!items.length || !(k > 0) || Math.abs(k - 1) < 0.001) return;
-  const nq = Math.round((items[0].grpQ || 1) * k * 100) / 100, amt = items[0].grpU === 'p' ? fmtG(nq) + ' Portion' + (nq > 1 ? 'en' : '') : '';
-  items.forEach((e, i) => commit({ t: 'set', p: who(), day: d, id: e.id, patch: { g: e.g != null ? Math.round(e.g * k * 10) / 10 : e.g, q: e.u && e.u !== 'g' ? Math.round((e.q || 1) * k * 2) / 2 || 0.5 : e.q, n: e.g == null ? nOf(e).map(x => Math.round(x * k * 10) / 10) : e.n, grpQ: nq, grpAmt: amt } }, i < items.length - 1));
+  const nq = (items[0].grpQ || 1) * k, amt = items[0].grpU === 'p' ? fmtG(nq) + ' Portion' + (nq > 1 ? 'en' : '') : '';
+  items.forEach((e, i) => commit({ t: 'set', p: who(), day: d, id: e.id, patch: { g: e.g != null ? e.g * k : e.g, q: e.u && e.u !== 'g' ? (e.q || 1) * k : e.q, n: e.g == null ? e.n.map(x => x==null?null:x*k) : e.n, grpQ: nq, grpAmt: amt } }, i < items.length - 1));
 }
 function vGroup(d, grp) {
   const items = dayEntries(d).filter(e => e.grp === grp); if (!items.length) return vMissing(dayHref(d));
@@ -1190,7 +1174,7 @@ async function runOff(q, auto) {
   if (auto && offTimes.length >= 8) { refreshResults(); return; } // Limit von Open Food Facts schonen: dann nur noch per Taste
   offTimes.push(now);
   offQ = q; offBusy = true; offErr = ''; refreshResults();
-  try { const list = await offSearch(q); offMem.set(q, list); list.forEach(f => { if (!view.foods[f.id]) offCache[f.id] = f; }); if (offQ === q) offRes = { q, list }; }
+  try { const list = await offSearch(q); offMem.set(q, list); list.forEach(f => { if (!view.foods[f.id]||view.foods[f.id].hidden) offCache[f.id]=f; }); if (offQ === q) offRes = { q, list }; }
   catch (err) { if (offQ === q) offErr = navigator.onLine === false ? 'Keine Verbindung zum Internet' : err.message; }
   if (offQ === q) { offBusy = false; refreshResults(); }
 }
@@ -1217,7 +1201,7 @@ function myComboStats() {
 function myFoods() { const m = myStats(); return Object.values(view.foods).filter(f => !f.hidden && f.n).map(f => m[f.id] ? { ...f, ...m[f.id] } : { ...f, used: 0, last: '', byMeal: {} }); }
 function lastAmount(f) {
   const st = myStats()[f.id] || {}, u = st.lastG ? st.lastU : f.lastU, g = st.lastG || f.lastG;
-  if (g && u && u !== 'g') { const p = portionsOf(f).find(x => x.n === u); if (p) return { u, q: Math.round(g / p.g * 2) / 2 || 1, g }; }
+  if (g && u && u !== 'g') { const p = portionsOf(f).find(x => x.n === u); if (p) return { u, q: g / p.g, g }; }
   if (g) return { u: 'g', q: 1, g };
   const p = portionsOf(f)[0]; return { u: p.n, q: 1, g: p.g };
 }
@@ -1347,7 +1331,7 @@ function initAmt(f, entry) {
   return amt;
 }
 function photoEntryFood(e) { return amt && amt.photoName && amt.photoName.trim() !== e.name ? null : e.food; }
-function previewRows(d, f, g, entry) { return previewRowsVals(d, entryVals({ n: f.n, g, unit: f.unit || 'g', ...(entry && entry.photo ? {food:photoEntryFood(entry),name:amt.photoName||entry.name} : {}) }), entry ? entry.id : null); }
+function previewRows(d, f, g, entry) { return previewRowsVals(d, entryVals({ n: f.n, g, unit: f.unit || 'g', ...(entry && entry.photo ? {food:photoEntryFood(entry),name:amt.photoName||entry.name} : {food:entry?.food||f.id,name:entry?.name||f.name}) }), entry ? entry.id : null); }
 function previewRowsVals(d, add, skipId) {
   const go = goalsOf(), base = sumVals(dayEntries(d).filter(e => e.id !== skipId));
   return ['kcal', 'f', 'c', 'sugar', 'fiber', 'p', 'salt'].map(k => {
@@ -1360,25 +1344,25 @@ function previewRowsVals(d, add, skipId) {
 const nutGridInner = v => `<div><b>${fmtK(v.kcal)}</b><span>kcal</span></div><div><b>${fmtG(v.f)}</b><span>Fett g</span></div><div><b>${fmtG(v.c)}</b><span>KH g</span></div><div><b>${fmtG(v.sugar)}</b><span>Zucker g</span></div><div><b>${fmtG(v.fiber)}</b><span>Ballast. g</span></div><div><b>${fmtG(v.p)}</b><span>Eiweiß g</span></div>`;
 const fullNutGrid = v => nutGridInner(v) + '<div><b>' + fmtG(v.salt) + '</b><span>Salz g</span></div><div><b>' + fmtG(v.drink > 0 ? v.drink : v.foodWater) + '</b><span>' + (v.drink > 0 ? 'Getränk ml' : 'Wasser g') + '</span></div>';
 function amountInner(d, f, entry) {
-  const a = amt, unit = f.unit || 'g', v = entryVals({ n: f.n, g: a.g, unit, ...(entry && entry.photo ? {food:photoEntryFood(entry),name:amt.photoName||entry.name} : {}) });
+  const a = amt, unit = f.unit || 'g', v = entryVals({ n: f.n, g: a.g, unit, ...(entry && entry.photo ? {food:photoEntryFood(entry),name:amt.photoName||entry.name} : {food:entry?.food||f.id,name:entry?.name||f.name}) });
   return `<section class="units">${[...portionsOf(f), { n: 'g', g: null }].map(p => `<button class="unitbtn ${a.u === p.n ? 'on' : ''}" data-act="unit" data-u="${esc(p.n)}" data-g="${p.g || ''}">${p.n === 'g' ? (unit === 'ml' ? 'Milliliter' : 'Gramm') : esc(p.n)}<small>${p.g ? fmtG(p.g) + ' ' + unit : 'frei'}</small></button>`).join('')}</section>
     <section class="counter card">
       <button class="cbtn" data-act="step" data-dir="-1" aria-label="Weniger">−</button>
-      <div class="cval">${a.u === 'g' ? `<input id="grams" inputmode="decimal" value="${esc(fmtG(a.g))}" aria-label="Menge in ${unit}"><small>${unit}</small>` : `<b>${fmtQ(a.q)}</b><small>${esc(a.u)} · ${fmtG(a.g)} ${unit}</small>`}</div>
+      <div class="cval">${a.u === 'g' ? `<input id="grams" inputmode="decimal" value="${esc(editNumber(a.g))}" aria-label="Menge in ${unit}"><small>${unit}</small>` : `<b>${fmtQ(a.q)}</b><small>${esc(a.u)} · ${fmtG(a.g)} ${unit}</small>`}</div>
       <button class="cbtn" data-act="step" data-dir="1" aria-label="Mehr">+</button></section>
     <section class="nutgrid card">${entry && entry.photo ? fotoNutSummary(v) : fullNutGrid(v)}</section>
     <section class="card preview"><div class="ahead">Danach</div>${previewRows(amtDay || d, f, a.g, entry)}</section>
     ${entry && entry.photo ? photoEntryFields(entry, a) : ''}`;
 }
 function photoEntryFields(entry,a) {
-  return `<section class="card"><div class="field"><label for="photoEntryName">Name dieses Eintrags</label><input id="photoEntryName" value="${esc(a.photoName ?? entry.name)}"></div><div class="field three">${FOTO_NUTRIENTS.map((label,j)=>`<div><label for="pen${j}">${label} je 100 g</label><input id="pen${j}" class="photoEntryN" data-n="${j}" inputmode="decimal" value="${esc(fmtG((a.photoN || nOf(entry))[j]))}"></div>`).join('')}</div><p class="hint">Änderungen gelten nur für diesen Tagebucheintrag, nicht für die Datenbank.</p></section>`;
+  return `<section class="card"><div class="field"><label for="photoEntryName">Name dieses Eintrags</label><input id="photoEntryName" value="${esc(a.photoName ?? entry.name)}"></div><div class="field three">${FOTO_NUTRIENTS.map((label,j)=>`<div><label for="pen${j}">${label} je 100 g</label><input id="pen${j}" class="photoEntryN" data-n="${j}" inputmode="decimal" value="${esc(editNumber((a.photoN || nOf(entry))[j]))}"></div>`).join('')}</div><p class="hint">Änderungen gelten nur für diesen Tagebucheintrag, nicht für die Datenbank.</p></section>`;
 }
 function vAmount(d, ml, fid, entry) {
   const f = entry ? (foodAny(entry.food) || { id: entry.food, name: entry.name, n: nOf(entry), unit: entry.unit || 'g', portions: [] }) : foodAny(fid);
   if (!f) { if (!BLS && /^bls-/.test(fid || '')) { loadBls().then(render); return `<div class="screen"><div class="login"><p class="sub">Wird geladen …</p></div></div>`; } return vMissing(dayHref(d)); }
-  const fv = entry ? { ...f, n: nOf(entry), unit: entry.unit || f.unit } : { ...f, n: nOf(f) };
+  const fv = entry ? { ...f, n: nOf(entry), unit: entry.unit || f.unit } : { ...f, n: f.n.slice() };
   initAmt(fv, entry);
-  if(entry && entry.photo){if(!amt.photoN)amt.photoN=nOf(entry).slice(); if(amt.photoName==null)amt.photoName=entry.name;fv.n=amt.photoN;}
+  if(entry && entry.photo){if(!amt.photoN)amt.photoN=entry.n.slice(); if(amt.photoName==null)amt.photoName=entry.name;fv.n=amt.photoN;}
   const cur = amtMeal || (entry ? entry.meal : ml), inMine = !!view.foods[f.id], fav = inMine && view.foods[f.id].fav;
   const src = entry && entry.photo && !entry.food ? 'Foto-Schätzung / eigene Werte' : f.src === 'off' ? 'Open Food Facts' : f.src === 'bls' ? 'BLS' : f.drink ? 'Getränk' : 'Eigenes';
   return `<div class="screen">
@@ -1398,7 +1382,7 @@ function vAmount(d, ml, fid, entry) {
 const vMissing = back => `<div class="screen"><header class="top">${topBar(back)}<h1>Nicht gefunden</h1></header><main class="content"><p class="sub">Dieser Eintrag existiert nicht mehr.</p></main></div>`;
 
 function vQuick(d, ml, e) {
-  const n = e ? nOf(e) : null, v = i => n ? esc(fmtG(n[i])) : '';
+  const n = e?.n, v = i => n ? esc(editNumber(n[i])) : '';
   return `<div class="screen">
     ${miniBar(d)}
     <header class="top">${topBar(e ? dayHref(d) : '#/neu/' + d + '/' + ml)}<div class="titlerow"><h1>${e ? 'Schätzung' : 'Nur kcal'}</h1>${mealSelect(amtMeal || (e ? e.meal : ml), 'amtMeal')}</div></header>
@@ -1430,7 +1414,7 @@ function vFood(id, d, ml, ean) {
   const isNew = id === 'neu', f = isNew ? { name: d ? searchText.trim() : '', brand: '', n: ['', '', '', '', '', '', '', ''], unit: 'g', portions: [], ean } : foodAny(id);
   if (!f) return vMissing('#/lebensmittel');
   const n = nOf(f), back = isNew && d ? '#/neu/' + d + '/' + ml : (foodBack || '#/lebensmittel');
-  const val = i => isNew ? '' : fmtG(n[i]);
+  const val = i => isNew ? '' : editNumber(f.n[i]);
   const fld = (nm, lb, i) => `<div><label for="f${nm}">${lb}</label><input id="f${nm}" name="${nm}" inputmode="decimal" value="${val(i)}"></div>`;
   return `<div class="screen">${miniBar(dkey())}
     <header class="top">${topBar(back)}<h1>${isNew ? 'Neues Lebensmittel' : 'Werte ändern'}</h1>${!isNew && f.src === 'bls' ? '<div class="sub">Aus dem BLS – deine Änderung gilt nur für euch</div>' : ''}</header>
@@ -1444,7 +1428,7 @@ function vFood(id, d, ml, ean) {
       <div class="field three">${fld('sugar', 'Zucker g', 4)}${fld('fiber', 'Ballast. g', 5)}${fld('p', 'Eiweiß g', 1)}</div>
       <div class="field three">${fld('salt', 'Salz g', 6)}${fld('water', 'Wasser g', 7)}<div></div></div>
       <p class="hint" style="padding:0 14px 8px">Bleibt kcal leer, rechnet die App sie aus Fett, KH, Eiweiß und Ballaststoffen aus (grau angezeigt).</p>
-      <div class="field"><label for="fpo">Eigene Einheiten (freiwillig), eine pro Zeile: Name und Menge in g bzw. ml, z. B. „Becher 150“. Nur eine erkennbare Portionsgröße übernehmen; Packungsinhalt ist nicht automatisch eine Portion.</label><textarea id="fpo" name="portions" rows="3" placeholder="Keine eigene Einheit hinterlegt">${esc((f.portions || []).map(p => p.n + ' ' + fmtG(p.g)).join('\n'))}</textarea></div>
+      <div class="field"><label for="fpo">Eigene Einheiten (freiwillig), eine pro Zeile: Name und Menge in g bzw. ml, z. B. „Becher 150“. Nur eine erkennbare Portionsgröße übernehmen; Packungsinhalt ist nicht automatisch eine Portion.</label><textarea id="fpo" name="portions" rows="3" placeholder="Keine eigene Einheit hinterlegt">${esc((f.portions || []).map(p => p.n + ' ' + editNumber(p.g)).join('\n'))}</textarea></div>
       <div class="field"><label for="fe">Strichcode (freiwillig)</label><div class="eanrow"><input id="fe" name="ean" inputmode="numeric" pattern="[0-9]*" value="${esc(f.ean || '')}" autocomplete="off"><button type="button" class="secondary eanscan" data-act="eanScan" aria-label="Strichcode scannen">${I.barcode} Scannen</button></div></div>
     </form>
     ${!isNew && view.foods[id] ? (foodDel ? `<div class="btnrow" style="padding:0"><button class="secondary danger" data-act="foodDelYes" data-id="${esc(id)}">Wirklich entfernen</button><button class="secondary" data-act="foodDelNo">Behalten</button></div>`
@@ -1703,8 +1687,10 @@ function comboDraft(r) {
   const key = r.d + '/' + r.ml + '/' + r.id;
   if (combo && combo.key === key) return combo;
   if (r.id === 'neu') {
-    const es = dayEntries(r.d).filter(e => mealId(e.meal) === mealId(r.ml) && e.g != null);
-    combo = { key, id: 'c-' + uid(), isNew: true, fromDay: true, name: '', fac: 1, items: es.map(e => ({ food: e.food, name: e.name, g: e.g, u: e.u || 'g', q: e.q || 1, unit: e.unit || 'g', n: nOf(e) })) };
+    const all=dayEntries(r.d).filter(e=>mealId(e.meal)===mealId(r.ml));
+    const es=all.filter(e=>e.g!=null);
+    if(es.length<all.length)toast('Schätzungen ohne Gewicht wurden nicht in die Vorlage übernommen.');
+    combo = { key, id: 'c-' + uid(), isNew: true, fromDay: true, name: '', fac: 1, items: es.map(e => ({ food: e.food, name: e.name, g: e.g, u: e.u || 'g', q: e.q || 1, unit: e.unit || 'g', n: e.n.slice() })) };
     return combo;
   }
   if (r.id === 'leer') { combo = { key, id: 'c-' + uid(), isNew: true, name: '', fac: 1, items: [] }; return combo; }
@@ -1717,7 +1703,7 @@ const comboTotalG = c => c.items.reduce((a, it) => a + (num(it.g) || 0), 0);
 function comboItemRow(c, it, i) {
   const v = entryVals({ ...it, g: it.g * c.fac });
   return `<div class="row citem"><span class="listtext"><span class="fname">${esc(it.name)}</span><span class="liststat" id="ck${i}">${fmtK(v.kcal)} kcal</span></span>
-    <input class="cg" data-i="${i}" inputmode="decimal" value="${esc(fmtG(it.g * c.fac))}" aria-label="Menge ${esc(it.name)}"><small>${esc(it.unit || 'g')}</small>
+    <input class="cg" data-i="${i}" inputmode="decimal" value="${esc(editNumber(it.g * c.fac))}" aria-label="Menge ${esc(it.name)}"><small>${esc(it.unit || 'g')}</small>
     <button class="iconbtn small" data-act="comboDelItem" data-i="${i}" aria-label="${esc(it.name)} entfernen">${I.x}</button></div>`;
 }
 function vCombo(r) {
@@ -1764,8 +1750,8 @@ function comboRefresh() {
   const b = $('#cbtn'); if (b) b.textContent = 'Eintragen · ' + fmtK(v.kcal) + ' kcal';
 }
 function comboEntries(c, ml, fac, amt, q) {
-  const grp = (c.id || 'c') + '~' + uid(), gq = amt || fmtQ(Math.round(fac * 2) / 2 || fac) + ' Portion' + (fac > 1 ? 'en' : '');
-  return c.items.filter(it => it.g > 0).map(it => ({ id: uid(), meal: ml, food: it.food, name: it.name, g: Math.round(it.g * fac * 10) / 10, u: it.u && it.u !== 'g' ? it.u : 'g', q: it.u && it.u !== 'g' ? Math.round((it.q || 1) * fac * 2) / 2 || 0.5 : 1, unit: it.unit || 'g', n: it.n, grp, grpName: c.name || 'Mahlzeit', grpQ: q === null ? 1 : q === undefined ? fac : q, grpU: q === null ? 'x' : 'p', grpAmt: gq }));
+  const grp = (c.id || 'c') + '~' + uid(), gq = amt || fmtQ(fac) + ' Portion' + (fac > 1 ? 'en' : '');
+  return c.items.filter(it => it.g > 0).map(it => ({ id: uid(), meal: ml, food: it.food, name: it.name, g: it.g * fac, u: it.u && it.u !== 'g' ? it.u : 'g', q: it.u && it.u !== 'g' ? (it.q || 1) * fac : 1, unit: it.unit || 'g', n: it.n, grp, grpName: c.name || 'Mahlzeit', grpQ: q === null ? 1 : q === undefined ? fac : q, grpU: q === null ? 'x' : 'p', grpAmt: gq }));
 }
 function comboEnter(c, d, ml, fac = 1, amt, q) {
   const es = comboEntries(c, ml, fac, amt, q); if (!es.length) { toast('Keine Zutaten mit Menge'); return false; }
@@ -1777,7 +1763,7 @@ function comboStore(c) {
   const name = ($('#cn') ? $('#cn').value : c.name).trim();
   if (!name) { toast('Bitte einen Namen eingeben'); return null; }
   c.name = name;
-  const items = c.items.filter(it => it.g > 0).map(it => ({ ...it, g: Math.round(it.g * c.fac * 10) / 10, q: it.u && it.u !== 'g' ? Math.round((it.q || 1) * c.fac * 2) / 2 || 0.5 : 1 }));
+  const items = c.items.filter(it => it.g > 0).map(it => ({ ...it, g: it.g * c.fac, q: it.u && it.u !== 'g' ? (it.q || 1) * c.fac : 1 }));
   if (!items.length) { toast('Die Mahlzeit braucht mindestens eine Zutat'); return null; }
   const saved = { id: c.id, name, items, src: c.src || '' };
   commit({ t: 'combo', p: who(), combo: saved }, true);
@@ -1978,18 +1964,18 @@ function rzInit(d, ml, rid) {
     const p = parseIng(t), k = '2:' + norm(p.name); // „2:“ = Zuordnung ab Version 38 (ältere automatische Fehlzuordnungen werden nicht mehr benutzt)
     let fid = map[k];
     if (fid === undefined) { const c = p.qty == null && !p.unit && !p.wt ? null : ingBest(p.name); fid = c ? c.id : ''; } // ohne Menge (Salz, Pfeffer) nicht zählen
-    const f = fid ? foodAny(fid) : null, g = f ? Math.round(ingGrams(p, f)) : 0;
-    return { ...p, key: k, food: fid || '', g };
+    const f = fid ? foodAny(fid) : null, g = f ? ingGrams(p, f) : 0;
+    return { ...p, key: k, food: f?fid:'', g };
   });
   const pg = num((view.ingMap || {})['#stueck:' + rid]); // gemerktes Stückgewicht für dieses Rezept
   rz = { key, rid, name: x.name, serves: num(x.serves) || 1, rows, pieceG: pg > 0 ? pg : 0 };
-  if (rz.pieceG) rz.serves = Math.max(0.5, Math.round(rzTotalG() / rz.pieceG * 10) / 10);
+  if (rz.pieceG) rz.serves = Math.max(0.5, rzTotalG() / rz.pieceG);
   return rz;
 }
 function rzTotalG() { return rz.rows.filter(r => r.food && r.g > 0).reduce((a, r) => a + r.g, 0); }
 // Anteil des ganzen Rezepts, der gegessen wird: Portionen ÷ Portionszahl oder Gramm ÷ Gesamtgewicht
-function rzFrac() { if (rz.eatG > 0) { const t = rzTotalG(); return t > 0 ? rz.eatG / t : 0; } return (rz.eat || 1) / rz.serves; }
-function rzVals(frac) { const fr = frac == null ? 1 / rz.serves : frac; return sumVals(rz.rows.filter(r => r.food && r.g > 0).map(r => { const f = foodAny(r.food); return { n: nOf(f), g: r.g * fr, unit: f.unit || 'g' }; })); }
+function rzFrac() { if (rz.eatG > 0) { return portionFraction(rz.eatG,rz.finished,rzTotalG()); } return (rz.eat || 1) / rz.serves; }
+function rzVals(frac) { const fr = frac == null ? 1 / rz.serves : frac; return sumVals(rz.rows.filter(r => r.food && r.g > 0).map(r => { const f = foodAny(r.food); return { food:f.id,name:f.name,n: f.n.slice(), g: r.g * fr, unit: f.unit || 'g' }; })); }
 const RZ_EAT = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
 function rzPickHtml(i) {
   const r = rz.rows[i], q = rz.pq != null ? rz.pq : r.name, list = q.trim() ? [...searchMine(q).slice(0, 4), ...searchBls(q, 12)] : [];
@@ -2015,10 +2001,12 @@ function vRezept(d, ml, rid) {
           <div class="qrow"><button type="button" class="step" data-act="rzStep" data-d="-0.5" aria-label="weniger">−</button><input id="rzeq" inputmode="decimal" value="${R.eatG > 0 ? '' : esc(fmtG(R.eat))}" placeholder="–" aria-label="Portionen"><span>Portionen/Stück</span><button type="button" class="step" data-act="rzStep" data-d="0.5" aria-label="mehr">+</button></div>
           <div class="qrow"><span class="qlab">oder Gramm</span><input id="rzeg" inputmode="decimal" placeholder="g" value="${R.eatG > 0 ? esc(fmtG(R.eatG)) : ''}"><span>g</span></div></div>
           <label class="unitbtn ${R.eatG > 0 ? 'on' : ''}"><input id="rzeg" inputmode="decimal" placeholder="g" value="${R.eatG > 0 ? esc(fmtG(R.eatG)) : ''}" style="width:100%;border:0;background:transparent;text-align:center;font:inherit;font-weight:700"><small>Gramm</small></label></div></div>
+        <div class="field"><label for="finished">Fertiges Gericht in g (optional)</label><input id="finished" inputmode="decimal" value="${esc(editNumber(R.finished))}" placeholder="Sonst Summe der Zutaten"></div>
+        <p class="hint">Ohne Endgewicht ist die Grammangabe geschätzt. Nicht zugeordnete Zutaten zählen nicht.</p>
         <div class="field" id="rsum">${rzSumHtml()}</div></div>
       <section class="card">${R.rows.map((r, i) => { const f = r.food ? foodAny(r.food) : null; return `<div class="rzrow"><div class="rztext">${esc(r.text)}</div>
         <div class="rzpick"><button type="button" class="rzbtn ${f ? '' : 'none'}" data-act="rzOpen" data-i="${i}">${f ? esc(f.name) + (f.brand ? ' (' + esc(f.brand) + ')' : '') : '– nicht gezählt –'}<span class="chev">${I.chev}</span></button>
-        <input class="rzg" data-i="${i}" inputmode="decimal" value="${r.g ? esc(fmtG(r.g)) : ''}" placeholder="0" aria-label="Gramm ${esc(r.name)}"><small>g</small></div>
+        <input class="rzg" data-i="${i}" inputmode="decimal" value="${r.g ? esc(editNumber(r.g)) : ''}" placeholder="0" aria-label="Gramm ${esc(r.name)}"><small>g</small></div>
         ${rz.pick === i ? rzPickHtml(i) : ''}</div>`; }).join('')}</section>
     </main>
     <div class="bottom"><div class="btnrow" style="padding:0"><button class="secondary" data-act="rzTake">Als Mahlzeit speichern</button><button class="primary" data-act="rzEnter">Eintragen</button></div></div></div>`;
@@ -2066,7 +2054,7 @@ function vEstimate(d, ml) {
     ${ev ? `<div class="bottom"><button class="primary" data-act="estEnter">${esc(ev.name)} eintragen · ≈ ${fmtK(ev.n[0])} kcal</button></div>` : ''}</div>`;
 }
 function addEstimate(d, ml, name, n) {
-  commit({ t: 'add', p: who(), day: d, e: { id: uid(), meal: ml, food: null, name, g: null, n: n.map(x => Math.round(x * 10) / 10), est: true } }, true);
+  commit({ t: 'add', p: who(), day: d, e: { id: uid(), meal: ml, food: null, name, g: null, n: n.slice(), est: true } }, true);
   toast(`${name}: ≈ ${fmtK(n[0])} kcal eingetragen`);
 }
 
@@ -2124,12 +2112,12 @@ function fotoExact(name, query) {
 function fotoRows(R) {
   return (R.komponenten || []).filter(k => Number.isFinite(k.gramm) && k.gramm > 0).map(k => {
     const g = k.gramm, m = 100 / g, f = fotoExact(k.name, k.suchwort || k.name);
-    return { name: k.name, q: k.suchwort || k.name, g: Math.max(0.1, Math.round(g * 10) / 10), food: f ? f.id : '', cn: [k.kcal,k.eiweiss,k.fett,k.kh,k.zucker,k.ballaststoffe,k.salz,k.wasser].map(x => Math.max(0,num(x)) * m) };
+    return { name: k.name, q: k.suchwort || k.name, g: g, food: f ? f.id : '', cn: [k.kcal,k.eiweiss,k.fett,k.kh,k.zucker,k.ballaststoffe,k.salz,k.wasser].map(x => Math.max(0,num(x)) * m) };
   });
 }
 function fotoRowVals(r) {
   const f = r.food ? foodAny(r.food) : null;
-  return { n: r.override || (f ? nOf(f) : r.cn), g:r.g, unit:'g', food:f ? f.id : null, name:f ? f.name : r.name };
+  return { n: r.override || (f ? f.n.slice() : r.cn), g:r.g, unit:'g', food:f ? f.id : null, name:f ? f.name : r.name };
 }
 function fotoSum() { return sumVals((foto.rows || []).filter(r => r.g > 0).map(fotoRowVals)); }
 function fotoNutSummary(v) { return nutGridInner({...v,sugar:v.sugarAll}) + '<div><b>' + fmtG(v.salt) + '</b><span>Salz g</span></div><div><b>' + fmtG(v.foodWater) + '</b><span>Wasser g</span></div>' + (Math.abs(v.sugarAll-v.sugar)>0.001 ? '<div><b>'+fmtG(v.sugar)+'</b><span>Zucker angerechnet g</span></div>' : ''); }
@@ -2137,10 +2125,10 @@ function fotoRowHtml(r, i) {
   const c = ingCandidates(r.q, r.food).filter(f => (f.unit || 'g') === 'g'), v = sumVals([fotoRowVals(r)]), n = fotoRowVals(r).n;
   return `<div class="rzrow"><div class="fhead"><b>${esc(r.name)}</b><span class="fk" id="fk${i}">${fmtK(v.kcal)} kcal</span><button type="button" class="fdel" data-act="fotoDel" data-i="${i}" aria-label="${esc(r.name)} entfernen">×</button></div>
     <div class="rzpick"><select data-act="fotoFood" data-i="${i}" aria-label="Lebensmittel für ${esc(r.name)}"><option value="" ${r.food ? '' : 'selected'}>${r.pending ? 'Werte manuell eingeben' : 'KI-Schätzung / eigene Werte'}</option>${c.map(f => `<option value="${esc(f.id)}" ${f.id === r.food ? 'selected' : ''}>${esc(f.name)}${f.brand ? ' (' + esc(f.brand) + ')' : ''}</option>`).join('')}</select></div>
-    <div class="rzpick"><button type="button" class="step" data-act="fotoStep" data-i="${i}" data-d="-10">−</button><input class="fg" data-i="${i}" inputmode="decimal" value="${esc(fmtG(r.g))}" aria-label="Gramm ${esc(r.name)}"><small>g</small><button type="button" class="step" data-act="fotoStep" data-i="${i}" data-d="10">+</button></div>
+    <div class="rzpick"><button type="button" class="step" data-act="fotoStep" data-i="${i}" data-d="-10">−</button><input class="fg" data-i="${i}" inputmode="decimal" value="${esc(editNumber(r.g))}" aria-label="Gramm ${esc(r.name)}"><small>g</small><button type="button" class="step" data-act="fotoStep" data-i="${i}" data-d="10">+</button></div>
     <div class="nutgrid" id="fnut${i}">${fotoNutSummary(v)}</div>
     <button type="button" class="smallbtn" data-act="fotoEdit" data-i="${i}">${r.edit ? 'Werte zuklappen' : 'Name / Werte je 100 g ändern'}</button>
-    ${r.edit ? `<div class="field"><label>Name</label><input class="fotoName" data-i="${i}" value="${esc(r.name)}"></div><div class="field three">${FOTO_NUTRIENTS.map((label,j)=>`<div><label>${label}</label><input class="fotoN" data-i="${i}" data-n="${j}" inputmode="decimal" value="${r.pending && j===0 ? '' : esc(fmtG(n[j]))}"></div>`).join('')}</div><p class="hint">Werte je 100 g. Änderungen gelten nur für diesen Eintrag.</p>` : ''}
+    ${r.edit ? `<div class="field"><label>Name</label><input class="fotoName" data-i="${i}" value="${esc(r.name)}"></div><div class="field three">${FOTO_NUTRIENTS.map((label,j)=>`<div><label>${label}</label><input class="fotoN" data-i="${i}" data-n="${j}" inputmode="decimal" value="${r.pending && j===0 ? '' : esc(editNumber(n[j]))}"></div>`).join('')}</div><p class="hint">Werte je 100 g. Änderungen gelten nur für diesen Eintrag.</p>` : ''}
     <div class="hint" id="fsrc${i}">${r.pending ? 'Bitte Datenbankwert auswählen oder kcal je 100 g eingeben.' : r.override ? 'Manuell korrigiert' : r.food ? 'Datenbankwerte · Menge geschätzt' : 'KI-Schätzung'}</div></div>`;
 }
 function fotoSumRefresh() {
@@ -2359,13 +2347,13 @@ function photoBtns(id, cam, pick) {
 /* ---------- Bedienung ---------- */
 function readForm(f) { return Object.fromEntries(new FormData(f).entries()); }
 function newEntry(f, ml, a) {
-  return { id: uid(), meal: ml, food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: Math.round(a.g * 10) / 10, u: a.u, q: a.q, unit: f.unit || 'g', n: nOf(f) };
+  return { id: uid(), meal: ml, food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: a.g, u: a.u, q: a.q, unit: f.unit || 'g', n: f.n.slice() };
 }
 let addGrp = null; // „Zutat ergänzen“ in einem Gericht: neue Einträge kommen in diese Gruppe
 function addEntryFor(d, ml, f, a) {
   const e = newEntry(f, ml, a);
   if (addGrp && addGrp.d === d) { const g0 = grpEntries(d, addGrp.grp)[0]; if (g0) Object.assign(e, { grp: g0.grp, grpName: g0.grpName, grpAmt: g0.grpAmt, grpQ: g0.grpQ, meal: g0.meal }); }
-  commit({ t: 'add', p: who(), day: d, e, copy: view.foods[f.id] || f.drink ? null : foodCopy(f) }, true);
+  commit({ t: 'add', p: who(), day: d, e, copy: (view.foods[f.id]&&!view.foods[f.id].hidden) || f.drink ? null : foodCopy(f) }, true);
   return e;
 }
 function parsePortions(t) {
@@ -2375,7 +2363,7 @@ function parsePortions(t) {
   }).filter(Boolean);
 }
 /* kcal aus Fett, KH, Eiweiß und Ballaststoffen (9/4/4/2 je g) */
-const kcalCalc = v => Math.round(num(v.f) * 9 + num(v.c) * 4 + num(v.p) * 4 + num(v.fiber) * 2);
+
 function foodKcalHint() { const f = $('#foodform'), k = $('#fkcal'); if (!f || !k) return; const c = kcalCalc(readForm(f)); k.placeholder = c > 0 ? String(c) : ''; }
 function saveFood(btn) {
   const form = $('#foodform'), v = readForm(form), id = btn.dataset.id, isNew = id === 'neu';
@@ -2383,17 +2371,23 @@ function saveFood(btn) {
   if (v.kcal.trim() === '') { const c = kcalCalc(v); if (c > 0) v.kcal = String(c); else { toast('Bitte Kalorien oder Fett, KH und Eiweiß je 100 eingeben'); return; } }
   const old = isNew ? null : foodAny(id), unit = v.unit === 'ml' ? 'ml' : 'g';
   const f = { id: isNew ? 'f-' + uid() : id, name: v.name.trim(), brand: v.brand.trim(), ean: v.ean.replace(/\D/g, ''), unit,
-    n: [num(v.kcal), num(v.p), num(v.f), num(v.c), num(v.sugar), num(v.fiber), num(v.salt), v.water.trim() === '' && unit === 'ml' ? 90 : num(v.water)], portions: parsePortions(v.portions), src: old ? old.src : 'eigen' };
-  if (!f.brand) delete f.brand; if (!f.ean) delete f.ean;
+    n: Object.keys(K).map(k=>decimal(v[k])), portions: parsePortions(v.portions), src: old ? old.src : 'eigen' };
+  if(!per100(f.n)){toast('Nährwerte je 100 prüfen. Zucker darf KH nicht übersteigen.');return;}
+  if(v.ean.trim()&&!gtin(v.ean)){toast('Bitte Länge und Prüfziffer des Strichcodes prüfen.');return;}
+  if(f.ean && Object.values(view.foods).some(x=>!x.hidden&&x.id!==f.id&&gtin(x.ean)===gtin(f.ean))){
+    toast('Dieser Strichcode ist bereits gespeichert. Vorhandenes Produkt bearbeiten.');return;
+  }
+  if(f.portions.length!==v.portions.split('\n').filter(l=>l.trim()).length){toast('Portionsangaben prüfen.');return;}
+  f.corrected=true;
   commit({ t: 'food', f }, true);
-  delete offCache[f.id];
+  delete offCache[f.id];offMem.clear();offRes=null;
   if (isNew && btn.dataset.d) { searchText = ''; location.hash = `#/menge/${btn.dataset.d}/${btn.dataset.ml}/${encodeURIComponent(f.id)}`; }
   else { toast('Gespeichert'); location.hash = foodBack || '#/lebensmittel'; }
 }
 function currentFood() {
   const r = route();
   if (r.v === 'entry') { const e = dayEntries(r.d).find(x => x.id === r.id); if (!e) return null; const f = foodAny(e.food); return { f: f ? { ...f, n: e.photo && amt && amt.photoN ? amt.photoN : nOf(e), unit: e.unit || f.unit } : { id: e.food, name: e.name, n: e.photo && amt && amt.photoN ? amt.photoN : nOf(e), unit: e.unit || 'g', portions: [] }, e }; }
-  const f = foodAny(r.food); return f ? { f: { ...f, n: nOf(f) }, e: null } : null;
+  const f = foodAny(r.food); return f ? { f: { ...f, n: f.n.slice() }, e: null } : null;
 }
 function refreshAmount() {
   const c = currentFood(), box = $('#amount'); if (!c || !box) return;
@@ -2406,6 +2400,7 @@ let lastTap={};
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, r = route();
+  if(['saveEntry','fotoEnter','rzEnter','rzTake','comboSave','comboEnter'].includes(a)&&$('input:invalid')){$('input:invalid').reportValidity();return;}
   if(['addEntry','quickAdd','quickSave','comboAdd','historySearchAdd','drink','likeYesterday','estEnter','fotoEnter','rzEnter'].includes(a)){
     const key=[who(),a,id,location.hash,b.dataset.ml,b.dataset.meal].join('/');
     if(lastTap.key===key&&performance.now()-lastTap.time<450){e.preventDefault();return;}
@@ -2435,8 +2430,8 @@ document.addEventListener('click', async e => {
       break;
     case 'drinkType': lsSet('drinkType', id); document.querySelectorAll('.dtype').forEach(x => x.classList.toggle('on', x === b)); break;
     case 'comboAdd': { const c = ((view.combos || {}).alle || {})[id]; if (c && comboEnter(c, r.d, r.ml)) { searchText = ''; location.hash = dayHref(r.d); } break; }
-    case 'comboPick': { const f = foodAny(id); if (!combo || !f) break; const a2 = lastAmount({ ...f, n: nOf(f) });
-      combo.items.push({ food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: a2.g / (combo.fac || 1), u: a2.u, q: a2.q, unit: f.unit || 'g', n: nOf(f) });
+    case 'comboPick': { const f = foodAny(id); if (!combo || !f) break; const a2 = lastAmount({ ...f, n: f.n.slice() });
+      combo.items.push({ food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: a2.g / (combo.fac || 1), u: a2.u, q: a2.q, unit: f.unit || 'g', n: f.n.slice() });
       if (!view.foods[f.id] && !f.drink) commit({ t: 'food', f: foodCopy(f) }, true);
       zutatQ = ''; toast(f.name + ' hinzugefügt'); location.hash = combo.href || '#/'; break; }
     case 'comboFac': { if (combo) { combo.fac = +b.dataset.f; combo.facG = 0; const x = $('#cfg'); if (x) x.value = ''; render(); } break; }
@@ -2446,13 +2441,13 @@ document.addEventListener('click', async e => {
     case 'comboDel': { if (combo) { commit({ t: 'delCombo', p: who(), id: combo.id }, true); toast('Mahlzeit gelöscht'); combo = null; location.hash = '#/neu/' + r.d + '/' + r.ml; } break; }
     case 'rzStep': if (rz) { rz.eat = Math.max(0.5, (rz.eatG > 0 ? 1 : rz.eat || 1) + (rz.eatG > 0 ? 0 : +b.dataset.d)); rz.eatG = 0; const g = $('#rzeg'), q = $('#rzeq'); if (g) g.value = ''; if (q) q.value = fmtG(rz.eat); const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); } break;
     case 'rzOpen': if (rz) { const i = +b.dataset.i, o = $('#rzs'); if (o) o.remove(); rz.pick = rz.pick === i ? null : i; rz.pq = null; render(); const el = $('#rzs'); if (el) { el.focus(); el.select(); } } break;
-    case 'rzSel': if (rz) { const o = $('#rzs'); if (o) o.remove(); const x = rz.rows[+b.dataset.i]; x.food = b.dataset.id; const f = x.food ? foodAny(x.food) : null; if (f && !x.g) x.g = Math.round(ingGrams(x, f)); rz.pick = null; rz.pq = null; render(); } break;
+    case 'rzSel': if (rz) { const o = $('#rzs'); if (o) o.remove(); const x = rz.rows[+b.dataset.i]; x.food = b.dataset.id; const f = x.food ? foodAny(x.food) : null; if (f && !x.g) x.g = ingGrams(x, f); rz.pick = null; rz.pq = null; render(); } break;
     case 'rzEnter': {
       if (!rz) break; const ok = rz.rows.filter(x => x.food && x.g > 0), fr = rzFrac();
       if (!ok.length || !(fr > 0)) { toast(ok.length ? 'Bitte eine Menge wählen' : 'Bitte mindestens eine Zutat zuordnen'); break; }
       rz.rows.forEach(x => { if (x.key && (view.ingMap || {})[x.key] !== x.food) commit({ t: 'ingMap', key: x.key, food: x.food }, true); });
       if (String(rz.pieceG || '') !== String((view.ingMap || {})['#stueck:' + rz.rid] || '')) commit({ t: 'ingMap', key: '#stueck:' + rz.rid, food: rz.pieceG ? String(rz.pieceG) : '' }, true);
-      const c = { id: 'rz-' + rz.rid, name: rz.name, items: ok.map(x => { const f = foodAny(x.food); return { food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: x.g, u: 'g', q: 1, unit: f.unit || 'g', n: nOf(f) }; }) };
+      const c = { id: 'rz-' + rz.rid, name: rz.name, items: ok.map(x => { const f = foodAny(x.food); return { food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: x.g, u: 'g', q: 1, unit: f.unit || 'g', n: f.n.slice() }; }) };
       const ml = amtMeal || r.ml, lab = rz.eatG > 0 ? fmtG(rz.eatG) + ' g' : fmtG(rz.eat) + ' Portion' + (rz.eat > 1 ? 'en' : ''); if (comboEnter(c, r.d, ml, fr, lab, rz.eatG > 0 ? null : rz.eat)) { rz = null; location.hash = dayHref(r.d); } break;
     }
     case 'rzTake': {
@@ -2461,7 +2456,7 @@ document.addEventListener('click', async e => {
       rz.rows.forEach(x => { if (x.key && (view.ingMap || {})[x.key] !== x.food) commit({ t: 'ingMap', key: x.key, food: x.food }, true); });
       const key = r.d + '/' + r.ml + '/neu-rz';
       combo = { key, id: 'c-' + uid(), isNew: true, name: rz.name, fac: 1, src: 'rezept:' + rz.rid,
-        items: ok.map(x => { const f = foodAny(x.food); return { food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: Math.round(x.g / rz.serves * 10) / 10, u: 'g', q: 1, unit: f.unit || 'g', n: nOf(f) }; }) };
+        items: ok.map(x => { const f = foodAny(x.food); return { food: f.id, name: f.name + (f.brand ? ' (' + f.brand + ')' : ''), g: x.g / rz.serves, u: 'g', q: 1, unit: f.unit || 'g', n: f.n.slice() }; }) };
       location.hash = '#/mahlzeit/' + r.d + '/' + r.ml + '/neu-rz'; break;
     }
     case 'estSize': est.size = +b.dataset.i; render(); break;
@@ -2469,10 +2464,12 @@ document.addEventListener('click', async e => {
     case 'estPick': est.i = +b.dataset.i; render(); break;
     case 'estEnter': { const g = GERICHTE[est.i]; if (!g) break; const v = estVals(g), nm = EST_SIZES[est.size][0] !== 'normal' || EST_STYLE[est.style][0] !== 'normal' ? `${v.name} (${[EST_SIZES[est.size][0], EST_STYLE[est.style][0]].filter(x => x !== 'normal').join(', ')})` : v.name;
       addEstimate(r.d, amtMeal || r.ml, nm, v.n); est.i = -1; location.hash = dayHref(r.d); break; }
-    case 'fotoEnter': { const rows = (foto.rows || []).filter(x => x.g > 0); if (!rows.length || rows.some(x => x.pending) || foto.key !== who() + '/' + r.d + '/' + r.ml) { toast('Bitte alle Teile prüfen und Mengen eingeben.'); break; }
+    case 'fotoEnter': {
+      if(foto.rows?.some(x=>x.g>0&&!per100(fotoRowVals(x).n))){toast('Nährwerte je 100 g prüfen');break;}
+      const rows = (foto.rows || []).filter(x => x.g > 0); if (!rows.length || rows.some(x => x.pending) || foto.key !== who() + '/' + r.d + '/' + r.ml) { toast('Bitte alle Teile prüfen und Mengen eingeben.'); break; }
       const ml = amtMeal || r.ml, v = fotoSum(), grp = 'f-' + uid(), grpName = (foto.res.gericht || 'Foto').trim();
       rows.forEach(x => { const f = x.food ? foodAny(x.food) : null, val = fotoRowVals(x);
-        const e = f ? newEntry(f, ml, {u:'g',q:1,g:x.g}) : {id:uid(),meal:ml,food:null,name:x.name,g:Math.round(x.g*10)/10,u:'g',q:1,unit:'g'};
+        const e = f ? newEntry(f, ml, {u:'g',q:1,g:x.g}) : {id:uid(),meal:ml,food:null,name:x.name,g:x.g,u:'g',q:1,unit:'g'};
         Object.assign(e,{n:val.n.slice(),est:true,grp,grpName,photo:true});
         commit({ t:'add',p:who(),day:r.d,e,copy:f && !view.foods[f.id] && !f.drink ? foodCopy(f) : null },true);
       });
@@ -2499,13 +2496,13 @@ document.addEventListener('click', async e => {
     case 'unit': {
       const c = currentFood(); if (!c) break;
       if (b.dataset.u === 'g') amt = { ...amt, u: 'g', q: 1, g: amt.g };
-      else { const g = num(b.dataset.g); amt = { ...amt, u: b.dataset.u, q: amt.u === b.dataset.u ? amt.q : 1, g: 0 }; amt.g = Math.round(g * amt.q * 10) / 10; }
+      else { const g = num(b.dataset.g); amt = { ...amt, u: b.dataset.u, q: amt.u === b.dataset.u ? amt.q : 1, g: 0 }; amt.g = g * amt.q; }
       refreshAmount(); break;
     }
     case 'step': {
       const c = currentFood(); if (!c) break; const dir = +b.dataset.dir;
       if (amt.u === 'g') { const st = amt.g < 50 ? 5 : 10; amt.g = Math.max(st, Math.round((amt.g + dir * st) / st) * st); }
-      else { const p = portionsOf(c.f).find(x => x.n === amt.u); amt.q = Math.max(0.5, amt.q + dir * 0.5); amt.g = Math.round((p ? p.g : amt.g) * amt.q * 10) / 10; }
+      else { const p = portionsOf(c.f).find(x => x.n === amt.u); amt.q = Math.max(0.5, amt.q + dir * 0.5); amt.g = (p ? p.g : amt.g) * amt.q; }
       refreshAmount(); break;
     }
     case 'addEntry': {
@@ -2514,13 +2511,14 @@ document.addEventListener('click', async e => {
       toast(`${c.f.name}: ${fmtK(c.f.n[0] * amt.g / 100)} kcal eingetragen`); location.hash = addGrp && addGrp.d === r.d ? '#/gruppe/' + r.d + '/' + encodeURIComponent(addGrp.grp) : dayHref(r.d); break;
     }
     case 'saveEntry': {
+      if(amt?.photoN&&!per100(amt.photoN)){toast('Nährwerte je 100 g prüfen');break;}
       const c = currentFood(); if (!c || !(amt.g > 0)) { toast('Bitte eine Menge eingeben'); break; }
-      commit({ t: 'set', p: who(), day: r.d, id, patch: { g: Math.round(amt.g * 10) / 10, u: amt.u, q: amt.q, meal: amtMeal || c.e.meal, ...(c.e.photo ? {n:amt.photoN.slice(),name:(amt.photoName||c.e.name).trim()||c.e.name,...((amt.photoName||c.e.name).trim()!==c.e.name ? {food:null} : {})} : {}) }, moveTo: amtDay || r.d }, true);
+      commit({ t: 'set', p: who(), day: r.d, id, patch: { g: amt.g, u: amt.u, q: amt.q, meal: amtMeal || c.e.meal, ...(c.e.photo ? {n:amt.photoN.slice(),name:(amt.photoName||c.e.name).trim()||c.e.name,...((amt.photoName||c.e.name).trim()!==c.e.name ? {food:null} : {})} : {}) }, moveTo: amtDay || r.d }, true);
       location.hash = dayHref(amtDay || r.d); break;
     }
     case 'quickAdd': {
       const f = foodAny(id); if (!f) break; const ml = r.ml, a2 = lastAmount(f);
-      addEntryFor(r.d, ml, { ...f, n: nOf(f) }, a2); searchText = ''; offRes = null;
+      addEntryFor(r.d, ml, f, a2); searchText = ''; offRes = null;
       toast(`${f.name}: ${amtLabel(a2, f.unit)} eingetragen`); location.hash = addGrp && addGrp.d === r.d ? '#/gruppe/' + r.d + '/' + encodeURIComponent(addGrp.grp) : dayHref(r.d); break;
     }
     case 'delAsk': delAsk = true; render(); break;
@@ -2544,7 +2542,15 @@ document.addEventListener('click', async e => {
     case 'quickSave': case 'quickUpdate': {
       const v = readForm($('#quickform')), kcal = num(v.kcal);
       if (!(kcal > 0)) { toast('Bitte die Kalorien eingeben'); break; }
-      const n = [kcal, num(v.p), num(v.f), 0, num(v.sugar), 0, 0, 0], name = v.name.trim() || 'Schätzung';
+      const old=dayEntries(r.d).find(x=>x.id===id);
+      const n=old?old.n.slice():Array(8).fill(null);
+      for(const field of ['kcal','p','f','sugar']){
+        const x=decimal(v[field]);
+        if(Number.isNaN(x)||x>100000){toast('Bitte gültige, nicht negative Werte eingeben');return;}
+        if(!old||editNumber(n[K[field]])!==v[field])n[K[field]]=x;
+      }
+      if(n[3]!=null&&n[4]>n[3]){toast('Zucker darf die Kohlenhydrate nicht übersteigen');break;}
+      const name = v.name.trim() || 'Schätzung';
       if (a === 'quickSave') commit({ t: 'add', p: who(), day: r.d, e: { id: uid(), meal: amtMeal || b.dataset.meal, food: null, name, g: null, n, est: true } }, true);
       else commit({ t: 'set', p: who(), day: r.d, id, patch: { name, n, meal: amtMeal || (dayEntries(r.d).find(x => x.id === id) || {}).meal } }, true);
       location.hash = dayHref(r.d); break;
@@ -2571,6 +2577,11 @@ function refreshResults() { const r = route(), c = $('#results'); if (r.v === 'a
 let searchT = null;
 document.addEventListener('input', e => {
   const t = e.target;
+  if(t.matches('.photoEntryN,.fotoN,.fg,.rzg,.cg,#finished,#rzeg,#rs,#rpg')){
+    const invalid=Number.isNaN(decimal(t.value));
+    t.setCustomValidity(invalid?'Bitte eine nicht negative Zahl eingeben':'');
+    if(invalid){t.reportValidity();return;}
+  }
   if (t.closest && t.closest('#profform')) profPreview();
   if (t.closest && t.closest('#foodform')) foodKcalHint();
   if (t.classList && t.classList.contains('cg') && combo) { const it = combo.items[+t.dataset.i]; if (it) { it.g = num(t.value) / (combo.fac || 1); if (combo.facG) { combo.facG = 0; const x = $('#cfg'); if (x) x.value = ''; } const tt = $('#cfgtot'); if (tt) tt.textContent = fmtG(comboTotalG(combo)); comboRefresh(); } }
@@ -2578,23 +2589,24 @@ document.addEventListener('input', e => {
     document.querySelectorAll('.facs button').forEach(bt => bt.classList.toggle('on', !combo.facG && +bt.dataset.f === combo.fac));
     combo.items.forEach((it, i) => { const el = document.querySelector('.cg[data-i="' + i + '"]'); if (el) el.value = fmtG(Math.round(it.g * combo.fac * 10) / 10); }); comboRefresh(); }
   if (t.id === 'cn' && combo) combo.name = t.value;
+  if(t.id==='finished'&&rz){rz.finished=decimal(t.value);$('#rsum').innerHTML=rzSumHtml();}
   if (t.id === 'rs' && rz) { rz.serves = Math.max(0.5, num(t.value) || 1); rz.pieceG = 0; const pg = $('#rpg'); if (pg) { pg.value = ''; pg.placeholder = fmtG(Math.round(rzTotalG() / rz.serves)); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
-  if (t.id === 'rpg' && rz) { const g = num(t.value); if (g > 0) { rz.pieceG = g; rz.serves = Math.max(0.5, Math.round(rzTotalG() / g * 10) / 10); const rs = $('#rs'); if (rs) rs.value = fmtG(rz.serves); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
+  if (t.id === 'rpg' && rz) { const g = num(t.value); if (g > 0) { rz.pieceG = g; rz.serves = Math.max(0.5, rzTotalG() / g); const rs = $('#rs'); if (rs) rs.value = fmtG(rz.serves); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.id === 'rzeg' && rz) { rz.eatG = num(t.value); const q = $('#rzeq'); if (q && rz.eatG > 0) q.value = ''; const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.id === 'rzeq' && rz) { const v = num(t.value); if (v > 0) { rz.eat = v; rz.eatG = 0; const g = $('#rzeg'); if (g) g.value = ''; } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.id === 'rzs' && rz) { rz.pq = t.value; const el = $('#rzres'); if (el) { const tmp = document.createElement('div'); tmp.innerHTML = rzPickHtml(+t.dataset.i); el.innerHTML = tmp.querySelector('#rzres').innerHTML; } }
-  if (t.classList && t.classList.contains('rzg') && rz) { rz.rows[+t.dataset.i].g = num(t.value); if (rz.pieceG) { rz.serves = Math.max(0.5, Math.round(rzTotalG() / rz.pieceG * 10) / 10); const rs = $('#rs'); if (rs) rs.value = fmtG(rz.serves); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
+  if (t.classList && t.classList.contains('rzg') && rz) { rz.rows[+t.dataset.i].g = num(t.value); if (rz.pieceG) { rz.serves = Math.max(0.5, rzTotalG() / rz.pieceG); const rs = $('#rs'); if (rs) rs.value = fmtG(rz.serves); } const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); }
   if (t.id==='photoEntryName' && amt && amt.photoN) {amt.photoName=t.value; const c=currentFood();if(c&&c.e){const v=entryVals({n:amt.photoN,g:amt.g,unit:c.e.unit,food:photoEntryFood(c.e),name:amt.photoName});const grid=$('#amount .nutgrid'), pre=$('#amount .preview');if(grid)grid.innerHTML=fotoNutSummary(v);if(pre)pre.innerHTML='<div class="ahead">Danach</div>'+previewRows(amtDay||route().d,c.f,amt.g,c.e);}}
   if (t.classList && t.classList.contains('photoEntryN') && amt && amt.photoN) { const j=+t.dataset.n; if(j>=0&&j<8&&t.value.trim()!==''){amt.photoN[j]=Math.max(0,num(t.value));const c=currentFood(), r=route();if(c){const v=entryVals({n:amt.photoN,g:amt.g,unit:'g',food:photoEntryFood(c.e),name:amt.photoName||c.e.name});const grid=$('#amount .nutgrid'), pre=$('#amount .preview'), btn=$('.bottom .primary');if(grid)grid.innerHTML=fotoNutSummary(v);if(pre)pre.innerHTML='<div class="ahead">Danach</div>'+previewRows(amtDay||r.d,c.f,amt.g,c.e);if(btn)btn.textContent='Speichern · '+fmtK(v.kcal)+' kcal';}} }
   if (t.classList && t.classList.contains('fotoName') && foto.rows) { const x=foto.rows[+t.dataset.i]; if(x && t.value.trim()){if(t.value.trim()!==x.name){x.override=fotoRowVals(x).n.slice();x.food='';x.name=t.value.trim();x.q=x.name;const sel=document.querySelector('[data-act="fotoFood"][data-i="'+t.dataset.i+'"]');if(sel)sel.value='';} fotoSumRefresh();} }
   if (t.classList && t.classList.contains('fotoN') && foto.rows) { const x=foto.rows[+t.dataset.i], j=+t.dataset.n; if(x && Number.isInteger(j)&&j>=0&&j<8 && t.value.trim()!==''){x.override=fotoRowVals(x).n.slice();x.override[j]=Math.max(0,num(t.value)); if(j===0)x.pending=false;fotoSumRefresh();} }
-  if (t.classList && t.classList.contains('fg') && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.g = Math.max(0, Math.round(num(t.value)*10)/10); fotoSumRefresh(); } }
+  if (t.classList && t.classList.contains('fg') && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.g = Math.max(0, num(t.value)); fotoSumRefresh(); } }
   if (t.id === 'rq') { rezQ = t.value; const r = route(), el = $('#rzlist'); if (el) el.innerHTML = rezListHtml(r.d, r.ml); }
   if (t.id === 'zq') { zutatQ = t.value; const r = route(), el = $('#zlist'); if (el) el.innerHTML = zutatListHtml(r.d, r.ml); }
   if (t.id === 'eq') { est.q = t.value; const el = $('#estlist'); if (el) el.innerHTML = estListHtml(); }
   if (t.id === 'q') { searchText = t.value; offErr = ''; clearTimeout(searchT); searchT = setTimeout(refreshResults, 120); clearTimeout(offT); const q = t.value.trim(); offT = setTimeout(() => { if (searchText.trim() === q) runOff(q, true); }, 900); }
   if (t.id === 'grams' && amt) {
-    amt.g = num(t.value);
+    amt.g = decimal(t.value)||0;
     const c = currentFood(); if (!c) return;
     const box = $('.preview'); if (box) box.innerHTML = '<div class="ahead">Danach</div>' + previewRows(amtDay || route().d, c.f, amt.g, c.e);
     const v = entryVals({ n: c.f.n, g: amt.g, unit: c.f.unit, ...(c.e && c.e.photo ? {food:photoEntryFood(c.e),name:amt.photoName||c.e.name} : {}) }), ng = $('#amount .nutgrid');
@@ -2613,7 +2625,7 @@ document.addEventListener('change', e => {
   if (a === 'addMeal') { const r = route(); location.replace(`#/neu/${r.d}/${t.value}`); }
   if (a === 'amtMeal') { amtMeal = t.value; const l = t.closest('.mealpick'); if (l) l.setAttribute('style', mealStyle(meal(t.value))); }
   if (a === 'amtDay' && isDay(t.value)) { amtDay = t.value <= dkey() ? t.value : dkey(); refreshAmount(); }
-  if (a === 'rzFood' && rz) { const x = rz.rows[+t.dataset.i]; x.food = t.value; const f = t.value ? foodAny(t.value) : null; if (f && !x.g) x.g = Math.round(ingGrams(x, f)); render(); }
+  if (a === 'rzFood' && rz) { const x = rz.rows[+t.dataset.i]; x.food = t.value; const f = t.value ? foodAny(t.value) : null; if (f && !x.g) x.g = ingGrams(x, f); render(); }
   if (a === 'fotoFood' && foto.rows) { const x = foto.rows[+t.dataset.i]; if (x) { x.food = t.value; x.override=null; x.pending=!t.value && !!x.manual; if(x.pending)x.edit=true; render(); } }
   if (a === 'grpMeal') { const r = route(); if (r.v === 'group') { const items = grpEntries(r.d, r.id); items.forEach((e, i) => commit({ t: 'set', p: who(), day: r.d, id: e.id, patch: { meal: t.value } }, true)); amtMeal = null; } }
   if (a === 'swMeal') { const s = t.closest('.swipe'); swipeMove(s, { meal: t.value }); }
@@ -2627,11 +2639,11 @@ document.addEventListener('change', e => {
     shrinkImage(t.files[0], 1600).then(img => { if(labelJob!==job || labelContext!==who()+location.hash)return null; say('OpenAI liest die Tabelle …'); return askLabel(img); }).then(L => {
       if (!L || labelJob !== job || labelContext !== who() + location.hash || !$('#foodform')) return;
       if (!L.lesbar) { if(lb)lb.classList.remove('busy'); say('Tabelle nicht sicher lesbar – bitte neues Foto oder manuell eingeben.', true); return; }
-      const set = (id, v) => { const el = $('#' + id); if (el && v !== '' && v != null) el.value = typeof v === 'number' ? fmtG(v) : v; };
+      const set = (id, v) => { const el = $('#' + id); if (el && v !== '' && v != null) el.value = typeof v === 'number' ? editNumber(v) : v; };
       if (!$('#fn').value.trim()) set('fn', L.name); if (!$('#fb').value.trim()) set('fb', L.marke);
       const ub = document.querySelector(`[data-act="funit"][data-unit="${L.einheit === 'ml' ? 'ml' : 'g'}"]`); if (ub) ub.click();
       set('fkcal', L.kcal); set('ff', L.fett); set('fc', L.kh); set('fsugar', L.zucker); set('ffiber', L.ballaststoffe); set('fp', L.eiweiss); set('fsalt', L.salz);
-      if (L.portion_name && L.portion_menge > 0) { const po = $('#fpo'); if (po && !po.value.includes(L.portion_name)) po.value = (po.value ? po.value + '\n' : '') + L.portion_name.replace(/^1\s+/, '') + ' ' + fmtG(L.portion_menge); }
+      if (L.portion_name && L.portion_menge > 0) { const po = $('#fpo'); if (po && !po.value.includes(L.portion_name)) po.value = (po.value ? po.value + '\n' : '') + L.portion_name.replace(/^1\s+/, '') + ' ' + editNumber(L.portion_menge); }
       foodKcalHint(); if (lb) lb.classList.remove('busy');
       say(L.lesbar ? 'Werte übernommen – bitte kurz prüfen' : 'Schlecht lesbar – bitte Werte prüfen'); toast(L.lesbar ? 'Werte übernommen, bitte prüfen' : 'Tabelle schlecht lesbar, bitte prüfen');
     }).catch(err => { if(labelJob!==job)return; if (lb) lb.classList.remove('busy'); say('Fehler: ' + (err.message || err) + ' – bitte nochmal versuchen', true); toast(err.message || String(err)); }).finally(() => { if(labelJob===job){labelJob=null;const h = $('#labelbtn'); if (h) { h.classList.remove('busy'); delete h.dataset.running; }} t.value = ''; });
@@ -2659,12 +2671,12 @@ document.addEventListener('submit', async e => {
   const f = e.target, a = f.dataset.act; e.preventDefault();
   if (a === 'fotoAdd' && foto.rows) { const t = ($('#fadd').value || '').trim(); if (!t) return; const m = t.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s*(g|ml)?$/i), name = (m ? m[1] : t).trim(), g = m ? num(m[2]) : 0;
     const best = fotoExact(name,name);
-    foto.rows.push({name,q:name,g:g>0?g:100,food:best?best.id:'',cn:best?nOf(best).slice():Array(8).fill(0),manual:true,pending:!best,edit:!best}); $('#fadd').value = ''; render(); return; }
+    foto.rows.push({name,q:name,g:g>0?g:100,food:best?best.id:'',cn:best?best.n.slice():Array(8).fill(0),manual:true,pending:!best,edit:!best}); $('#fadd').value = ''; render(); return; }
   if (a === 'search') { const i = f.querySelector('input'); if (i) i.blur(); return; }
-  if (a === 'ean') { const v = f.querySelector('input').value.replace(/\D/g, ''); if (v.length < 6) { toast('Bitte die Nummer unter dem Strichcode eintippen'); return; } stopScan(); lookupEan(v); return; }
+  if (a === 'ean') { const v = f.querySelector('input').value.trim(); if (!gtin(v)) { toast('Bitte die Nummer unter dem Strichcode eintippen'); return; } stopScan(); lookupEan(v); return; }
   if (a === 'profile') {
     const v = readForm(f), p = person(), kg = Math.round(num(v.kg) * 10) / 10;
-    if (!(kg > 30 && kg < 300) || !(num(v.cm) > 100) || !(num(v.born) > 1900)) { toast('Bitte Geburtsjahr, Größe und Gewicht prüfen'); return; }
+    if (num(v.born)>new Date().getFullYear() || !(kg > 30 && kg < 300) || !(num(v.cm) > 100) || !(num(v.born) > 1900)) { toast('Bitte Geburtsjahr, Größe und Gewicht prüfen'); return; }
     const custom = {}; ['kcal', 'p', 'f', 'c', 'sugar', 'fiber', 'salt', 'fluid'].forEach(k => { const x = num(v['c_' + k]); if (x > 0) custom[k] = x; });
     const amp = [0, 1, 2, 3].map(i => Math.round(num(v['amp' + i])));
     if (!amp.every((x, i) => x > 0 && (i === 0 || x > amp[i - 1]))) { toast('Ampel-Grenzen bitte aufsteigend eintragen, z. B. 80, 90, 100, 115'); return; }

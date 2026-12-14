@@ -8,3 +8,6 @@ Ein atomarer Speicherwert ersetzt die vier voneinander abhängigen Einzelwerte. 
 
 ## Stufe 2 · Abgleich
 Bedingter Upload mit Originalrevision. Bei Konflikten werden Ziele mit dem ursprünglichen Stand verglichen. Unabhängige Buchungen lassen sich zusammenführen. Änderungen desselben Eintrags bleiben zur Entscheidung lokal. Die Übernahme des Dropbox-Stands erfordert zuvor eine Sicherung. Getestet wurden unter anderem Antwortverlust, vier Konflikte in Folge, Gegenbuchungen und Offline-Wiederholung.
+
+## Stufe 3 · Rechenkern und Quellen
+nutrition.js bündelt Eintragswerte, Zuckerregel, Summen, Zielwerte, Einheitenprüfung und GTIN. Tagesziele bleiben individuell einstellbar. Die automatische Rundung beachtet die bestehende Untergrenze. Unbekannte Einzelwerte neuer Produkte bleiben null. Alte Werte werden nicht ergänzt. BLS-Neutreffer verwenden die Bezugsgröße g der Quelle. Vorhandene Produktkopien behalten ihre Einheit. Schätzungen behalten auch die nicht sichtbaren Felder. Für die spätere Produktquelle gibt es einen rein lokalen Datenvertrag.
