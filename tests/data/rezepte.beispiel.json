@@ -1,0 +1,32 @@
+{
+ "recipes": {
+  "r1": {
+   "id": "r1",
+   "name": "Linseneintopf (Beispiel)",
+   "serves": "4",
+   "ingredients": [
+    "Zutaten:",
+    "250 g Linsen",
+    "2 Karotten",
+    "1 Zwiebel",
+    "1 l Gemüsebrühe",
+    "2 EL Olivenöl",
+    "Salz",
+    "Pfeffer"
+   ]
+  },
+  "r2": {
+   "id": "r2",
+   "name": "Mohnkringel (Beispiel)",
+   "serves": "",
+   "ingredients": [
+    "500 g Mehl (Typ 550)",
+    "1 Würfel Hefe",
+    "250 ml Milch",
+    "80 g Butter",
+    "1/2 TL Salz",
+    "100 g Zucker"
+   ]
+  }
+ }
+}
