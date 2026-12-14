@@ -14,3 +14,9 @@ nutrition.js bündelt Eintragswerte, Zuckerregel, Summen, Zielwerte, Einheitenpr
 
 ## Stufe 4 · Zeiträume, Health und Trinkstatus
 Bei belegten Tagen gilt ein alter Pausenmarker nicht als Ausschluss. Verschieben hebt eine Pause am Ziel auf. Der Wochenschnitt enthält Fett und KH. Protokolle enthalten bis zu 3.660 Tage vollständig, darüber erscheint ein Hinweis. Der bisherige TXT-Import bleibt nutzbar. Neue Prüfungen schützen vor unklaren Einheiten und leeren Dateien. Der Trinkstatus wird nach bestätigter Hauptrevision mit Konfliktschutz gesendet.
+
+## Ergänzung · Portionswerte der Rezepte-App V65
+
+Bei vollständigen Portionswerten für Energie, Eiweiß, Fett und Kohlenhydrate lässt sich die gewünschte Portionsmenge direkt als Schätzung übernehmen. Der Eintrag bleibt eine Kopie. Unbekannte Zusatzwerte werden als null übergeben und tragen zur Summe nichts bei. Die separate Zutatenrechnung bleibt wählbar. Bei geänderten Mengen oder Zutaten mit abweichender nutritionBasis wird die frühere Schätzung nicht angeboten. Bei nutritionMethod = filtrate ist die Berechnung aus abgesiebten Zutaten gesperrt.
+
+Geprüft mit Chromium 131 und simulierten Diensten. Die 132 bisherigen Prüfungen und sieben zusätzliche Prüfungen zur Rezeptübernahme bestanden. Der neue Test prüft die gespeicherten Werte, den erneuten Aufruf, die Trennung von Dokumenten und die Sperre für Filtrate. Zusätzlich node tests/recipe-portions.cjs für die Umrechnung ausführen. Die Freigabe von V58 bleibt separat. WebKit, iPhone und der reale Abgleich mit dem privaten Tagebuch stehen für diese Erweiterung noch aus.
