@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const s=fs.readFileSync(__dirname+'/../app.js','utf8');
+const convert=Function(s.slice(s.indexOf('function recipePortion('),s.indexOf('function recipePortionView('))+';return recipePortion')();
+const rec={nutrition:{port:{kcal:204,e:8,f:4,kh:32,b:4}},ingredients:['Hafer'],serves:1};
+assert.deepEqual(convert(rec,1.5),[306,12,6,48,null,6,null,null]);
+assert.equal(convert({...rec,nutritionMethod:'filtrate'},1),null);
+assert.equal(convert({...rec,nutritionBasis:{ingredients:[],serves:1}},1),null);
+assert.equal(convert({nutrition:{port:{kcal:3}}},1),null);
+assert.equal(convert(rec,0),null);
+assert.equal(convert(rec,Infinity),null);
+console.log('Rezeptwerte OK');
