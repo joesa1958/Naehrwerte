@@ -47,7 +47,7 @@ module.exports=async function run(title,test,initial={}){
  const go=async h=>{await p.goto(url+'#/'+h);await p.waitForTimeout(70)};
  const ready=()=>p.waitForFunction(()=>typeof writer!=='undefined'&&writer&&!syncing&&['ok','err','offline'].includes(store.status));
  const check=(name,v,expected=true)=>{assert.deepStrictEqual(v,expected,name+' · '+JSON.stringify(v));count++;console.log('OK',name)};
- await p.goto(url);await ready();
+ await p.goto(url);await ready().catch(async e=>{console.log(errors,(await p.innerText('body')).slice(0,200),await ev(()=>[store.status,store.error]));throw e});
  await test({p,ctx,state,check,go,ev,ready,entry,add,sample,url});
  check('Keine Skriptfehler',errors,[]);
  console.log(title,count,'bestanden');

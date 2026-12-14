@@ -5,3 +5,6 @@ main und referenz-v57-07fadb7 zeigen auf 07fadb7feb9323802d5af34b95900bacab510f9
 
 ## Stufe 1 · Lokaler Bestand, Profile und Sicherungen
 Ein atomarer Speicherwert ersetzt die vier voneinander abhängigen Einzelwerte. V57-Aufträge werden zuerst übernommen, anschließend zusammen mit der Basis gesichert. Eine Web-Locks-Sperre erlaubt nur ein schreibendes Fenster. Abgelaufene Anmeldung behält die Warteschlange, entfernt aber lokale Zugänge und Health-Cache. Geschützte Sicherung mit AES-GCM und eigener Passphrase, Prüfung alter JSON-Exporte und kontrollierte Wiederherstellung. Health wird beim Start nach dem Tagebuch geladen.
+
+## Stufe 2 · Abgleich
+Bedingter Upload mit Originalrevision. Bei Konflikten werden Ziele mit dem ursprünglichen Stand verglichen. Unabhängige Buchungen lassen sich zusammenführen. Änderungen desselben Eintrags bleiben zur Entscheidung lokal. Die Übernahme des Dropbox-Stands erfordert zuvor eine Sicherung. Getestet wurden unter anderem Antwortverlust, vier Konflikte in Folge, Gegenbuchungen und Offline-Wiederholung.

@@ -313,7 +313,8 @@ function applyOp(doc, op) {
   switch (op.t) {
     case 'add': {
       const L = doc.log[op.p] || (doc.log[op.p] = {}), day = L[op.day] || (L[op.day] = []);
-      if (!day.some(e => e.id === op.e.id)) day.push(clone(op.e));
+      if(day.some(e=>e.id===op.e.id))break;
+      day.push(clone(op.e));
       if (doc.pause[op.p]) delete doc.pause[op.p][op.day];
       if (op.e.food && !DRINKS[op.e.food]) {
         if (!doc.foods[op.e.food] && op.copy) doc.foods[op.e.food] = clone(op.copy);
@@ -339,6 +340,7 @@ function applyOp(doc, op) {
     case 'combo': { const C = doc.combos.alle || (doc.combos.alle = {}); C[op.combo.id] = { ...(C[op.combo.id] || {}), ...clone(op.combo) }; break; }
     case 'delCombo': { Object.values(doc.combos).forEach(C => { if (C) delete C[op.id]; }); break; }
     case 'addCombo': {
+      if(op.es.every(e=>doc.log[op.p]?.[op.day]?.some(x=>x.id===e.id)))break;
       op.es.forEach(e => applyOp(doc, { t: 'add', p: op.p, day: op.day, e, at: op.at }));
       const c = (doc.combos.alle || {})[op.id];
       if (c) { c.used = (c.used || 0) + 1; c.last = op.at; const bm = c.byMeal || (c.byMeal = {}); bm[op.meal] = (bm[op.meal] || 0) + 1; }
@@ -443,7 +445,7 @@ async function restoreFile(file){
   if(password===null)return;
   const doc=await Journal.open(raw,password,owner);
   const signature=d=>d.people.map(p=>p.id).sort().join('/');
-  if(store.rev && signature(doc)!==signature(view))throw Error('Die Profile stimmen nicht überein.');
+  if((store.rev||store.lastSync) && signature(doc)!==signature(view))throw Error('Die Profile stimmen nicht überein.');
   const summary=doc.people.map(p=>p.name+' · '+Object.values(doc.log[p.id]||{}).flat().length+' Einträge').join('\n');
   if(!confirm('Geprüfte Datei für beide Profile\n'+summary+'\nAktuellen Stand zuvor verschlüsselt sichern?'))return;
   if(await backup()!==original || !confirm('Sicherung heruntergeladen und aufbewahrt? Gesamtes gemeinsames Tagebuch durch diese Datei ersetzen?'))return;
@@ -595,52 +597,144 @@ async function dbxUpload(doc, rev) {
 }
 
 let syncTimer = null, syncing = null, syncAgain = false;
+const typing = () => !!document.querySelector('input:focus,textarea:focus,select:focus');
 function scheduleSync() { if (!connected()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(), 900); }
-async function sync(manual) {
-  if (memoryOnly&&!persist())return;
-  if (!connected()) { if (manual) { toast('Noch nicht mit Dropbox verbunden'); location.hash = '#/einstellungen'; } return; }
-  if (syncing) { syncAgain = true; return syncing; }
-  store.status = 'busy'; renderStatus();
-  syncing = (async () => {
-    try {
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const sent = store.pending.length;
-        if (!sent) {
-          const remote = await dbxDownload();
-          if (remote) { store.missing=false; if (remote.rev !== store.rev) { store.base = ensureDoc(remote.data); store.rev = remote.rev; } }
-          else {store.missing=true;throw Error('Datei fehlt – bitte Wiederherstellung prüfen.');}
+/* Bedingter Abgleich. Beide Kopien werden in derselben Reihenfolge fortgeschrieben. */
+function reconcile(base,remote,ops){
+  const before=clone(base),after=clone(remote);
+  const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  function check(ok){if(!ok)throw Error('Konflikt – betroffener Eintrag wurde anderweitig geändert.');}
+  const locate=(d,p,id)=>{
+    for(const [day,list] of Object.entries(d.log[p]||{})){
+      const e=list.find(x=>x.id===id);if(e)return {day,e};
+    }
+    return null;
+  };
+  function target(d,o){
+    switch(o.t){
+      case 'profile':return d.people.find(p=>p.id===o.p);
+      case 'weight':return d.weight[o.p]?.[o.day];
+      case 'pause':return [d.pause[o.p]?.[o.day],d.log[o.p]?.[o.day]];
+      case 'food':case 'delFood':case 'fav':return d.foods[o.f?.id||o.id];
+      case 'combo':case 'delCombo':return d.combos.alle[o.combo?.id||o.id];
+      case 'ingMap':return d.ingMap[o.key];
+      default:throw Error('Unbekannter Auftrag');
+    }
+  }
+  for(const op of ops){
+    const {t,p,id,day}=op;
+    if(p)check(after.people.some(x=>x.id===p));
+    if(t==='add'||t==='addCombo'){
+      const items=t==='add'?[op.e]:op.es;
+      let present=0;
+      for(const e of items){
+        const found=locate(after,p,e.id);
+        if(found){check(found.day===day && equal(found.e,e));present++;}
+        else if(e.food && before.foods[e.food] && !before.foods[e.food].hidden)check(after.foods[e.food]&&!after.foods[e.food].hidden);
+      }
+      check(present===0||present===items.length);
+      if(!present){
+        check(!!before.pause[p]?.[day]===!!after.pause[p]?.[day]);
+        applyOp(after,op);
+      }
+    }else if(t==='set'||t==='del'){
+      const a=locate(before,p,id), b=locate(after,p,id);
+      if(t==='del'&&!b){applyOp(before,op);continue;}
+      check(a&&a.day===day&&b&&equal(a,b));
+      if(op.moveTo)check(!!before.pause[p]?.[op.moveTo]===!!after.pause[p]?.[op.moveTo]);
+      applyOp(after,op);
+    }else{
+      check(t!=='restore' && equal(target(before,op),target(after,op)));
+      applyOp(after,op);
+    }
+    applyOp(before,op);
+  }
+  return Journal.validate(after);
+}
+function remoteDoc(remote){
+  if(!remote?.rev)throw Error('Die Datei oder ihre Revision fehlt.');
+  return ensureDoc(Journal.validate(remote.data));
+}
+async function resolveConflict(){
+  if(!store.blocked || syncing || !connected())return;
+  const snap=await backup();
+  if(!snap||!confirm('Lokale Sicherung gespeichert? Dropbox-Stand laden und offene lokale Änderungen ausschließlich in der Sicherung behalten?'))return;
+  const owner=store.owner,remote=await dbxDownload(),base=remoteDoc(remote);
+  if(!writer||!connected()||owner!==store.owner||syncing||JSON.stringify(view)!==snap)throw Error('Zwischenzeitliche Änderung – bitte erneut prüfen.');
+  const next={...store,base,rev:remote.rev,pending:[],missing:false,blocked:false,lastSync:Date.now(),status:'ok',error:''};
+  Journal.write(localStorage,LS,next);
+  Object.assign(store,next);view=computeView();render();scheduleStatus();
+}
+async function sync(manual){
+  if(!connected()){if(manual)toast('Bitte erneut anmelden.');return;}
+  if(syncing){syncAgain=true;return syncing;}
+  if(!persist())return;
+  if(store.blocked){if(manual)toast('Konflikt in den Einstellungen prüfen.');return;}
+  store.status='busy';renderStatus();
+  const stamp=session;
+  const active=()=>{if(!writer||stamp!==session||!connected())throw Error('Sitzung beendet.');};
+  syncing=Promise.resolve().then(async()=>{
+    try{
+      await accessToken();active();
+      for(let attempt=0;attempt<4;attempt++){
+        const ops=store.pending.slice();
+        if(!ops.length){
+          const remote=await dbxDownload();active();
+          if(!remote){store.missing=true;throw Error('Datei fehlt – Wiederherstellung prüfen.');}
+          if(store.pending.length){syncAgain=true;break;}
+          store.base=remoteDoc(remote);store.rev=remote.rev;store.missing=false;
           break;
         }
-        await accessToken();
-        if(!store.rev && store.pending[0]?.t!=='restore')throw Error('Lokale Einträge gesichert. Dropbox-Datei prüfen.');
-        if(store.pending[0]?.t==='restore' && store.pending[0].expected!==store.rev)throw Error('Wiederherstellung blockiert.');
-        const up = await dbxUpload(Journal.validate(computeView()), store.rev);
-        if (up.conflict) { // jemand anderes hat gespeichert: neu laden, eigene Änderungen darauf anwenden
-          const remote = await dbxDownload();
-          if (remote) { store.base = ensureDoc(remote.data); store.rev = remote.rev; } else throw Error('Datei fehlt.');
-          continue;
+        const restore=ops[0].t==='restore';
+        if(!restore&&!store.rev)throw Error('Lokale Einträge gesichert. Dropbox-Datei prüfen.');
+        if(restore&&ops[0].expected!==store.rev)throw Error('Wiederherstellung blockiert.');
+        const wanted=Journal.validate(computeView());
+        const up=await dbxUpload(wanted,store.rev);active();
+        if(up.conflict){
+          const remote=await dbxDownload();active();
+          if(!remote){store.missing=true;throw Error('Datei fehlt. Kein automatischer Ersatz.');}
+          const latest=remoteDoc(remote);
+          if(JSON.stringify(latest)===JSON.stringify(wanted)){
+            store.base=latest;store.rev=remote.rev;store.pending.splice(0,ops.length);
+          }else{
+            try{
+              const merged=reconcile(store.base,latest,store.pending);
+              // Wiederholte Buchungen dürfen weder Nutzungszähler noch Inhalte verdoppeln.
+              const replay=clone(latest);store.pending.forEach(o=>applyOp(replay,o));
+              if(JSON.stringify(merged)!==JSON.stringify(replay))throw Error('Konflikt bei Wiederholung.');
+              store.base=latest;store.rev=remote.rev;
+            }catch(err){store.blocked=true;throw err;}
+          }
+        }else{
+          if(!up.rev)throw Error('Bestätigung fehlt.');
+          store.base=wanted;store.rev=up.rev;store.pending.splice(0,ops.length);
         }
-        store.base = clone(store.base); store.pending.slice(0, sent).forEach(op => applyOp(store.base, op));
-        store.pending = store.pending.slice(sent); store.rev = up.rev;
-        if (!store.pending.length) break;
+        store.missing=false;
+        if(!persist())throw Error('Lokale Sicherung fehlgeschlagen.');
+        if(!store.pending.length)break;
       }
-      store.lastSync = Date.now(); store.status = 'ok'; store.error = '';
-    } catch (e) {
-      store.status = navigator.onLine === false ? 'offline' : 'err';
-      store.error = e.message || String(e);
-      if (manual) toast(store.status === 'offline' ? 'Offline – Änderungen bleiben gespeichert' : store.error);
-    } finally {
-      persist(); view = computeView(); syncing = null;
-      if (!typing()) render(); else renderStatus();
-      if (syncAgain) { syncAgain = false; scheduleSync(); }
+      if(store.pending.length)throw Error('Änderungen noch offen. Abgleich wiederholen.');
+      store.lastSync=Date.now();store.status='ok';store.error='';
+    }catch(err){
+      store.status=navigator.onLine===false?'offline':'err';store.error=err.message;
+      if(manual)toast(store.error);
+    }finally{
+      if(writer && stamp===session){
+        persist();view=computeView();
+        if(!typing())render();else renderStatus();
+        if(store.status==='ok')scheduleStatus();
+        if(syncAgain){syncAgain=false;scheduleSync();}
+      }
+      syncing=null;
     }
-  })();
+  });
   return syncing;
 }
-const typing = () => !!document.querySelector('input:focus,textarea:focus,select:focus');
 function statusInfo() {
   if(memoryOnly)return {cls:'err',text:'Speichern fehlgeschlagen – bitte sichern'};
   if (!connected()) return { cls: '', text: 'Nicht mit Dropbox verbunden – hier einrichten' };
+  if(store.blocked)return {cls:'err',text:'Konflikt – Einstellungen öffnen'};
+  if(store.missing)return {cls:'err',text:'Dropbox-Datei fehlt. Kein automatischer Ersatz.'};
   if (store.status === 'busy') return { cls: 'busy', text: 'Wird abgeglichen …' };
   if (store.status === 'offline') return { cls: 'busy', text: 'Offline – Änderungen werden später gespeichert' };
   if (store.status === 'err') return { cls: 'err', text: 'Abgleich fehlgeschlagen – erneut versuchen' };
@@ -1500,7 +1594,8 @@ function vSettings() {
           <div class="para">${conn ? '<b>Verbunden.</b> Das Tagebuch liegt in eurer Dropbox unter <b>Apps › Wohnmobil-Checkliste › naehrwerte.json</b>.'
             : 'Meldet euch auf jedem iPhone einmal mit eurem <b>gemeinsamen Dropbox-Konto</b> an.'}</div>
           <div class="para" data-status style="display:flex;align-items:center;gap:8px;padding-top:0"></div>
-          ${conn ? `<div class="btnrow"><button class="secondary" data-act="refresh">Jetzt abgleichen</button><button class="secondary danger" data-act="logout">Abmelden</button></div>`
+                    ${store.blocked?'<p class="para">Offene Änderungen konnten nicht zusammengeführt werden. Die lokale Fassung sichern und vor der Übernahme des Dropbox-Stands vergleichen.</p><button class="secondary" data-act="resolve">Lokal sichern und Dropbox-Stand wählen</button>':''}
+${conn ? `<div class="btnrow"><button class="secondary" data-act="refresh">Jetzt abgleichen</button><button class="secondary danger" data-act="logout">Abmelden</button></div>`
           : `<div class="btnrow"><a class="primary" data-act="login" href="${esc(loginHref(!isStandalone()))}" ${isStandalone() ? 'target="_blank" rel="noopener"' : ''}>Mit Dropbox anmelden</a></div>
             ${pendingCode || isStandalone() ? `<form class="field" data-act="code"><label for="code">Code von Dropbox:</label>
               <input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Code einfügen"><button class="secondary" style="margin-top:6px">Code bestätigen</button></form>` : ''}`}
@@ -2307,14 +2402,21 @@ function refreshAmount() {
   const b = $('.bottom .primary'); if (b) b.textContent = (c.e ? 'Speichern' : 'Eintragen') + ' · ' + fmtK(c.f.n[0] * amt.g / 100) + ' kcal';
   if (focus) { const i = $('#grams'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
 }
+let lastTap={};
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, r = route();
+  if(['addEntry','quickAdd','quickSave','comboAdd','historySearchAdd','drink','likeYesterday','estEnter','fotoEnter','rzEnter'].includes(a)){
+    const key=[who(),a,id,location.hash,b.dataset.ml,b.dataset.meal].join('/');
+    if(lastTap.key===key&&performance.now()-lastTap.time<450){e.preventDefault();return;}
+    lastTap={key,time:performance.now()};
+  }
   if (a === 'login') { if (!rememberLogin(!isStandalone())) { e.preventDefault(); toast('Einen Moment …'); } return; }
   if (b.tagName === 'INPUT' || b.tagName === 'SELECT' || b.tagName === 'FORM' || ['code', 'search', 'ean', 'profile', 'quick', 'addMeal', 'amtMeal', 'amtDay', 'rzFood', 'fotoFood', 'fotoAdd', 'grpMeal', 'swMeal', 'swDay'].includes(a)) return;
   e.preventDefault();
   switch (a) {
     case 'analysePick': { const r=route(); if(r.v==='analyse'){analysePick=toggleAnalyse(analysePick,id,who()+'/'+r.d);render();} break; }
+    case 'resolve': resolveConflict().catch(err=>alert(err.message));break;
     case 'refresh': sync(true); break;
     case 'logout': logout(); break;
     case 'who': analysePick={context:'',key:''}; labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; chooseProfile(id); render(); break;
