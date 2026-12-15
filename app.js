@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 57.1;
+const APP_VERSION = 57.2;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1111,7 +1111,7 @@ function vAdd(d, ml) {
     <header class="top">${topBar(dayHref(d))}
       <div class="titlerow"><h1>Eintragen</h1>${mealSelect(ml, 'addMeal')}</div>
       <form class="addform" data-act="search" role="search">${I.search}<input id="q" type="search" placeholder="Lebensmittel und Gerichte suchen" value="${esc(searchText)}" autocomplete="off" autocorrect="off" enterkeyhint="search"></form>
-      <div class="tools four"><a class="tool" href="#/scan/${d}/${ml}">${I.barcode}Strichcode</a><a class="tool" href="#/schaetzen/${d}/${ml}">${I.dish}Schätzen</a><a class="tool" href="#/rezepte/${d}/${ml}">${I.book}Rezept</a><a class="tool" href="#/lebensmittel/neu/${d}/${ml}">${I.own}Eigenes</a></div>
+      <div class="tools four"><a class="tool" href="#/scan/${d}/${ml}">${I.barcode}Strichcode</a><a class="tool" href="#/schaetzen/${d}/${ml}"><span style="display:inline-flex;align-items:center;gap:4px">${I.dish}<strong>KI</strong></span>Schätzen</a><a class="tool" href="#/rezepte/${d}/${ml}">${I.book}Rezept</a><a class="tool" href="#/lebensmittel/neu/${d}/${ml}">${I.own}Eigenes</a></div>
     </header>
     <main class="content" id="results">${addResults(d, ml)}</main>
   </div>`;
@@ -1861,7 +1861,8 @@ function vEstimate(d, ml) {
   return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/neu/' + d + '/' + ml)}<div class="titlerow"><h1>Gericht schätzen</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div>
       <form class="addform" data-act="search" role="search">${I.search}<input id="eq" type="search" placeholder="Gericht suchen" value="${esc(est.q)}" autocomplete="off"></form></header>
     <main class="content">
-      <div class="tools"><a class="tool" href="#/foto/${d}/${ml}">${I.camera}Foto schätzen</a><a class="tool" href="#/schnell/${d}/${ml}">${I.bolt}Nur kcal</a></div>
+      <div class="tools"><a class="tool" href="#/foto/${d}/${ml}">${I.camera}Foto mit KI schätzen</a><a class="tool" href="#/schnell/${d}/${ml}">${I.bolt}Nur kcal</a></div>
+      <p class="hint"><a href="https://platform.openai.com/account/billing/overview" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px">Restguthaben bei OpenAI prüfen ↗</a></p>
       <div class="seg" role="group" aria-label="Größe">${EST_SIZES.map(([l], i) => `<button type="button" class="${est.size === i ? 'on' : ''}" data-act="estSize" data-i="${i}">${l}</button>`).join('')}</div>
       <div class="seg" role="group" aria-label="Zubereitung">${EST_STYLE.map(([l], i) => `<button type="button" class="${est.style === i ? 'on' : ''}" data-act="estStyle" data-i="${i}">${l}</button>`).join('')}</div>
       <div class="card" id="estlist">${estListHtml()}</div>
