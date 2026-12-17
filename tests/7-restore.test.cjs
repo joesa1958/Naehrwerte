@@ -7,7 +7,7 @@ async function scenario(opts={}){
  const view=doc(),store={rev:'r1',owner:'test',pending:[],...opts.store};
  const imported=doc();imported.source='synthetic';if(opts.foreign)imported.people.push({id:'other',name:'Test C'});
  const writes=[],confirms=[true,!opts.cancel];let saves=0,syncs=0,error='';
- const env={Journal,store,view,connected:()=>true,memoryOnly:false,syncing:false,confirm:()=>confirms.shift(),
+ const env={writer:true,startupError:false,Journal,store,view,connected:()=>true,memoryOnly:false,syncing:false,confirm:()=>confirms.shift(),
   backup:async()=>{saves++;return JSON.stringify(view)},commit:op=>writes.push(op),sync:async()=>syncs++,
   dbxDownload:async()=>({rev:opts.remote||'r1'})};
  const restore=Function(...Object.keys(env),code+';return restoreFile')(...Object.values(env));

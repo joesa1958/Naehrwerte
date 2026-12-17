@@ -4,7 +4,7 @@ const sample=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'data/naehrwerte
 const entry=(id='test',kcal=100)=>({id,meal:'mittag',name:'Probe',unit:'g',g:100,n:[kcal,2,4,10,5,1,.04,70]});
 const add=(id='test',p='alpha',day='2024-01-02')=>({t:'add',day,p,e:entry(id)});
 module.exports=async function run(title,test,initial={}){
- const b=await webkit.launch(),ctx=await b.newContext({locale:'de-DE',timezoneId:'Europe/Berlin',viewport:{width:390,height:844}});
+ const b=await require('./engine.cjs')(),ctx=await b.newContext({locale:'de-DE',timezoneId:'Europe/Berlin',viewport:{width:390,height:844}});
  let count=0;
  try{
  const errors=[],state={doc:sample(),rev:1,puts:[],health:{},...initial};

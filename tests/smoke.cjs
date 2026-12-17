@@ -7,7 +7,7 @@ const ROOT = path.resolve(__dirname, '..');
 const SRC = ROOT;
 const DATA = path.join(__dirname,'data');
 
-const PORT = 8767;
+const PORT = process.env.BROWSER==='chromium'?8768:8767;
 const results = [];
 const ok = (name, cond, info = '') => { results.push({ name, ok: !!cond, info }); console.log((cond ? 'OK     ' : 'FEHLER ') + name + (info ? '  [' + info + ']' : '')); };
 const near = (a, b, tol = 0.6) => Math.abs(a - b) <= tol;
@@ -71,7 +71,7 @@ async function mockNetwork(page, { connected = true } = {}) {
 (async () => {
   await new Promise(r => server.listen(PORT,'127.0.0.1',r));
   
-  const browser = await require("playwright").webkit.launch();
+  const browser = await require("./engine.cjs")();
   const ctxOpts = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'de-DE', timezoneId: 'Europe/Berlin' };
   const url = `http://127.0.0.1:${PORT}/`;
   const shot = async () => {};

@@ -63,6 +63,16 @@ const Journal = (() => {
   function read(storage,prefix) {
     const get=(k,d)=>{const s=storage.getItem(prefix+k);return s===null?d:JSON.parse(s)};
     let data=get('journal',null);
+    if(data){
+      const legacy=get('pending',[]);
+      // Bei einem Abbruch nach dem atomaren Schreiben kann die alte Kopie noch existieren.
+      // Abweichende Aufträge nach einem Rückwechsel niemals still verwerfen.
+      requireValid(Array.isArray(legacy)&&(!legacy.length||(
+        JSON.stringify(legacy)===JSON.stringify(data.pending)&&
+        (!get('rev',null)||get('rev',null)===data.rev)&&
+        (!get('base',null)||JSON.stringify(get('base',null))===JSON.stringify(data.base))
+      )),'offene Änderungen aus zwei Versionen – beide Stände sichern');
+    }
     if(!data){
       data={format:1,base:get('base',null),pending:get('pending',[]),rev:get('rev',null),lastSync:get('lastSync',0),owner:null};
       requireValid(data.base||(!data.rev&&!data.pending.length),'lokale Basis');

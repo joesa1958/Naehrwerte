@@ -8,7 +8,7 @@ run('Sicherungsdatei und Bildschirmbreiten',async({p,go,ev,check,ready,state,add
   await fields.nth(n-1).waitFor();
   for(let i=0;i<n;i++)await fields.nth(i).fill(secret);
   await p.locator('dialog[open] button[value=ok]').click();
-  await p.locator('dialog[open]').waitFor({state:'hidden'});
+  await p.waitForFunction(count=>document.querySelectorAll('dialog[open] input').length!==count,n);
  }
  const original=await ev(()=>JSON.stringify(view));
  const first=p.waitForEvent('download',{timeout:15000});
@@ -34,7 +34,7 @@ run('Sicherungsdatei und Bildschirmbreiten',async({p,go,ev,check,ready,state,add
  for(const width of [390,820,1440]){
   await p.setViewportSize({width,height:900});
   for(const [h,v] of Object.entries({tag:'day',analyse:'analyse',neu:'add',schnell:'quick',lebensmittel:'foods',verlauf:'history',schaetzen:'estimate',kurzbefehle:'shortcuts',einstellungen:'settings'})){
-   await go(h+'/2024-01-02/mittag');
+   await go(h==='lebensmittel'?h:h+'/2024-01-02/mittag');
    check(width+' '+h,await ev(v=>route().v===v&&!!document.querySelector('main')&&document.documentElement.scrollWidth<=innerWidth+1,v));
   }
  }

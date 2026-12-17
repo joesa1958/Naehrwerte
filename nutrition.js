@@ -2,7 +2,25 @@
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/\s+/g, ' ').trim();
 const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
 const K = { kcal: 0, p: 1, f: 2, c: 3, sugar: 4, fiber: 5, salt: 6, water: 7 };
-const nOf = e => { const n = (e.n || []).map(Number); while (n.length < 8) n.push(0); return n; };
+const nOf = e => Array.from({length:8},(_,i)=>e.n?.[i]??null);
+// Nur im Rechenergebnis. Keine neuen Felder in den gespeicherten Einträgen.
+function coverage(values){
+  const missing={},known={};
+  for(const v of values){
+    for(const k of Object.keys(v.missing||{}))missing[k]=true;
+    for(const k of Object.keys(v.known||{}))known[k]=true;
+  }
+  return {missing,known};
+}
+function nutrientText(v,k,format){
+  if(!v.missing?.[k])return format(v[k]);
+  return v.known?.[k]?format(v[k])+'*':'–';
+}
+function incomplete(v){
+  const labels={kcal:'Kalorien',p:'Eiweiß',f:'Fett',c:'KH',sugar:'Zucker',fiber:'Ballaststoffe',salt:'Salz',fluid:'Flüssigkeit'};
+  const names=Object.keys(labels).filter(k=>v.missing?.[k]).map(k=>labels[k]);
+  return names.length?'<span class="incomplete">Unvollständig · '+names.join(', ')+'<br>– unbekannt · * nur bekannte Anteile</span>':'';
+}
 /* Werte eines Eintrags als Objekt mit kcal, p, f, c, sugar, fiber, salt, fluid (l), drink (ml) */
 function entryVals(e) {
   const n = nOf(e), m = e.g == null ? 1 : e.g / 100;
@@ -11,6 +29,14 @@ function entryVals(e) {
   o.drink = ml; o.foodWater = e.g != null && e.unit !== 'ml' ? n[7] * m : 0;
   o.fluid = (ml + o.foodWater) / 1000;
   o.sugarAll = o.sugar; if (halfSugar(e)) o.sugar *= 0.5; // Zucker aus frischem Obst/Gemüse zählt nur halb
+  o.missing={};o.known={};
+  for(const [k,i] of Object.entries(K)){
+    if(k==='water')continue;
+    (n[i]==null?o.missing:o.known)[k]=true;
+  }
+  if(ml>0)o.known.fluid=true;
+  else if(n[7]==null){o.missing.foodWater=true;o.missing.fluid=true;}
+  else {o.known.foodWater=true;o.known.fluid=true;}
   return o;
 }
 /* Frisches (unverarbeitetes) Obst und Gemüse aus dem BLS (Code F… / G…): Zucker zählt halb gegen das Limit.
@@ -19,8 +45,9 @@ const PROCESSED = /getrocknet|saft\b|nektar\b|gezuckert|gesusst|konfiture|marmel
 const halfSugar = e => !!e && /^bls-[FG]/.test(String(e.food || '')) && !PROCESSED.test(norm(e.name || ''));
 function sumVals(list) {
   const s = { kcal: 0, p: 0, f: 0, c: 0, sugar: 0, sugarAll: 0, fiber: 0, salt: 0, fluid: 0, drink: 0, foodWater: 0 };
-  list.forEach(e => { const v = entryVals(e); Object.keys(s).forEach(k => { s[k] += v[k] || 0; }); });
-  return s;
+  const values=list.map(entryVals);
+  values.forEach(v => { Object.keys(s).forEach(k => { s[k] += v[k] || 0; }); });
+  return Object.assign(s,coverage(values));
 }
 
 /* Deutsche Dezimalzahlen ohne Tausendertrennzeichen. Nur Anzeigeformatierung rundet. */
@@ -48,7 +75,8 @@ function expandUPC(s){
   const [z,a,b,c,d,e,f,x]=s;
   return z+a+b+(f<='2'?f+'0000'+c+d+e:f==='3'?c+'00000'+d+e:f==='4'?c+d+'00000'+e:c+d+e+'0000'+f)+x;
 }
-const kcalCalc=v=>num(v.f)*9+num(v.c)*4+num(v.p)*4+num(v.fiber)*2;
+const kcalCalc=v=>['f','c','p','fiber'].every(k=>Number.isFinite(decimal(v[k])))?
+  num(v.f)*9+num(v.c)*4+num(v.p)*4+num(v.fiber)*2:null;
 function portionFraction(eaten,finished,ingredients){
   const total=finished||ingredients;
   return total>0?eaten/total:0;

@@ -12,7 +12,7 @@ require('./browser.cjs')('Nährwerte',async({ev,p,state,go,check,entry})=>{
  check('Z1 Bezugsgröße',N.productRecord({id:'local',n,unit:'ml'}).reference,{amount:100,unit:'ml'});
  await go('schaetzen/'+d+'/mittag');await click('estPick');await click('estEnter');await p.waitForTimeout(100);
  const last=()=>ev(d=>dayEntries(d).at(-1),d),e=await last();
- check('K5 Ausgangsgericht',e.n,[850,34,30,110,8,6,4.5,0]);
+ check('K5 Gericht ohne Wasserangabe',e.n,[850,34,30,110,8,6,4.5,null]);
  await go('eintrag/'+d+'/'+e.id);await p.fill('#qn','Testpizza');await click('quickUpdate');
  check('K5 Änderung erhält acht Werte',(await last()).n,e.n);
  await ev(()=>sync());check('K5 Upload vollständig',state.doc.log.alpha[d].at(-1).n,e.n);
