@@ -1,3 +1,19 @@
+# GutEssen V58 · Technischer Abschluss
+
+17.12.2026 · [5722cec](https://github.com/joesa1958/Naehrwerte/commit/5722ceca4f011b5a5c748580bfe969b47ea030ff) · entwicklung-v58
+
+**Bereit für die gemeinsame Geräteabnahme. Keine Produktivfreigabe.** Der technische Prüfstand ist 5722ceca4f011b5a5c748580bfe969b47ea030ff. Es folgen ausschließlich Dokumentation und Protokolle. Ausgang 848b697331fbcf75fa147a137f09ffc16a34779b mit letztem Code dbbcda7. main steht weiterhin auf 22312f42c7e4744d3937c5d8016028bdda3ee5fd (V57.3). Kein neuer Funktionsunterschied seit dem letzten Abgleich. Der Stand im Cache jedes produktiven Geräts ist nicht bekannt.
+
+Beide vollständigen Testläufe sind grün. [Ergebnisse](TESTBERICHT.md) · [Bewertung der 21 Fälle](QUALITAETSPRUEFUNG.md) · [Praktische Abnahme und Umstieg](FREIGABEPRUEFUNG.md). Die isolierte Version „GutEssen V58 · Geräteprüfung“ ist nur für den Inhaber erreichbar. Der Zugang steht im persönlichen Abschlussbericht. Die Prüfung umfasst keine Veröffentlichung von GutEssen auf GitHub Pages.
+
+V58 bleibt eine statische Web-App. Die gemeinsame Datei bleibt v2. Feldreihenfolge und fachliche Zuckerregel bleiben erhalten. Unbekannte Werte werden bei neuen Eingaben als null gekennzeichnet. Die Kennzeichnung für Summen wird bei der Anzeige berechnet. Historische Nullen können ohne Herkunftsnachweis echte Nullen oder alte Ersatzwerte sein. Keine Rückrechnung oder Änderung historischer Angaben.
+
+Echte Geräte, die Dropbox-Anmeldung und die außerhalb der App laufenden Kurzbefehle brauchen gesonderte Prüfung. Alte und neue Software dürfen nicht gleichzeitig produktiv schreiben. Die Rückkehr zu V57.3 setzt eine kontrollierte Sicherung und einen vollständigen Abgleich voraus.
+
+---
+
+## Archiv · frühere Dokumentation vor dem abschließenden Gesamtlauf
+
 # GutEssen · Entwicklungsstand am 17.12.2026
 
 **V58 ist ein Prüfstand. Keine Freigabe für den täglichen Betrieb.** Letzter geprüfter Code im Zweig entwicklung-v58 ist [dbbcda7](https://github.com/joesa1958/Naehrwerte/commit/dbbcda7bc750cdb8b12948324d495bc61bcc6f12). Der spätere Dokumentationscommit ändert keine Programmlogik.

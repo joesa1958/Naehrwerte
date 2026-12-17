@@ -1,3 +1,19 @@
+# GutEssen V58 · Verbleibende Arbeiten
+
+17.12.2026 · [5722cec](https://github.com/joesa1958/Naehrwerte/commit/5722ceca4f011b5a5c748580bfe969b47ea030ff)
+
+1. **Abgeschlossen** – Beide vollständigen Läufe, Passwortdialog, Teilwerte, Konfliktschutz beim erneuten Wechsel, private Testfassung. Der frühere offene Gesamtlauf entfällt.
+2. **Geräteabnahme** – Nur die kurze Liste in [FREIGABEPRUEFUNG.md](FREIGABEPRUEFUNG.md) durchführen. Jede Abweichung im Entwicklungszweig korrigieren und beide vollständigen Läufe wiederholen.
+3. **Vor der Umstellung** – W1 besprechen. Unterschiedliche App-Herkünfte und lokale Kopien erfassen. Echten Dropbox-Zugriff und Kurzbefehle nur mit gesondert isolierter Testablage prüfen. Die private Testfassung enthält absichtlich keine echte Verbindung.
+4. **Entscheidung** – Bei unbekannter Kontozuordnung, offenen Warteschlangen, fehlender Rücksicherung oder wiederkehrendem P1 keine Freigabe. W6, W7 und W11 samt Restgrenzen dokumentiert akzeptieren oder gesondert bearbeiten. Vorher main erneut vergleichen.
+5. **Nach ausdrücklicher Freigabe** – Geräte nacheinander umstellen. Den vorherigen V57.3-Code und den letzten geprüften Datenstand separat aufbewahren. Keine automatische Rückmigration.
+
+Keine Datenbankentwicklung, native App, Änderung produktiver Dienste oder Umstellung der Kurzbefehle in diesem Auftrag.
+
+---
+
+## Archiv · frühere Dokumentation vor dem abschließenden Gesamtlauf
+
 # Reparaturplan · Fortschreibung am 17.12.2026
 
 | Stufe | Gesicherter Stand | Noch nötig |

@@ -1,4 +1,6 @@
 # GutEssen
+**Technischer Prüfstand 5722cec** · 250/250 in WebKit und 250/250 in Chromium. [Prüfbericht](TESTBERICHT.md) und [Geräteabnahme](FREIGABEPRUEFUNG.md). Die isolierte Testfassung wird mit `node tests/device-build.cjs <neues-Verzeichnis>` separat erzeugt. Niemals als produktive App einsetzen.
+
 
 **V58 · Entwicklungszweig, keine produktive Freigabe.** Siehe [Projektstatus](PROJEKTSTATUS.md), [Testbericht](TESTBERICHT.md) und [Abnahmeliste](FREIGABEPRUEFUNG.md). Die Installationsanleitung unten bezieht sich auf den bisherigen Betrieb. Den Entwicklungszweig nur mit künstlichen Daten in einer isolierten Testumgebung verwenden.
 

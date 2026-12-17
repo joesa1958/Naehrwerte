@@ -1,3 +1,42 @@
+# GutEssen V58 · Kurze praktische Abnahme
+
+17.12.2026 · [5722cec](https://github.com/joesa1958/Naehrwerte/commit/5722ceca4f011b5a5c748580bfe969b47ea030ff)
+
+**Nur die private Testseite aus dem Abschlussbericht öffnen.** Oben muss „V58 · TEST“ stehen. Falls nötig mit dem zugehörigen ChatGPT-Konto anmelden. Niemals einen Dropbox-Zugang, private Sicherungen, persönliche Fotos oder echte Gesundheitsdaten einsetzen. Der Test ist in jedem Browser getrennt. „Test zurücksetzen“ löscht nur die lokale Testkopie.
+
+## Auf den Geräten
+
+| Gerät | Ausprobieren | Erwartung |
+|---|---|---|
+| iPhone · Safari | Test A antippen, auf Test B wechseln und die Analyse öffnen. Danach einen Eintrag über „Schätzen“ und „kcal selbst schätzen“ mit 100 kcal ergänzen. | Aus 250 werden 350 kcal. Fehlender Zucker erscheint als unbekannt. Test A bleibt gleich. |
+| iPhone | Eintrag bearbeiten, Tastatur schließen, nach links wischen und den Testeintrag löschen. Safari schließen und wieder öffnen. | Bedienfelder erreichbar. Test B steht wieder bei 250 kcal. |
+| iPhone | Strichcode auf einer Packung scannen. Bei der Fotoauswahl ein neutrales Testbild verwenden. | Kamera, Berechtigungsdialog und Bildauswahl funktionieren. Die Produktauskunft ist künstlich. Die Mahlzeitenanalyse zeigt Testreis. |
+| iPhone oder iPad | In Einstellungen „Verschlüsselt sichern“. Nur ein Testpasswort mit mindestens zwölf Zeichen nehmen. Datei in „Dateien“ prüfen. Eine Testbuchung hinzufügen, Abgleich abwarten, erste Testdatei wiederherstellen und die zweite Sicherung aufbewahren. | Beide Downloads auffindbar. Die Zwischenbuchung fehlt nach dem Rückimport. Die Gegenkopie enthält sie weiterhin. |
+| iPad | Hoch- und Querformat, Mengenfeld, Tagesansicht und Verlauf prüfen. | Keine verdeckten Schaltflächen, Tastatur und Scrollen funktionieren. |
+| Mac · Safari | Monatsbericht und Protokoll in der Druckvorschau öffnen. | Spalten, Seitenwechsel, Sternchen und Erläuterung vollständig sichtbar. |
+| Falls als Home-Bildschirm-App genutzt | Testseite getrennt als „GutEssen Test“ hinzufügen und erneut öffnen. | Testhinweis bleibt sichtbar. Ein eigener frischer Testbestand ist möglich. Bestehendes produktives Symbol unverändert lassen. |
+
+Eine kurze Rückmeldung mit Gerät, Arbeitsschritt und Abweichung genügt. Die umfangreichen früheren Testlisten unten sind ein Archiv. Es ist keine manuelle Wiederholung der automatisierten Prüfungen erforderlich.
+
+## Grenzen dieser Abnahme
+
+Es gibt absichtlich keinen geräteübergreifenden Abgleich in der Testfassung. Dropbox, Kurzbefehlsdateien, Produktabfragen und Fotoantworten werden lokal nachgebildet. Für die spätere Integrationsabnahme ausschließlich ein getrenntes Testkonto und Testpfade verwenden. Zwei Geräte mit unabhängigen Buchungen und einem Konflikt am selben Eintrag prüfen. Kopien der Kurzbefehle mit Testwerten für beide Profile, Tageswechsel, Wiederholung und Abbruch prüfen. Keine echten Health-Daten lesen oder schreiben. Die produktiven Kurzbefehle unverändert lassen.
+
+## Sicherer Wechsel erst nach ausdrücklicher Freigabe
+
+1. **Bestandsaufnahme.** Buchungen kurz pausieren. Jedes Gerät sowie Safari und Home-Bildschirm einzeln erfassen. Vor jedem Neuladen die lokale V57.3-Ansicht exportieren und geschützt aufbewahren. Der alte JSON-Export ist lesbar. Nicht abmelden und keine Websitedaten löschen.
+2. **Abgleichen.** Letzte Buchungen beider Profile und offene Änderungen je Gerät vergleichen. Bei Abweichungen beide Kopien sichern und zuerst klären. Die alte Version ist bei Konflikten nicht zuverlässig genug für blindes wiederholtes Synchronisieren.
+3. **Rückweg sichern.** Vollständige Hauptdatei mit Revision und Datum separat sichern. Wiederlesbarkeit sowie IDs, Profile, Einheiten, unbekannte Felder, Gruppen, Pausen, Ziele und Summen prüfen. V57.3-Code 22312f4 als Rückweg festhalten. Der V57-Referenzzweig enthält einen älteren Programmstand.
+4. **Ein Gerät zuerst.** Alle alten Fenster schließen. Nach gesonderter Veröffentlichung V58 zunächst auf einem Gerät öffnen, Versionsanzeige, Konto, beide Profile und letzte Buchungen vergleichen. Erst danach weitere Geräte einzeln umstellen. Keine parallelen Schreibzugriffe verschiedener Versionen.
+5. **Stopp bei Konflikten.** Bei Startblockade alte und neue Speicherstände erhalten. Bei Speicherwarnung Fenster offen lassen und lokale Ansicht sichern. Keine veraltete Datei über die gemeinsame Datei laden. Erst nach erfolgter Gegenprüfung fortfahren.
+6. **Rückkehr.** Neue Buchungen pausieren, auf jedem Gerät V58 sichern, offene Aufträge vollständig abgleichen und aktuellen gemeinsamen Stand erneut sichern. V57.3 kann das V58-Journal nicht lesen und unter anderem historische goals-Felder entfernen. Rückweg zuerst auf einer separaten Kopie testen. Bei Abweichungen V58-Daten aufbewahren und die Ursache beheben. Erst nach gesonderter Entscheidung den alten Programmcode mit dem neuesten kompatiblen Bestand einsetzen. Die alte Datensicherung allein enthält keine späteren Buchungen.
+
+Abnahme am ______ · Geräte ______ · Abweichungen ______ · Freigabeentscheidung ______
+
+---
+
+## Archiv · frühere Dokumentation vor dem abschließenden Gesamtlauf
+
 # GutEssen V58 · Gemeinsame praktische Abnahme
 
 **Entscheidung am 17.12.2026 · Noch nicht freigeben.** Diese Liste ist ein Prüfplan. Ein Häkchen erst nach tatsächlichem Nachweis setzen. Bei einer Abweichung Gerät, Systemversion, Programmstand und synthetischen Fall festhalten. Keine Tagebücher, Zugangsdaten oder privaten Screenshots ins Repository übernehmen.

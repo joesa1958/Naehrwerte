@@ -1,3 +1,52 @@
+# GutEssen V58 · Bewertung aller ursprünglichen Befunde
+
+17.12.2026 · [5722cec](https://github.com/joesa1958/Naehrwerte/commit/5722ceca4f011b5a5c748580bfe969b47ea030ff) · Diese Bewertung ersetzt die früheren Zwischenstände. Ursachen und Reproduktionswege stehen weiter unten. Die Zahlen beziehen sich auf die Testdateien in tests/. Alle Bewertungen gelten für synthetische Daten.
+
+- **A** – Vollständig behoben und geprüft für den beschriebenen Fehlerfall.
+- **B** – Behoben, praktische Geräteprüfung erforderlich.
+- **C** – Teilweise behoben, mit konkret benannter Restgrenze.
+- **D** – Weiterhin offen, ohne wirksame Abhilfe.
+
+| Fall | Status | Nachweis und verbleibende Grenze |
+|---|---|---|
+| K1 Abmeldung | B | 1, 11 · Abmeldung mit Aufträgen blockiert, Sitzungserneuerung simuliert. Kontorückkehr am Gerät prüfen. |
+| K2 Lokaler Speicher | B | 1, 6, 11 · Speicherfehler sichtbar und Wiederholung getestet. Tatsächliche Safari-Speicherbereinigung bleibt außerhalb der Kontrolle der App. |
+| K3 Konflikte | B | 2, 11 · Unabhängige Buchungen zusammengeführt. Gegensätzliche Bearbeitung, Löschung und abweichende Altaufträge stoppen. Reale Dropbox-Revisionen offen. |
+| K4 Profil in mehreren Tabs | B | 1, 12 · Schreibsperre, Profilwechsel und Entwürfe. Safari und Home-Bildschirm können getrennte Speicher besitzen. |
+| K5 Nährwertverlust | A | 3, 5, 10 · Acht Positionen vor und nach Bearbeitung, Upload und erneutem Laden. Unbekannt bleibt unbekannt. |
+| K6 Zahlen und Genauigkeit | A | 3, 6, 10 · Dezimalzahlen, 0,04 g, negative und fehlerhafte Eingaben, Bezug und leere Werte. Zielrundung bleibt fachlich getrennt. |
+| K7 Getränke | A | 3 · Honig, Knäckebrot und Mayonnaise nach Gramm, Getränk nach ml. Bestehende Kopien nicht umklassifiziert. |
+| K8 Pause | A | 4 · Verschieben auf Ruhetag und Auswertung belegter Tage. |
+| K9 Lange Protokolle | A | 4 · 399, 400, 401 Tage geprüft. Über der Grenze von 3.660 Tagen sichtbare Aufforderung zum Aufteilen. |
+| W1 Datenschutz | C | 1, 12 · Cachebereinigung und isolierter Prüfstand. Gemeinsame Produktionsherkunft, unverschlüsselter Browserspeicher und alte Git-Stände bleiben. |
+| W2 Datei und Schema | A | 1, 6, 7 · Kein automatisches Ersetzen fehlender Datei. Version, Datum, Struktur und Aufträge geprüft. Keine Aussage über beliebige beschädigte Fremdformate. |
+| W3 Wochenwerte | A | 4, 10 · Fett und KH im Schnitt, unvollständige Tage gekennzeichnet. |
+| W4 Zucker | A | 3, 10 · Vorschau und Bilanz mit gleicher Anrechnung. Fehlender Zucker begründet keinen Zielerfolg. |
+| W5 Produktzuordnung | B | 3, 12 · GTIN, Duplikat, Löschen einer Nummer und falsche Produktantwort geprüft. Kameratest offen. |
+| W6 Quellen | C | 3, 10 · Fehlende Einzelwerte sichtbar. Altdaten, unbestätigte Bezugsgrößen und Richtigkeit externer Etiketten bleiben unsicher. |
+| W7 Health | C | 4 · Format, Einheit, Tag, falsches Profil in JSON, Unterbrechung und Wiederholung geprüft. TXT identifiziert keine einzelnen Messungen. |
+| W8 Trinkstatus | B | 4 · Status nach Bestätigung, getrennte Dateien, Wiederholung und Revision geprüft. Reale Automation offen. |
+| W9 Wiederherstellung | B | 1, 7, 8 · Passwortdialog repariert. Datei, Gegenkopie, Kontobindung, Manipulation, Abbruch, Profil- und Revisionsschutz sowie Neustart geprüft. Apple-Dateiauswahl offen. |
+| W10 Wiederholung | A | 2 · Verlorene Antwort, vier Konflikte, keine Doppelzählung und Wiederanlauf. |
+| W11 Offline | C | 1, 2, 11 · Arbeiten nach Laden, lokale Speicherung und erneute Verbindung geprüft. Kein garantierter Kaltstart ohne Internet. |
+| W12 Rezept | A | 3, 5, recipe-portions · Ausbeute, Bruchteile, Übernahme, veraltete Rezeptbasis und Filtrat geprüft. Ohne bekannte Ausbeute ist eine Gewichtsberechnung weiterhin eine Schätzung. |
+
+**Gesamt** · 10 A, 7 B, 4 C, 0 D. Kein reproduzierter ursprünglicher P1-Ausfall im Abschlusslauf. Die sieben Gerätevorbehalte und vier Teilbefunde bleiben bestehen.
+
+## Bedeutung unvollständiger Daten
+
+Ein Strich bedeutet unbekannt, ein Stern eine Summe nur aus bekannten Beiträgen. Eine erfasste Null bleibt 0. Für Tage mit teilweise bekannter Aufnahme wird der bekannte Anteil im Schnitt über die erfassten Tage verteilt und der Schnitt gekennzeichnet. Er ist keine Hochrechnung. Aus einer unvollständigen Bilanz lässt sich kein verlässliches Restbudget ableiten. Im Tages- und Wochenvergleich werden Zucker und Energie bei fehlenden Werten nicht als bestätigter Zielerfolg gewertet. Getränkevolumen bleibt messbar, selbst wenn der Wassergehalt fester Nahrung fehlt.
+
+Die Markierungen gelten für die App einschließlich Druckansichten. Der Trinkstatus nennt zusätzlich unvollständige Größen. Alte Kurzbefehle können diese Zusatzinformation ignorieren. Eine Erinnerung kann daher auf der bekannten Mindestmenge beruhen. Historische Nullen werden nicht verändert. Inhalte der Originaldateien wurden nicht zur Prüfung herangezogen.
+
+## Datenschutz und Betrieb
+
+Eine Profilwahl trennt die Zuordnung, sie schützt nicht vor Einsicht durch andere Personen mit demselben Konto. Die Verschlüsselung der Sicherungsdatei erstreckt sich nicht auf lokale Arbeitsdaten, Sitzungsschlüssel oder den manuellen JSON-Export. Eine andere Anwendung derselben Herkunft könnte grundsätzlich auf denselben Speicher zugreifen. Vor einem Herkunftswechsel braucht jedes Gerät eine gesicherte Übergabe. Die Git-Historie wurde nicht umgeschrieben. Ein geschlossener Teststand beseitigt diese Grenzen im Produktivsystem nicht.
+
+---
+
+## Archiv · frühere Dokumentation vor dem abschließenden Gesamtlauf
+
 # Nachprüfung V58 · 17.12.2026
 
 Der V57-Bericht unten bleibt einschließlich Ursachen, Auswirkungen, Abhängigkeiten und Reproduktionswegen erhalten. Seine Zeilenangaben gelten nur für V57. Die folgende Tabelle beschreibt die Änderungen gegenüber diesem Befund. Zahlen in der letzten Spalte bezeichnen Dateien in tests/ mit dem entsprechenden Nummernpräfix. Die Stufenläufe und die Grenzen der Nachprüfung stehen im [Testbericht](TESTBERICHT.md). Ein implementierter Schutz ersetzt keine Geräteabnahme.

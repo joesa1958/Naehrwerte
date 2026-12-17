@@ -29,3 +29,11 @@ Der Referenzzweig bleibt auf V57. main steht inzwischen auf V57.3 (22312f4). Die
 Das lokale Journal prüft Auftragsprofil, Tag, Ziel und Kennungen vor der Übernahme strenger. Eine Bearbeitung ohne Zieleintrag bricht ab. Die lokale Basis darf bei vorhandener Revision oder offenen Aufträgen nicht fehlen. Alte Daten werden bei einem solchen Abbruch nicht automatisch korrigiert.
 
 Neue Tests 6 bis 9 für Wechsel, Last, Import, Download, Layout und Worker. Der gemeinsame Lauf umfasst auch die sechs Portionsrechnungen. Der abschließende Browserlauf ist noch offen. Einzelheiten im TESTBERICHT.md.
+
+## 17.12.2026 · Technische Abnahmevorbereitung · 5722cec
+
+- Die Formularsteuerung lässt native Passwortdialoge abschließen. Wiederherstellung setzt eine aktive Schreibsitzung voraus.
+- Unbekannte Nährwerte und echte Nullen bleiben getrennt. Nur bekannte Beiträge fließen in gekennzeichnete Summen und Mittelwerte ein. Die kcal-Ersatzrechnung setzt vollständige Rechengrößen voraus. Neue Gerichtsschätzungen ohne Wasserangabe speichern dort null. Alte Werte bleiben unangetastet.
+- Ein abweichender alter Auftragsbestand neben einem bereits angelegten Journal stoppt die Übernahme. Keine automatische Auflösung.
+- Der Teststarter unterstützt WebKit und Chromium. Neue Prüfungen für Teilwerte, tatsächlichen V57.3-Programmwechsel und die isolierte Testfassung. Vollständige Läufe mit jeweils 250 bestandenen Prüfungen.
+- Private Gerätefassung mit zwei künstlichen Profilen und lokaler Simulation. Keine Veröffentlichung der produktiven App. Die Dokumentation enthält die aktuelle Bewertung, frühere Befunde bleiben als Archiv erhalten.
