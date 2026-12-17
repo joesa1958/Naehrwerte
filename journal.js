@@ -68,10 +68,17 @@ const Journal = (() => {
       requireValid(data.base||(!data.rev&&!data.pending.length),'lokale Basis');
     }
     requireValid(data.format===1&&Array.isArray(data.pending)&&(!data.rev||typeof data.rev==='string'),'Speicher');
+    requireValid(data.base||(!data.rev&&!data.pending.length),'Journalbasis');
     if(data.base)validate(data.base);
     for(const op of data.pending){
       requireValid(object(op)&&['add','set','del','food','delFood','fav','profile','weight','pause','combo','delCombo','addCombo','ingMap','restore'].includes(op.t),'Auftrag');
-      if(op.p)requireValid(data.base?.people.some(p=>p.id===op.p),'Auftragsprofil');
+      if(['add','set','del','profile','weight','pause','addCombo'].includes(op.t))requireValid(identity(op.p),'Auftragsprofil');
+      if(['add','set','del','weight','pause','addCombo'].includes(op.t))requireValid(validDay(op.day),'Auftragsdatum');
+      if(op.moveTo!=null)requireValid(validDay(op.moveTo),'Zieldatum');
+      if(op.t==='set')requireValid(object(op.patch)&&!Object.hasOwn(op.patch,'id'),'Bearbeitung');
+      if(op.t==='add')requireValid(identity(op.e?.id),'Buchung');
+      if(op.t==='addCombo')requireValid(Array.isArray(op.es)&&op.es.every(e=>identity(e?.id)),'Gruppenbuchung');
+      if(op.p!=null)requireValid(data.base?.people.some(p=>p.id===op.p),'Auftragsprofil');
       if(op.t==='restore')validate(op.doc);
     }
     return data;

@@ -20,3 +20,12 @@ Bei belegten Tagen gilt ein alter Pausenmarker nicht als Ausschluss. Verschieben
 Bei vollständigen Portionswerten für Energie, Eiweiß, Fett und Kohlenhydrate lässt sich die gewünschte Portionsmenge direkt als Schätzung übernehmen. Der Eintrag bleibt eine Kopie. Unbekannte Zusatzwerte werden als null übergeben und tragen zur Summe nichts bei. Die separate Zutatenrechnung bleibt wählbar. Bei geänderten Mengen oder Zutaten mit abweichender nutritionBasis wird die frühere Schätzung nicht angeboten. Bei nutritionMethod = filtrate ist die Berechnung aus abgesiebten Zutaten gesperrt.
 
 Geprüft mit Chromium 131 und simulierten Diensten. Die 132 bisherigen Prüfungen und sieben zusätzliche Prüfungen zur Rezeptübernahme bestanden. Der neue Test prüft die gespeicherten Werte, den erneuten Aufruf, die Trennung von Dokumenten und die Sperre für Filtrate. Zusätzlich node tests/recipe-portions.cjs für die Umrechnung ausführen. Die Freigabe von V58 bleibt separat. WebKit, iPhone und der reale Abgleich mit dem privaten Tagebuch stehen für diese Erweiterung noch aus.
+
+
+## Stufe 5 · 17.12.2026 · Wechsel und Abnahme
+
+Der Referenzzweig bleibt auf V57. main steht inzwischen auf V57.3 (22312f4). Die Rezeptübernahme im Entwicklungszweig bleibt bestehen. Aus V57.3 wurden die Beschriftungen für Schätzen, Foto und eigene kcal sowie der Link zum Restguthaben nachvollzogen. Kein Aufruf eines kostenpflichtigen Dienstes.
+
+Das lokale Journal prüft Auftragsprofil, Tag, Ziel und Kennungen vor der Übernahme strenger. Eine Bearbeitung ohne Zieleintrag bricht ab. Die lokale Basis darf bei vorhandener Revision oder offenen Aufträgen nicht fehlen. Alte Daten werden bei einem solchen Abbruch nicht automatisch korrigiert.
+
+Neue Tests 6 bis 9 für Wechsel, Last, Import, Download, Layout und Worker. Der gemeinsame Lauf umfasst auch die sechs Portionsrechnungen. Der abschließende Browserlauf ist noch offen. Einzelheiten im TESTBERICHT.md.

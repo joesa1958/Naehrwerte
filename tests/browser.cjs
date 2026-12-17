@@ -11,7 +11,9 @@ module.exports=async function run(title,test,initial={}){
  const url='https://gutessen.invalid/';
  await ctx.route('**/*',async r=>{
   const request=r.request(),u=new URL(request.url()),a=JSON.parse(request.headers()['dropbox-api-arg']||'{}');
-  const reply=(json,status=200,headers={})=>r.fulfill({json,status,headers});
+  const cors={'Access-Control-Allow-Origin':url.slice(0,-1),'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization,content-type,dropbox-api-arg'};
+  if(request.method()==='OPTIONS')return r.fulfill({status:204,headers:cors});
+  const reply=(json,status=200,headers={})=>r.fulfill({json,status,headers:{...cors,...headers}});
   if(u.origin+'/'===url){
     const f=u.pathname==='/'?'index.html':u.pathname.slice(1);
     if(!/^[a-z0-9._-]+$/.test(f)||!fs.existsSync(path.join(__dirname,'..',f)))return r.abort();
@@ -19,7 +21,7 @@ module.exports=async function run(title,test,initial={}){
   }
   if(u.hostname==='api.dropboxapi.com')return reply({rev:'r'+state.rev,account_id:'test-account',access_token:'local',expires_in:3600});
   if(u.hostname!=='content.dropboxapi.com')return r.abort();
-  const head={'Dropbox-API-Result':JSON.stringify({rev:'r'+state.rev,server_modified:new Date().toISOString()}),'Access-Control-Expose-Headers':'Dropbox-API-Result'};
+  const head={...cors,'Dropbox-API-Result':JSON.stringify({rev:'r'+state.rev,server_modified:new Date().toISOString()}),'Access-Control-Expose-Headers':'Dropbox-API-Result'};
   if(u.pathname.endsWith('/download')){
     if(state.offline)return r.abort();
     if(a.path in state.health)return r.fulfill({body:state.health[a.path],headers:head});

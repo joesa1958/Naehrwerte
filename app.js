@@ -334,7 +334,7 @@ function applyOp(doc, op) {
       break;
     }
     case 'set': {
-      const day = (doc.log[op.p] || {})[op.day]; const e = day && day.find(x => x.id === op.id); if (!e) break;
+      const day = (doc.log[op.p] || {})[op.day]; const e = day && day.find(x => x.id === op.id); if (!e) throw Error('Bearbeiteter Eintrag fehlt. Lokalen Stand prüfen.');
       Object.assign(e, op.patch);
       if (op.moveTo && op.moveTo !== op.day) {
         day.splice(day.indexOf(e), 1); if (!day.length) delete doc.log[op.p][op.day];
@@ -1426,7 +1426,7 @@ function vQuick(d, ml, e) {
   const n = e?.n, v = i => n ? esc(editNumber(n[i])) : '';
   return `<div class="screen">
     ${miniBar(d)}
-    <header class="top">${topBar(e ? dayHref(d) : '#/neu/' + d + '/' + ml)}<div class="titlerow"><h1>${e ? 'Schätzung' : 'Nur kcal'}</h1>${mealSelect(amtMeal || (e ? e.meal : ml), 'amtMeal')}</div></header>
+    <header class="top">${topBar(e ? dayHref(d) : '#/neu/' + d + '/' + ml)}<div class="titlerow"><h1>${e ? 'Schätzung' : 'kcal selbst schätzen'}</h1>${mealSelect(amtMeal || (e ? e.meal : ml), 'amtMeal')}</div></header>
     <main class="content"><form class="card" id="quickform" data-act="quick">
       <div class="field"><label for="qn">Was war es?</label><input id="qn" name="name" value="${e ? esc(e.name) : ''}" placeholder="z. B. Stück Kuchen beim Bäcker" autocomplete="off"></div>
       <div class="field"><label for="qk">Kalorien (kcal)</label><input id="qk" name="kcal" inputmode="decimal" value="${v(0)}" autocomplete="off"></div>
@@ -2105,14 +2105,15 @@ function estimateMatches(tokens) {
 }
 function estListHtml() {
   const list = estimateMatches(norm(est.q).split(' ').filter(Boolean));
-  return list.map(([g, i]) => { const v = estVals(g); return `<button class="row food estrow ${est.i === i ? 'sel' : ''}" data-act="estPick" data-i="${i}"><span class="listtext"><span class="fname">${esc(g[0])}</span><span class="liststat">Fett ${fmtK(v.n[2])} g · Zucker ${fmtK(v.n[4])} g</span></span><span class="kcal">≈ ${fmtK(v.n[0])}</span></button>`; }).join('') || '<div class="empty">Nichts gefunden. Nimm „Nur kcal“ oder such im Bundeslebensmittelschlüssel, dort gibt es viele Fertiggerichte.</div>';
+  return list.map(([g, i]) => { const v = estVals(g); return `<button class="row food estrow ${est.i === i ? 'sel' : ''}" data-act="estPick" data-i="${i}"><span class="listtext"><span class="fname">${esc(g[0])}</span><span class="liststat">Fett ${fmtK(v.n[2])} g · Zucker ${fmtK(v.n[4])} g</span></span><span class="kcal">≈ ${fmtK(v.n[0])}</span></button>`; }).join('') || '<div class="empty">Nichts gefunden. Nimm „kcal selbst schätzen“ oder such im Bundeslebensmittelschlüssel, dort gibt es viele Fertiggerichte.</div>';
 }
 function vEstimate(d, ml) {
   const sel = GERICHTE[est.i], ev = sel ? estVals(sel) : null;
   return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/neu/' + d + '/' + ml)}<div class="titlerow"><h1>Gericht schätzen</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div>
       <form class="addform" data-act="search" role="search">${I.search}<input id="eq" type="search" placeholder="Gericht suchen" value="${esc(est.q)}" autocomplete="off"></form></header>
     <main class="content">
-      <div class="tools"><a class="tool" href="#/foto/${d}/${ml}">${I.camera}Foto schätzen</a><a class="tool" href="#/schnell/${d}/${ml}">${I.bolt}Nur kcal</a></div>
+      <div class="tools"><a class="tool" href="#/foto/${d}/${ml}">${I.camera}Foto mit KI schätzen</a><a class="tool" href="#/schnell/${d}/${ml}">${I.bolt}kcal selbst schätzen</a></div>
+      <p class="hint"><a href="https://platform.openai.com/account/billing/overview" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px">Restguthaben bei OpenAI prüfen ↗</a></p>
       <div class="seg" role="group" aria-label="Größe">${EST_SIZES.map(([l], i) => `<button type="button" class="${est.size === i ? 'on' : ''}" data-act="estSize" data-i="${i}">${l}</button>`).join('')}</div>
       <div class="seg" role="group" aria-label="Zubereitung">${EST_STYLE.map(([l], i) => `<button type="button" class="${est.style === i ? 'on' : ''}" data-act="estStyle" data-i="${i}">${l}</button>`).join('')}</div>
       <div class="card" id="estlist">${estListHtml()}</div>
