@@ -1,3 +1,28 @@
+# Reparaturplan · Fortschreibung am 17.12.2026
+
+| Stufe | Gesicherter Stand | Noch nötig |
+|---|---|---|
+| 0 | f427fea · Referenz und isolierte Tests | Referenz erhalten |
+| 1 | c0cd65c · Journal, Konto, Sicherung | Wiederanmeldung, Speichergrenze und unabhängige Rücksicherung auf Geräten |
+| 2 | 1cdc21c · Revisionsabgleich | Zwei reale Testgeräte mit getrennten lokalen Änderungen |
+| 3 | f14ea22 · Rechenkern und Quellen | Etiketten, Kamera, Fachvergleich alter und neuer Einheiten |
+| 4 | f237a52 · Kalender und Kurzbefehle | Testdateien mit realen Kurzbefehlen und Testablage |
+| Rezept-Ergänzung | ce5d2a1 · Portionsübernahme | In WebKit wiederholen |
+| 5 | dbbcda7 · V57.3-Bedienung, Validierung und Abnahmetests | Vollständigen Lauf nachholen. Keine Veröffentlichung. |
+| 6 | Zurückgestellt | GutEssen Data und native App separat beauftragen |
+
+**Reihenfolge bis zur Entscheidung**
+
+1. [Gesamtlauf](TESTBERICHT.md) mit beiden Profilen wiederholen. Jeden Fehler auf dem Entwicklungszweig beheben und alle Tests neu starten.
+2. Datenschutzgrenzen der gemeinsamen Herkunft und frühere Beispiele gesondert bewerten. Eine Änderung der Herkunft erfordert einen neuen Plan zur Übernahme lokaler Änderungen.
+3. Isolierte Rücksicherung und Rückweg einschließlich altem Offline-Gerät üben. IDs, Tage, Profile und Nährwerte exakt vergleichen.
+4. Geräte, Synchronisation und Kurzbefehle nach [Abnahmeliste](FREIGABEPRUEFUNG.md) prüfen. Vor Freigabe Änderungen an main seit 22312f4 erneut berücksichtigen.
+5. Über die Veröffentlichung separat entscheiden. Bei offenen kritischen Fehlern oder ungeklärten Bestandsabweichungen bleibt die bisherige Version aktiv.
+
+---
+
+## Archiv · ursprüngliche Planung
+
 # GutEssen · Reparaturplan für V57
 
 Stand 14.12.2026 · Vorschlag zur Entscheidung · Keine Reparatur begonnen

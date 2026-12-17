@@ -1,3 +1,24 @@
+# GutEssen · Entwicklungsstand am 17.12.2026
+
+**V58 ist ein Prüfstand. Keine Freigabe für den täglichen Betrieb.** Letzter geprüfter Code im Zweig entwicklung-v58 ist [dbbcda7](https://github.com/joesa1958/Naehrwerte/commit/dbbcda7bc750cdb8b12948324d495bc61bcc6f12). Der spätere Dokumentationscommit ändert keine Programmlogik.
+
+| Stand | Bedeutung |
+|---|---|
+| 07fadb7feb9323802d5af34b95900bacab510f97 | Gesicherter V57-Code im Zweig referenz-v57-07fadb7. Keine Datensicherung. |
+| a0b70c0f4b10c3701013d72a3c94bf88b94239dd | Unveränderter Prüfauftrag und Befundstand im Dokumentationszweig |
+| 22312f42c7e4744d3937c5d8016028bdda3ee5fd | main bei Abschluss, V57.3. Kein erneuter Nachweis der auf einzelnen Geräten geladenen Fassung. |
+| V58 | Eigener Entwicklungszweig. Portionsübernahme und neuere Bedienhinweise berücksichtigt. Keine Zusammenführung mit main. |
+
+Die statische Web-App lädt nutrition.js, journal.js und app.js. Benötigt werden eine sichere Herkunft, lokaler Speicher, Web Locks, Web Crypto und ein bestätigbares Dropbox-Konto. Die Hauptdatei bleibt bei Version 2. Die lokale Warteschlange hat ein eigenes Format. V57 kann dieses Journal nicht lesen. Neue unvollständige Angaben können null enthalten. Ältere Anzeigen können daraus scheinbare Nullwerte machen.
+
+Die neun kritischen Fälle sind im Entwicklungszweig bearbeitet. Die ursprünglichen Regressionen wurden stufenweise geprüft. Für den Endstand fehlen der vollständige Wiederholungslauf und die Geräteabnahme. Bei den zwölf wesentlichen Punkten bleiben insbesondere Herkunftstrennung, externe Datenqualität, alte Kurzbefehlsdaten und die praktische Rücksicherung offen. Keine automatische historische Korrektur. Keine realen Tagebücher als Testmaterial.
+
+**Nächster Schritt** ist der vollständige Testlauf gemäß [Testbericht](TESTBERICHT.md), danach die [gemeinsame Abnahme](FREIGABEPRUEFUNG.md). Bis dahin die vorhandene App weiterverwenden. Vor einer Veröffentlichung main erneut vergleichen. GutEssen Data und eine native App bleiben eigenständig.
+
+---
+
+## Archiv · ursprüngliche Bestandsaufnahme
+
 # GutEssen · Projektstatus am 14. Dezember 2026
 
 **V57 ist der nachgewiesene Webstand.** Die Qualitätsprüfung ist abgeschlossen. Eine Reparatur oder Veröffentlichung ist nicht freigegeben. Dieser Dokumentationszweig ändert keine Programmdatei.

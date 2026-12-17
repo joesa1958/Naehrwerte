@@ -1,3 +1,37 @@
+# Nachprüfung V58 · 17.12.2026
+
+Der V57-Bericht unten bleibt einschließlich Ursachen, Auswirkungen, Abhängigkeiten und Reproduktionswegen erhalten. Seine Zeilenangaben gelten nur für V57. Die folgende Tabelle beschreibt die Änderungen gegenüber diesem Befund. Zahlen in der letzten Spalte bezeichnen Dateien in tests/ mit dem entsprechenden Nummernpräfix. Die Stufenläufe und die Grenzen der Nachprüfung stehen im [Testbericht](TESTBERICHT.md). Ein implementierter Schutz ersetzt keine Geräteabnahme.
+
+| Fall | Eingriff und erwartetes Verhalten | Regression und Restgrenze |
+|---|---|---|
+| K1 | app.js sperrt manuelles Trennen mit offenen Buchungen. Nach Sitzungsablauf bleibt das Journal für das bisherige Konto erhalten. | 1, 6 · echte Wiederanmeldung und veraltete V57-Revision prüfen |
+| K2 | journal.js speichert Basis, Revision und Aufträge zusammen. Bei Schreibfehler Warnung, Sicherung und erneuter Versuch. | 1, 6 · Bei vollem Speicher Fenster offen lassen, flüchtige Daten können beim Schließen verloren gehen. |
+| K3 | app.js prüft Ziel und Ausgangsstand. Unabhängige Buchungen zusammenführen, widersprüchliche Änderungen anhalten. | 2, 6 · Gesicherte lokale Fassung manuell vergleichen, keine automatische Feldwahl. |
+| K4 | Ein schreibendes Fenster per Web Locks, feste Profilwahl im Fenster und Prüfung beim Buchen. | 1 · getrennte Geräte weiterhin über Revisionen, kein Passwortschutz zwischen Profilen |
+| K5 | Schätzungen und Änderungen behalten auch unsichtbare Werte. | 3 · unter anderem 850 kcal, 110 g KH, 6 g Ballaststoffe und 4,5 g Salz nach Bearbeitung |
+| K6 | nutrition.js prüft Zahlen und Bezugsgrößen vor Übernahme. Keine Rundung der gespeicherten Portionswerte. | 3, 6 · 0,04 g erhalten. Bestehende fachliche Zielrundung bleibt. |
+| K7 | Neue BLS-Treffer nach Gramm der Quelle. Getränkevolumen nur bei passender Einheit, Lebensmittelwasser separat. | 3 · 100 g Honig mit 18,6 ml Wasser. Alte Einheiten bleiben unverändert. |
+| K8 | Verschieben hebt Pause am Ziel auf. Belegte Tage zählen auch bei altem Pausenmarker. | 4 · Tages- und Wochenwerte vergleichen |
+| K9 | Protokoll bis 3.660 Tage, darüber sichtbare Grenze. | 4 · mehr als 400 Tage, Schalttag und Kalenderwechsel |
+| W1 | Neutrale Beispiele und Profile, Bereinigung von Health-Cache und Zugangsdaten beim Trennen. | 1 · teilweise offen. Gemeinsame Web-Herkunft, lokaler Klartext und frühere Git-Stände bleiben. |
+| W2 | journal.js prüft Version, Zuordnung und Struktur. Fehlende Hauptdatei wird nicht automatisch angelegt. | 1, 6, 7 · abweichende Altdaten gesondert untersuchen |
+| W3 | Wochenmittel enthält auch Fett und Kohlenhydrate. | 4 · vollständige Woche |
+| W4 | Vorschau und Bilanz nutzen dieselbe Zuckeranrechnung. | 3 · 10,5 g ergeben bei halber Anrechnung 5,25 g |
+| W5 | GTIN mit Prüfziffer und führenden Nullen, Dublettenprüfung und Auswahl. Entfernte Angaben bleiben entfernt. | 3 · echte Kamera ausstehend |
+| W6 | Unbekannte Einzelwerte neuer Produkte bleiben null. Suchtreffer, Cache, Herkunft und Einheit differenziert behandeln. | 3 · OFF-Angaben und aus Packungstext geschlossene Einheit bleiben prüfbedürftig. Summen können unvollständig sein. |
+| W7 | TXT und JSON lesen, fehlerhafte Einheiten und leere Dateien verwerfen, neueren gültigen Stand wählen, manuelles Gewicht schützen. | 4 · Im alten TXT fehlen eindeutige Messkennungen und Messzeit. Falsche Dateiablage oder doppelte Werte innerhalb einer Datei sind nicht sicher erkennbar. |
+| W8 | Trinkstatus erst nach bestätigter Hauptdatei, mit Revisionsschutz und sichtbarem Fehler. | 4 · getrennte Dateien sind keine gemeinsame Transaktion. Kurzbefehle separat prüfen. |
+| W9 | Verschlüsselte Sicherung, Prüfung vor Download, kontrollierter Import mit Gegenkopie und Revisionskontrolle. | 1, 7, 8 · Download und Rückweg auf echten Geräten offen. Kein automatisches unabhängiges Archiv. |
+| W10 | Begrenzte Wiederholungen, offene Aufträge nach vier Konflikten, keine Doppelbuchung bei verlorener Antwort. | 2 · Abgleich erneut anstoßen |
+| W11 | Fenster sperren und noch ausstehende Aktionen lokal halten. | 1, 2, 6 · geöffnete App offline nutzbar, Kaltstart ohne Netz nicht garantiert |
+| W12 | Ausbeute und Stückanteile, Warnung bei fehlenden Mengen, Übernahme vorhandener Portionswerte mit Prüfung der Rezeptbasis. Filtrate geschützt. | 3, 5 und recipe-portions.cjs · ohne verlässliche Ausbeute bleibt die Berechnung eine Schätzung |
+
+**P3.** Historische Zielstände werden nicht erfunden. Die automatische Untergrenze hat Vorrang vor Abrundung. Bekannte Bedienwege bleiben bestehen. Rechenfunktionen und lokaler Speicher sind getrennt testbar. Die große app.js, die Prüfung der externen Abhängigkeiten und Messungen auf den Zielgeräten bleiben Wartungsaufgaben. productRecord definiert eine lokale Schnittstelle für spätere Produktdaten, ohne das Folgeprojekt einzubinden.
+
+---
+
+## Archiv · ursprünglicher Prüfbericht
+
 # GutEssen · Qualitätsprüfung der Web-App V57
 
 14. Dezember 2026 · Prüfstand [07fadb7](https://github.com/joesa1958/Naehrwerte/commit/07fadb7feb9323802d5af34b95900bacab510f97) · Nur Dokumentation
