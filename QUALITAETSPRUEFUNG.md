@@ -1,3 +1,17 @@
+## Nachprüfung am 18.12.2026
+
+Alle Regressionen zu den neun K- und zwölf W-Fällen liefen erneut auf 02736a90903c7b5df3138c01902217a01ba1ca1f. Die folgende Bewertung ergänzt die Befundmatrix vom 17.12. W9 hat jetzt einen praktischen Mac-Nachweis für Download und Rückimport sowie negative Browsertests. Die grundsätzlichen Grenzen bei W1, W6, W7 und W11 bestehen fort.
+
+| Priorität | Befund und Anwenderwirkung | Korrektur und Nachweis |
+|---|---|---|
+| P2 | Mac-PDF mit zusätzlicher Seite. Im Browser wirkten die Bildschirmhöhe, Flex-Anordnung, Tabellencontainer und vergrößerte Schrift auf die Druckaufteilung. Auch der Testhinweis konnte mitgedruckt werden. Der automatisierte Ausgangsfall erzeugte zwei Seiten, deren zweiter Teil Tabelleninhalt enthielt. | Gemeinsames A4-Drucklayout, wiederholte Tabellenköpfe, mit dem Inhalt wachsende Tabellen, Schrift und Abstände für Papier. Test 13 und Test 12. Sichtkontrolle des konkret gemeldeten Safari-Falls steht aus. |
+| P2 | Erneutes Speichern des Profils konnte individuelle Nachkommastellen runden, ungültige Zeichen abschneiden und unbekannte Zielfelder entfernen. Relevant für persönliche Ziele und den späteren Datenwechsel. | Präzise Eingabewerte, vollständige Zahlenprüfung für Gewicht und individuelle Ziele, Übernahme unbekannter Zielschlüssel. Bekanntes Ziel lässt sich weiterhin durch Leeren auf Automatik setzen. Test 14. |
+| P2 | Bei vollem lokalem Speicher konnte die angezeigte Person wechseln, obwohl der Browser die bisherige Auswahl behielt. | Wechsel erst nach bestätigter Speicherung. Bei Fehler bleibt das bisherige Profil gewählt. Test 14 sowie bestehende Fenstersperre aus Test 1. |
+
+Jeweils mit synthetischen Daten reproduzierbar. Die Druckkorrektur ist unabhängig von Speicherung und Abgleich. Der Profilschutz ergänzt K2/K4. Die übrigen bestehenden Schutzmaßnahmen wurden im Gesamtlauf mitgeprüft. Ein Gerätewechsel mit offenen Konflikten und eine Rückkehr in den alten Schreibbetrieb mit inkompatiblen unbekannten Feldern bleiben Freigabehindernisse für den betroffenen Datenbestand.
+
+---
+
 # GutEssen V58 · Bewertung aller ursprünglichen Befunde
 
 17.12.2026 · [5722cec](https://github.com/joesa1958/Naehrwerte/commit/5722ceca4f011b5a5c748580bfe969b47ea030ff) · Diese Bewertung ersetzt die früheren Zwischenstände. Ursachen und Reproduktionswege stehen weiter unten. Die Zahlen beziehen sich auf die Testdateien in tests/. Alle Bewertungen gelten für synthetische Daten.

@@ -1,3 +1,9 @@
+## Stand am 18.12.2026
+
+V58 ist technisch für die letzte Abnahme vorbereitet. Geprüfter Programmcommit `02736a90903c7b5df3138c01902217a01ba1ca1f`, ausgehend von 5722cec und dem Dokumentationsstand aeefe6b. main steht weiterhin auf V57.3 (22312f4). Die bestehende Schnittstelle productRecord, das Tagebuchformat v2 und die bisherigen Kurzbefehlsformate gelten weiter. Die ersten praktischen Mac-Prüfungen sind abgeschlossen. [Abschlussbericht](ABSCHLUSSBERICHT.md) und [verbleibende Abnahme](FREIGABEPRUEFUNG.md) sind maßgeblich für die Freigabeentscheidung.
+
+---
+
 # GutEssen V58 · Technischer Abschluss
 
 17.12.2026 · [5722cec](https://github.com/joesa1958/Naehrwerte/commit/5722ceca4f011b5a5c748580bfe969b47ea030ff) · entwicklung-v58

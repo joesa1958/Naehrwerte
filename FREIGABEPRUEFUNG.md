@@ -1,3 +1,19 @@
+## Kurzliste ab 18.12.2026
+
+Die am Mac bestätigten Bedienprüfungen vom 17.12. sind im [Abschlussbericht](ABSCHLUSSBERICHT.md) dokumentiert. Die folgenden Punkte ersetzen die frühere vollständige Gerätecheckliste.
+
+1. **Mac, Safari** – Lokale private Testfassung öffnen, oben „V58 · TEST“. Den zuvor beanstandeten Monat mit denselben Druckeinstellungen als A4-PDF sichern. Erwartet wird eine lesbare Seite mit letzter Spalte, Schnitt und Erläuterung. Im Zeitraumprotokoll mit mehreren Seiten den Seitenwechsel ansehen.
+2. **iPhone** – In der lokalen Testfassung einen Barcode scannen und ein neutrales Foto auswählen. Berechtigungen, Wischgeste und Bildschirmtastatur prüfen. Bei Nutzung über den Home-Bildschirm ein eigenes Testsymbol verwenden. Kamera und Dateiauswahl müssen zurück in das richtige Testprofil führen.
+3. **iPad** – Testbericht im Hoch- und Querformat öffnen und die systemeigene Druckvorschau prüfen. Insbesondere rechte Tabellenspalte und die letzten Zeilen ansehen.
+4. **Dropbox mit zwei Geräten** – Über den gesonderten Link „Dropbox-Schnittstellentest“ aus dem persönlichen Abschlussbericht öffnen. „V58 · DROPBOX-TEST“ kontrollieren. Auf beiden Geräten bei Dropbox anmelden und den angezeigten Code jeweils im selben Testfenster bestätigen. Ausschließlich Test A und Test B verwenden. Auf einem Gerät eine eindeutig benannte Testbuchung erstellen und abgleichen. Auf dem zweiten Gerät „Jetzt abgleichen“. Sie muss genau einmal in derselben Person erscheinen. Anschließend auf zwei Geräten verschiedene Testbuchungen vormerken, eines vorübergehend offline halten und nacheinander abgleichen. Beide Buchungen müssen erhalten bleiben.
+5. **iOS-Kurzbefehl** – Eine Kopie des bisherigen Kurzbefehls verwenden. Gesundheitsabfragen darin durch feste Eingaben ersetzen. Den Speicherpfad ausschließlich auf die Testdatei `Apps/Wohnmobil-Checkliste/GutEssen-V58-Abnahme-20261218/naehrwerte-health-alpha.txt` richten. Beispielsweise zwei Zeilen „Energie: 125 kcal“ und „Gewicht: 72 kg“ schreiben. Nach neuem Öffnen der Dropbox-Testfassung in Test A die Werte prüfen, anschließend ein zweites Mal ausführen. Erwartet werden weiterhin 125 kcal und 72 kg, ohne Übernahme in Test B. Für die Trinkautomation beim Lesen entsprechend die Statusdatei mit der Testprofilkennung in demselben Unterordner wählen.
+
+Die Oberfläche der isolierten Standardfassung simuliert Dienste. Der separate Prüfpfad führt OAuth und freigegebene Dateioperationen über Dropbox aus. Niemals einen persönlichen Datenexport oder bestehende Kurzbefehle auf diese Testpfade umstellen. Den Acht-Werte-Vergleich und das falsche Passwort decken jetzt automatische Tests ab. Der manuelle Nachweis dieser beiden Punkte wird weiterhin als teilweiser bzw. offener manueller Nachweis geführt.
+
+**Freigabehindernisse** – unerklärte Differenzen bei lokalen Buchungen oder Profilen, erfolgloser tatsächlicher Dropbox-Abgleich oder beschädigte Rücksicherung. Bei reproduziertem Druckfehler die Safari-Druckvorschau mit Papiergröße und Skalierung festhalten. Veröffentlichung erst nach gemeinsamer Entscheidung. Der unten dokumentierte kontrollierte Umstieg und Rückweg gilt weiterhin.
+
+---
+
 # GutEssen V58 · Kurze praktische Abnahme
 
 17.12.2026 · [5722cec](https://github.com/joesa1958/Naehrwerte/commit/5722ceca4f011b5a5c748580bfe969b47ea030ff)

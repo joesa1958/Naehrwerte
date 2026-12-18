@@ -1,3 +1,9 @@
+## 18.12.2026 · 02736a9
+
+A4-Druckgestaltung für Monatsbericht und Zeitraumprotokoll in style.css. Das Testbanner trägt dieselbe Druckausblendung wie die Bedienelemente. In app.js werden Profilwahl und persönliche Zielwerte zuverlässiger gespeichert. Keine automatische Änderung alter Tagebücher. Tests 8, 11 und 12 erweitert, Tests 13 bis 16 ergänzt. Der optionale Dropbox-Testzugang wird separat für die Geräteprüfung erzeugt und nutzt einen festen Unterordner für die Testdateien. Der Quellenvertrag für GutEssen Data wurde nicht verändert.
+
+---
+
 # Änderungsprotokoll · Entwicklung ab V57
 
 ## Stufe 0 · Referenz

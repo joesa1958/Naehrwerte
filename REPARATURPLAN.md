@@ -1,3 +1,12 @@
+## Abschluss am 18.12.2026
+
+1. Erledigt im Programmstand 02736a90903c7b5df3138c01902217a01ba1ca1f – Druckkorrektur, präzise Profilwerte, Schutz bei fehlerhafter Speicherung der Profilwahl und ergänzte Regressionen.
+2. Erledigt – vollständige Browserläufe, private Gerätefassung und separater Dropbox-Testzugang mit vorbereiteten synthetischen Dateien.
+3. Ausstehend – Safari-PDF aus dem gemeldeten Mac-Fall, tatsächliche iPhone-/iPad-Bedienung sowie persönliche Anmeldung und Kurzbefehlskopie gemäß [Kurzliste](FREIGABEPRUEFUNG.md).
+4. Entscheidung nach praktischer Abnahme. Vor einer späteren Umschaltung erneut den Stand von main und alle offenen Buchungen vergleichen.
+
+---
+
 # GutEssen V58 · Verbleibende Arbeiten
 
 17.12.2026 · [5722cec](https://github.com/joesa1958/Naehrwerte/commit/5722ceca4f011b5a5c748580bfe969b47ea030ff)

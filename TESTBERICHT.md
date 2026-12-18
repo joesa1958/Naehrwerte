@@ -1,3 +1,33 @@
+## Abschlusslauf am 18.12.2026
+
+Geprüfter Git-Commit **02736a90903c7b5df3138c01902217a01ba1ca1f**. WebKit 26.5 **278/278**, Chromium 131.0.6778.0 **292/292**. Node 24.24.0, Playwright 1.62.1 und Testzeitzone Europe/Berlin. Die unveränderten Tests sind in der nachfolgenden historischen Tabelle aufgeschlüsselt. Neu oder erweitert sind folgende Gruppen.
+
+| Datei | WebKit | Chromium | Inhalt |
+|---|---:|---:|---|
+| 8 | 36 | 36 | Zusätzlich falsches Passwort und beschädigter verschlüsselter Inhalt, Revision und lokale Ansicht bleiben identisch |
+| 11 | 12 | 12 | Zusätzlich Profil, Ziele, eigene Produkte, Zuordnungen, Gewicht und Pausen über den Wechsel vergleichen |
+| 12 | 12 | 12 | Druckausblendung des echten Testbanners |
+| 13 | 5 | 19 | Vier Drucklayouts. Chromium erzeugt echte A4-PDFs. Poppler prüft Seitentext, letzte Spalte, Schnitt und Eintragsnamen |
+| 14 | 8 | 8 | Acht ungerundete Werte im gespeicherten Testeintrag, Profileingaben, unbekannte Felder und Speicherfehler |
+| 15 und 16 | 11 | 11 | Zulässige Dropbox-Pfade, gesperrte Fremdpfade sowie Browser-Anmeldung und Buchung mit simulierten API-Antworten |
+
+[WebKit-Protokoll](prueflauf/2026-12-18-webkit.txt) · [Chromium-Protokoll](prueflauf/2026-12-18-chromium.txt). Zum Wiederholen den unten beschriebenen Teststarter verwenden. Chromium benötigt zusätzlich pdftotext aus Poppler im Suchpfad. Die letzte Version aller Programm- und Testdateien wurde mit den Git-Objekten des Entwicklungszweigs verglichen. Die bekannten drei unveränderten PNG-Symbole wurden auch hier nicht auf Gerätequalität geprüft.
+
+| PDF-Fall mit 125 % Bildschirmschrift | A4-Seiten nach Korrektur |
+|---|---:|
+| Januar mit einem belegten Tag | 1 |
+| Vollständiger Januar mit 31 belegten Tagen | 1 |
+| Ein Tag mit einer Buchung | 1 |
+| 31 Tage mit 180 Buchungen | 7 |
+
+Auf jeder PDF-Seite ist Tabelleninhalt vorhanden. Rechts außen sind die Überschriften der Flüssigkeits- bzw. Salzspalte extrahierbar. Der Schnitt erscheint auf der letzten Seite. Alle 180 benannten Positionen sind im langen Protokoll nachweisbar. Ein WebKit-Druckmedientest prüft die Layoutregeln je Fall. Das tatsächlich vom Mac erzeugte PDF nach der Korrektur steht noch aus.
+
+Die Lastprobe mit 21.900 synthetischen Buchungen ergab einen identischen JSON-Rundlauf. Sie misst Serialisierung und Validierung, keine mehrjährige reale Safari-Sitzung. Bereits geprüfte Revisionskonflikte, wiederholte Uploadantworten, Netzausfall und Sitzungsablauf liefen erneut. Beim Versionswechsel wurde die unveränderte app.js von V57.3 über ihren Git-Hash identifiziert.
+
+**Reale Dropbox-Schnittstelle** · Über den autorisierten Connector wurden künstliches Tagebuch und Health-Text hochgeladen, in der Testablage gefunden und im separaten Prüfverzeichnis gelesen. Die vom Dienst gelieferten Dropbox-Inhaltshashes stimmen mit den lokalen Dateien überein, auch für den vorbereiteten App-Testordner. Der Browserpfad zur echten API wurde mit Attrappen für Konto und Dateioperationen geprüft. Eine persönliche PKCE-Anmeldung und gleichzeitiger Betrieb realer Geräte wurden hier nicht ausgeführt. Tatsächlicher Zugriff auf Apple Health und produktive Ernährungsdaten fand nicht statt.
+
+---
+
 # GutEssen V58 · Abschließender technischer Prüfbericht
 
 17.12.2026 · [5722cec](https://github.com/joesa1958/Naehrwerte/commit/5722ceca4f011b5a5c748580bfe969b47ea030ff) · Programm und Tests im Commit 5722ceca4f011b5a5c748580bfe969b47ea030ff. Ausgang 848b697331fbcf75fa147a137f09ffc16a34779b. Alle lokal geprüften Quell- und Testdateien mit den Git-Objekten des Entwicklungszweigs abgeglichen. Die drei PNG-App-Symbole wurden nicht lokal geprüft. Sie sind im Repository unverändert.

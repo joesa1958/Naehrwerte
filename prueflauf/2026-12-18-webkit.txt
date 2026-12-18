@@ -1,0 +1,256 @@
+PASS JavaScript syntax
+PASS 8 nutrient values converted to per 100 g
+PASS Meal totals match original AI portion
+PASS Quantity change scales all nutrients
+PASS Zero amount ignored
+PASS Similar name does not override AI estimate
+PASS Unique exact database match takes precedence
+PASS Manual correction overrides database without modifying it
+PASS Ambiguous database match is not selected
+PASS Generic name does not select arbitrary branded product
+PASS BLS fruit sugar rule matches daily entry calculation
+PASS Summary includes actual and counted sugar, salt, water
+PASS Existing photo entry exposes 8 editable nutrient fields
+PASS Photo preview exposes 8 editable nutrient fields
+PASS Meal request uses separate Bearer token and correct data contract
+PASS Label request uses separate analysis kind
+PASS 401 provides a useful authentication error
+PASS Invalid token rejected before external request
+PASS No direct Anthropic requests or old Dropbox credential loading
+PASS Amount unit change preserves edited nutrient draft
+20 passed
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+OK     Ohne Dropbox-Verbindung erscheint nur die Anmeldeseite
+OK     Heute-Seite lädt Beispieldaten aus der (Attrappen-)Dropbox
+OK     Gewicht kommt aus der Health-Datei (84,7 kg statt Profil 85 kg)  [kg=84.7]
+OK     Grundumsatz nach Mifflin-St Jeor  [bmr=1697.0]
+OK     Kalorienziel = Grundumsatz × PAL × (1 − Unterdeckung), auf 10 gerundet  [2020 kcal]
+OK     Eiweiß-Soll 1,6 g/kg  [136 g]
+OK     Fett-Soll 30 % der kcal / 9  [67 g]
+OK     Zucker ≤ 50 g, Ballaststoffe ≥ 30 g, Salz ≤ 6 g
+OK     Flüssigkeit 35 ml/kg  [3 l]
+OK     Prognose Zielgewicht vorhanden (Zielgewicht 80 kg)  [92 Tage]
+OK     Health-Text: Energie-Einzelwerte werden summiert  [416 kcal]
+OK     Health-Text: Gewicht „84.7“ = 84,7 kg
+OK     Zahl „82.301“ (Kurzbefehl, Punkt) = 82,301
+OK     Zahl „1.234,5“ (deutsch) = 1234,5
+OK     Zucker aus frischem Apfel (BLS F…) zählt halb
+OK     Zucker aus Apfelsaft zählt voll
+OK     Getränk in ml zählt als Flüssigkeit
+OK     Rezeptmenge „1/2 TL Salz“ = 2,5 g  [2.5 g]
+OK     Rezeptmenge „1 1/2 TL“ = 7,5 g  [7.5 g]
+OK     Ampel Obergrenze: grün/gelb/orange/rot/dunkelrot  [#6FB26A,#E5C04B,#F0A35E,#E0675A,#9E2419]
+OK     Mindestziel: neutral bis erreicht, dann grün
+OK     Tagessumme kcal stimmt mit unabhängiger Rechnung überein  [1713 kcal]
+OK     Seite analyse wird angezeigt
+OK     Seite neu wird angezeigt
+OK     Seite menge wird angezeigt
+OK     Seite verlauf wird angezeigt
+OK     Seite bearbeiten wird angezeigt
+OK     Seite einstellungen wird angezeigt
+OK     Seite kurzbefehle wird angezeigt
+OK     Seite rezepte wird angezeigt
+OK     Seite schaetzen wird angezeigt
+OK     Seite mahlzeiten wird angezeigt
+OK     Seite protokoll wird angezeigt
+OK     Rezept-Detail wird angezeigt (Zutatenzuordnung)
+OK     Trink-Taste trägt ein und speichert in naehrwerte.json (mit rev-Prüfung)  [Uploads 0→1]
+OK     Status-Datei für Trink-Erinnerung wird geschrieben
+OK     Keine JavaScript-Fehler während des Tests
+
+37 von 37 Prüfungen bestanden.
+Rezeptwerte OK
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+OK V57-Offenstand genau einmal übernommen
+OK Altwerte unverändert
+OK Neustart ohne Doppelbuchung
+OK K4 zweites Fenster gesperrt
+OK K4 Person des Entwurfs bleibt gebunden
+OK W2 falsche Version, Struktur und Datum gesperrt
+OK W9 verschlüsselter Rundlauf und Fremdkonto
+OK W9 alten JSON-Export prüfen
+OK K2 Speicherfehler sichtbar, Stand rettbar
+OK K2 erneute Speicherung
+OK K1 Trennen blockiert
+OK K1 ungültige Sitzung behält Auftrag
+OK W1 sensible Zwischenspeicher entfernt
+OK K1 anderes Konto bleibt gesperrt
+OK K1 Wiederanmeldung holt Auftrag nach
+OK W2 keine automatische Neuerstellung
+OK Keine Skriptfehler
+Speicher 17 bestanden
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+OK Leere Woche
+OK Foto ohne Angaben
+OK Unbekannt
+OK Echte Null
+OK Kein Erfolg bei unbekanntem Zucker
+OK Bearbeitung
+OK Keine stille kcal-Schätzung
+OK Teilwert
+OK Start
+OK Analyse
+OK Woche
+OK Monat
+OK Protokoll
+OK Vorschau
+OK Gruppe
+OK Druck Einzelwert
+OK Druck Schnitt
+OK Quellen
+OK Keine Skriptfehler
+Fehlende Werte 19 bestanden
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+OK Original V57.3 offen
+OK Wechsel ohne Netz
+OK Unterbrechung überstanden
+OK Unabhängige Buchungen zusammen
+OK Profile, eigene Lebensmittel, Gewicht, Zuordnungen und Pausen erhalten
+OK Fremdfelder erhalten
+OK Profil B unverändert
+OK V57.3 liest bestätigte V58-Daten
+OK Erneute Übernahme
+OK Konkurrierende Warteschlangen gesperrt
+OK Kein Überschreiben
+OK Keine Skriptfehler
+Programmwechsel 12 bestanden
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+Gerätetest 12 bestanden
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+OK Monat kurz Druckbereich
+OK Monat vollständig Druckbereich
+OK Protokoll kurz Druckbereich
+OK Protokoll lang Druckbereich
+OK Keine Skriptfehler
+A4-Berichte 5 bestanden
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+OK Alle acht Werte nach unverändertem Speichern
+OK Zielpräzision im Formular
+OK Fehlerhaftes Gewicht abgelehnt
+OK Fehlerhaftes Ziel abgelehnt
+OK Ziele und unbekannte Angaben erhalten
+OK Gewicht ohne Speicherrundung
+OK Profil bei Speicherfehler stabil
+OK Keine Skriptfehler
+Bestandsschutz 8 bestanden
+Schnittstellentest 7 bestanden
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+Dropbox-Testseite 4 bestanden
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+OK K3 unabhängige Ergänzungen
+OK W10 fehlende Antwort lässt Auftrag offen
+OK W10 verlorene Antwort ohne Duplikat
+OK W10 keine doppelten Zähler
+OK W10 vier Konflikte ohne Erfolgsmeldung
+OK W10 erneuter Versuch
+OK W11 Netzfehler speichert lokal
+OK W11 erneuter Abgleich
+OK K3 Verschieben, Löschen, Feldkonflikt in beiden Richtungen
+OK K3 gelöschtes Ziel bleibt als Konflikt lokal
+OK K3 keine heimliche Konfliktauflösung
+OK K3 Konflikt sichtbar
+OK Keine Skriptfehler
+Abgleich 13 bestanden
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+OK K6 exakte Werte
+OK K6 ungültige Zahlen
+OK K6 Zucker über KH
+OK Kontrollrechnung
+OK V2 Untergrenze
+OK W5 GTIN
+OK W12 Endgewicht
+OK Z1 Bezugsgröße
+OK K5 Gericht ohne Wasserangabe
+OK K5 Änderung erhält acht Werte
+OK K5 Upload vollständig
+OK K6 fehlerhafte Eingabe wird abgelehnt
+OK K6 unbekannt und Null unterschieden
+OK W5 gleiche EAN blockiert
+OK W5 Nummer entfernt
+OK K6 Salz erhalten
+OK K7 Honig, Knäckebrot und Mayonnaise
+OK K7 Getränkemenge
+OK W4 Vorschau Apfel
+OK W6 OFF kleine Werte und Leerfelder
+OK W6 fehlende Energie
+OK W5 falsches Produkt abgelehnt
+OK W12 Viertelstück ohne Rundung
+OK Keine Skriptfehler
+Nährwerte 24 bestanden
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+OK K8 Sprung auf Pausentag
+OK W3 Tages-, Wochen- und Monatsmittel
+OK K9 Zeitraum 399
+OK K9 Zeitraum 400
+OK K9 Zeitraum 401
+OK K9 Zeitraum 730
+OK K9 klare Grenze
+OK Kalender
+OK W7 unklare Messungen abgewiesen
+OK W7 Mitternacht Berlin
+OK W7 JSON falsche Person
+OK W7 Wiederholung ohne Verdopplung
+OK W7 unterbrochene Datei behält Wert
+OK W7 fehlendes Gewicht
+OK W7 manuelles Gewicht am gleichen Tag
+OK W8 getrennte Statusdateien
+OK W8 nur bestätigter Stand
+OK W8 keine Wiederholung
+OK W8 Fehler und Wiederanlauf
+OK W8 überholte Revision blockiert
+OK Keine Skriptfehler
+Zeiträume und Health 21 bestanden
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+OK Anleitung ausgeschlossen
+OK Zielmahlzeit
+OK Portionswerte mit leeren Zusatzfeldern
+OK Nach Neuladen genau einmal gespeichert
+OK Keine Berechnung aus abgesiebten Zutaten
+OK Keine Schreibzugriffe auf Rezeptdaten
+OK Keine Skriptfehler
+Portionswerte und Tagebuch 7 bestanden
+Last 1 396659 18
+Last 3 1190579 46
+Last 5 1992119 74
+Wechsel und Last 20 bestanden
+Import 7 bestanden
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+OK Download verschlüsselt
+OK Geänderter Stand
+OK Fehlversuch ohne Schreibzugriff
+OK Fehlversuch ohne Schreibzugriff
+OK Gegensicherung
+OK Wiederherstellung
+OK Keine Warnung
+OK Nach Neustart
+OK 390 tag
+OK 390 analyse
+OK 390 neu
+OK 390 schnell
+OK 390 lebensmittel
+OK 390 verlauf
+OK 390 schaetzen
+OK 390 kurzbefehle
+OK 390 einstellungen
+OK 820 tag
+OK 820 analyse
+OK 820 neu
+OK 820 schnell
+OK 820 lebensmittel
+OK 820 verlauf
+OK 820 schaetzen
+OK 820 kurzbefehle
+OK 820 einstellungen
+OK 1440 tag
+OK 1440 analyse
+OK 1440 neu
+OK 1440 schnell
+OK 1440 lebensmittel
+OK 1440 verlauf
+OK 1440 schaetzen
+OK 1440 kurzbefehle
+OK 1440 einstellungen
+OK Keine Skriptfehler
+Sicherungsdatei und Bildschirmbreiten 36 bestanden
+Worker 3 bestanden
+SUCCESS
