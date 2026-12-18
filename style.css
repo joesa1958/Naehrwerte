@@ -371,3 +371,12 @@ button.star { font-size: 26px; color: #C29200; }
 .analyse-toggle.on { background:var(--line2); outline:1px solid var(--cardline); }
 .analyse-toggle:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .incomplete { display:block; grid-column:1/-1; padding:6px 10px; font-size:12px; line-height:1.35; color:inherit; white-space:normal; overflow-wrap:anywhere; }
+/* Prüfansicht Lebensmittelbestand (Testpfad): Nährwerte als Liste untereinander */
+.field.katlist { gap: 0; padding-top: 4px; padding-bottom: 4px; }
+.katrow { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line2); }
+.katrow:first-child { border-top: 0; }
+.katlbl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.katlbl label { font-size: 16px; color: var(--ink); }
+.field .katrow input { width: 110px; flex: none; text-align: right; }
+.field.katcheck { flex-direction: row; align-items: center; gap: 12px; font-size: 16px; }
+.field.katcheck input { width: 24px; height: 24px; flex: none; padding: 0; }

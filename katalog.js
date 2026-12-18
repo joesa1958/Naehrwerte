@@ -116,8 +116,8 @@ function vKatalog(r) {
     <main class="content"><form class="card" id="katform">
       <p class="para">${esc(reason)}${f.catalog.refRaw ? ' Quelle: „' + esc(f.catalog.refRaw) + '“.' : ''} Bitte mit der Packung vergleichen.</p>
       <div class="field"><label>Werte gelten</label><div class="seg3" role="radiogroup">${['g', 'ml'].map(u => `<button type="button" role="radio" aria-checked="${k.unit === u}" class="${k.unit === u ? 'on' : ''}" data-act="katUnit" data-u="${u}">je 100 ${u}</button>`).join('')}</div></div>
-      <div class="field three">${KAT_N.map((label, j) => `<div><label for="kat${j}">${label}</label><input id="kat${j}" class="katN" inputmode="decimal" value="${esc(editNumber(f.n[j]))}" autocomplete="off">${raw && raw[j] != null && raw[j] !== f.n[j] ? `<span class="liststat">Quelle: ${esc(editNumber(raw[j]))}</span>` : ''}</div>`).join('')}</div>
-      <label class="field"><span><input type="checkbox" id="katok" ${k.ok ? 'checked' : ''}> Bezugsbasis und Werte mit der Packung geprüft</span></label>
+      <div class="field katlist">${KAT_N.map((label, j) => `<div class="katrow"><div class="katlbl"><label for="kat${j}">${label}</label>${raw && raw[j] != null && raw[j] !== f.n[j] ? `<span class="liststat">Quelle: ${esc(editNumber(raw[j]))}</span>` : ''}</div><input id="kat${j}" class="katN" inputmode="decimal" value="${esc(editNumber(f.n[j]))}" autocomplete="off"></div>`).join('')}</div>
+      <label class="field katcheck"><input type="checkbox" id="katok" ${k.ok ? 'checked' : ''}><span>Bezugsbasis und Werte mit der Packung geprüft</span></label>
       <p class="hint" style="padding:0 14px 12px">Leere Felder bleiben unbekannt und zählen nicht als 0. Die Angaben gelten nur für euch, der Lebensmittelbestand bleibt unverändert.</p>
     </form></main>
     <div class="bottom"><button class="primary" data-act="katConfirm">Übernehmen</button></div></div>`;
