@@ -56,9 +56,22 @@ Geänderte Dateien gegenüber 2b44cbb: `fooddb.js`, `tools/fooddb-build.cjs`, `t
 
 Zeiten ohne Netz sind wenig aussagekräftig (Rechenzeit unter 10 ms, Anzeige etwa 0,4 s, davon 0,25 s bewusste Tipp-Pause). Echte Dropbox-Antwortzeiten fehlen.
 
+### 4a. iPhone-Test (18.12.2026, Jörg, Safari, echte Dropbox, Pilot 2026-12-18.1)
+
+Ergebnis: **bestanden.** Testfassung `pruefung/katalog-test/` (gebaut mit `tests/katalog-geraetetest.cjs`, Tagebuch nur im V58-Testordner, Bestand nur lesend), Bestand aus `/GutEssen-Testexport-2026-12-18.1/gutessen-daten-test/`.
+
+| Prüffall | Ergebnis |
+|---|---|
+| Anmeldung Dropbox per Code, Testbanner sichtbar | in Ordnung |
+| Textsuche „mandelmus rapunzel“ → Mandelmus, Hinweis „ungeprüft“, Quelle mit Lizenz, Ausgabe 2026-12-18.1, Mengenseite | in Ordnung |
+| Barcode 4337256168939 (Tomaten Cremesuppe, Konflikt) → Prüfansicht, strittige Werte leer, Quellwerte nur als Hinweis | in Ordnung |
+| Prüfansicht auf dem iPhone: Nährwertfelder zu eng, Beschriftungen überlappend (Befund 18:09) | behoben in 6a8e2cb: Liste untereinander, Nachtest 18:17 in Ordnung |
+
+Nicht gemessen: Ladezeiten, Vollbestand, Offline-Verhalten.
+
 ## 5. Verbleibende Einschränkungen
 
-1. Kein WebKit-Lauf, kein iPhone, keine echte Dropbox-Antwort. Kalte und warme Suchzeiten, Datenmenge und Ausreißer sind deshalb nicht gemessen.
+1. Kein automatischer WebKit-Lauf. Der iPhone-Test mit echter Dropbox (4a) lief nur mit dem Pilotbestand. Kalte und warme Suchzeiten, Datenmenge und Ausreißer sind deshalb nicht gemessen.
 2. Der Vollbestand 2026-12-18.2 wurde mit dem alten Aufbau erzeugt und ist darum unverankert. Er sollte mit dem aktuellen `tools/fooddb-build.cjs` neu gebaut werden. Das dauert laut 7B etwa 30 s, die Daten bleiben gleich, aber Manifest und Zeiger ändern sich.
 3. Keine Signatur. Die Herkunft hängt am eigenen Dropbox-App-Ordner.
 4. In der bestehenden App gilt ein reiner Nullcode beim Scannen weiter als gültige Eingabe (V58-Funktion `gtin()` unverändert). Er führt aber zu keinem Bestandstreffer.
