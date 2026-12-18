@@ -16,8 +16,12 @@ function readJsonl(file) {
     try { return JSON.parse(l); } catch (e) { throw new Error('Zeile ' + (i + 1) + ': ' + e.message); }
   });
 }
+const LIC = { bls: 'CC-BY-4.0', off: 'ODbL-1.0', own: 'privat' };
 function check(r) {
-  if (!r.id || !r.src || !r.name) throw new Error('Pflichtfeld fehlt: ' + JSON.stringify(r).slice(0, 120));
+  if (!r.id || !r.src || !r.name || !r.srcId) throw new Error('Pflichtfeld fehlt: ' + JSON.stringify(r).slice(0, 120));
+  if (!LIC[r.src]) throw new Error(r.id + ': src nur ' + Object.keys(LIC).join(', '));
+  if (r.id !== r.src + ':' + r.srcId) throw new Error(r.id + ': id muss <src>:<srcId> sein');
+  if (r.lic !== LIC[r.src]) throw new Error(r.id + ': lic muss für ' + r.src + ' ' + LIC[r.src] + ' sein');
   if (!Array.isArray(r.n) || r.n.length !== 8) throw new Error(r.id + ': n braucht genau 8 Werte (null für unbekannt)');
   r.n.forEach((v, i) => { if (v !== null && !(Number.isFinite(v) && v >= 0 && v <= (i ? 100 : 1000))) throw new Error(r.id + ': n[' + i + '] unplausibel'); });
   if (r.n[3] != null && r.n[4] != null && r.n[4] > r.n[3] + 1e-8) throw new Error(r.id + ': Zucker größer als Kohlenhydrate');
@@ -27,7 +31,11 @@ function check(r) {
   if (st === 'basis_unclear' && r.unit !== null) throw new Error(r.id + ': bei ungeklärter Bezugsbasis unit = null');
   if (r.unit === null && st !== 'basis_unclear' && st !== 'withdrawn') throw new Error(r.id + ': unit = null nur mit Status basis_unclear');
   if (r.refRaw != null && typeof r.refRaw !== 'string') throw new Error(r.id + ': refRaw ist Text');
-  if (r.nRaw != null && !(Array.isArray(r.nRaw) && r.nRaw.length === 8)) throw new Error(r.id + ': nRaw braucht 8 Werte');
+  if (r.nRaw != null && !(Array.isArray(r.nRaw) && r.nRaw.length === 8 && r.nRaw.every(v => v === null || (Number.isFinite(v) && v >= 0)))) throw new Error(r.id + ': nRaw braucht 8 Werte');
+  if ((st === 'basis_unclear' || st === 'conflict') && !Array.isArray(r.nRaw)) throw new Error(r.id + ': nRaw ist bei ' + st + ' Pflicht');
+  if (r.q.f != null && !(Array.isArray(r.q.f) && r.q.f.every(x => typeof x === 'string' && /^[a-z0-9_:.-]{1,60}$/.test(x)))) throw new Error(r.id + ': q.f ist eine Liste kurzer Kennungen');
+  if (r.gtinAlt != null && !(Array.isArray(r.gtinAlt) && r.gtinAlt.every(g => DB.gtin14(g) === g && g !== r.gtin) && new Set(r.gtinAlt).size === r.gtinAlt.length)) throw new Error(r.id + ': gtinAlt nur gültige, andere GTIN-14');
+  if (r.gtinAlt && r.gtinAlt.length && !r.gtin) throw new Error(r.id + ': gtinAlt nur zusammen mit gtin');
   if (r.gtin && DB.gtin14(r.gtin) !== r.gtin) throw new Error(r.id + ': gtin muss gültige GTIN-14 sein');
   if (!('unit' in r) || (r.unit !== null && r.unit !== 'g' && r.unit !== 'ml')) throw new Error(r.id + ': unit muss g, ml oder null (unbekannt) sein');
 }
@@ -38,7 +46,9 @@ const delta = list => list.map((x, i) => i ? x - list[i - 1] : x);
 const gz = obj => zlib.gzipSync(JSON.stringify(obj), { level: 9 });
 
 function build(records, outDir, release, previous, { splitAt = SPLIT_AT } = {}) {
+  if (!DB.RELEASE_RE.test(release) || (previous && !DB.RELEASE_RE.test(previous))) throw new Error('Ausgabekennung muss JJJJ-MM-TT.n sein');
   records.forEach(check);
+  const ids = new Set(); records.forEach(r => { if (ids.has(r.id)) throw new Error(r.id + ': id doppelt'); ids.add(r.id); });
   const live = records.filter(r => !(r.q && r.q.s === 'withdrawn')).sort(cmp);
   const dir = path.join(outDir, 'releases', release);
   if (fs.existsSync(dir)) throw new Error('Ausgabe ' + release + ' existiert bereits – Ausgaben sind unveränderlich');
@@ -117,6 +127,7 @@ function build(records, outDir, release, previous, { splitAt = SPLIT_AT } = {}) 
   }
   put('full.jsonl.gz', zlib.gzipSync(live.map(r => JSON.stringify(r)).join('\n'), { level: 9 }));
   put('checksums.json.gz', gz(files));
+  manifest.checksumsSha256 = files['checksums.json.gz'].sha256; // verankert die Prüfsummenliste im Manifest
   const mbuf = Buffer.from(JSON.stringify(manifest));
   fs.writeFileSync(path.join(dir, 'manifest.json'), mbuf);
   // Zeiger zuletzt schreiben: erst wenn die ganze Ausgabe da ist, sehen die Apps sie

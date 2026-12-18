@@ -25,8 +25,8 @@ function rec(i) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fooddb-bench-'));
   try {
     let t = Date.now(); const recs = Array.from({ length: N }, (_, i) => rec(i)); const tGen = Date.now() - t;
-    t = Date.now(); const r = build(recs, dir, 'bench.1'); const tBuild = Date.now() - t;
-    const rel = path.join(dir, 'releases/bench.1'), size = d => fs.readdirSync(path.join(rel, d)).map(f => fs.statSync(path.join(rel, d, f)).size);
+    t = Date.now(); const r = build(recs, dir, '2026-01-01.1'); const tBuild = Date.now() - t;
+    const rel = path.join(dir, 'releases/2026-01-01.1'), size = d => fs.readdirSync(path.join(rel, d)).map(f => fs.statSync(path.join(rel, d, f)).size);
     const stat = d => { const s = size(d).sort((a, b) => a - b); return { dateien: s.length, MB: +(s.reduce((a, b) => a + b, 0) / 1048576).toFixed(1), median_KB: +(s[s.length >> 1] / 1024).toFixed(1), max_KB: +(s[s.length - 1] / 1024).toFixed(1) }; };
     const out = { datensaetze: N, erzeugen_s: tGen / 1000, bauen_s: tBuild / 1000, rec: stat('rec'), gtin: stat('gtin'), terms: stat('terms'),
       full_MB: +(fs.statSync(path.join(rel, 'full.jsonl.gz')).size / 1048576).toFixed(1), manifest_KB: +(fs.statSync(path.join(rel, 'manifest.json')).size / 1024).toFixed(1), suchen: [] };

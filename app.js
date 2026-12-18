@@ -938,6 +938,7 @@ async function lookupEan(ean) {
   }
   try {
     let f = mine || null;
+    if (!f && typeof katalogBarcode === 'function' && await katalogBarcode(ean, r.d, r.ml)) return; // Testpfad: Lebensmittelbestand vor OFF online
     if (!f) { f = await offProduct(ean); if (f) offCache[f.id] = f; }
     if (route().v !== 'scan') return;
     if (f) location.hash = `#/menge/${r.d}/${r.ml}/${encodeURIComponent(f.id)}`;
@@ -998,6 +999,7 @@ function route() {
     case 'analyse': return { v: 'analyse', d };
     case 'neu': return { v: 'add', d, ml, grp: h[3] || '' };
     case 'scan': return { v: 'scan', d, ml };
+    case 'katalog': return { v: 'katalog', d, ml, id: h[3] || '' };
     case 'schnell': return { v: 'quick', d, ml };
     case 'menge': return { v: 'amount', d, ml, food: h[3] };
     case 'eintrag': return { v: 'entry', d, id: h[2] };
@@ -1305,6 +1307,13 @@ function repeatHistoryEntry(to, ml, from, id, group) {
   toast(`${(group ? items[0].grpName : items[0].name) || 'Mahlzeit'} erneut eingetragen`);
   return true;
 }
+/* Abschnitt Markenprodukte (Open Food Facts online), unverändert aus V58 */
+const offSection = (q, d, ml) => `<section class="group"><div class="grouphead"><span class="grouptitle">Markenprodukte (Open Food Facts)</span></div>
+      ${offRes && offRes.q === q ? (offRes.list.length ? `<div class="card">${offRes.list.map(f => foodRow(f, d, ml)).join('')}</div>` : '<div class="card"><div class="empty">Kein Produkt gefunden</div></div>')
+        : offBusy && offQ === q ? '<div class="card"><div class="empty"><span class="spinner"></span> Suche bei Open Food Facts …</div></div>'
+        : q.length < 3 ? '<div class="card"><div class="empty">Ab 3 Buchstaben wird hier mitgesucht</div></div>'
+        : `<button class="dashed" data-act="offSearch">${I.search} ${offErr ? 'Nochmal versuchen' : `„${esc(q)}“ bei Open Food Facts suchen`}</button>`}
+      ${offErr ? `<p class="hint">${esc(offErr)}</p>` : ''}</section>`;
 function addResults(d, ml) {
   const q = searchText.trim();
   if (!q) return quickList(d, ml);
@@ -1322,12 +1331,7 @@ function addResults(d, ml) {
     ${drinks.length ? `<section class="group"><div class="grouphead"><span class="grouptitle">Getränke</span></div><div class="card">${drinks.map(f => foodRow(f, d, ml)).join('')}</div></section>` : ''}
     <section class="group"><div class="grouphead"><span class="grouptitle">Bundeslebensmittelschlüssel</span></div>
       ${!BLS ? '<div class="card"><div class="empty">Lebensmittel werden geladen …</div></div>' : bls.length ? `<div class="card">${bls.map(f => foodRow(f, d, ml)).join('')}</div>` : '<div class="card"><div class="empty">Nichts gefunden</div></div>'}</section>
-    <section class="group"><div class="grouphead"><span class="grouptitle">Markenprodukte (Open Food Facts)</span></div>
-      ${offRes && offRes.q === q ? (offRes.list.length ? `<div class="card">${offRes.list.map(f => foodRow(f, d, ml)).join('')}</div>` : '<div class="card"><div class="empty">Kein Produkt gefunden</div></div>')
-        : offBusy && offQ === q ? '<div class="card"><div class="empty"><span class="spinner"></span> Suche bei Open Food Facts …</div></div>'
-        : q.length < 3 ? '<div class="card"><div class="empty">Ab 3 Buchstaben wird hier mitgesucht</div></div>'
-        : `<button class="dashed" data-act="offSearch">${I.search} ${offErr ? 'Nochmal versuchen' : `„${esc(q)}“ bei Open Food Facts suchen`}</button>`}
-      ${offErr ? `<p class="hint">${esc(offErr)}</p>` : ''}</section>
+    ${typeof katalogAktiv === 'function' && katalogAktiv() ? katalogSection(q, d, ml) : offSection(q, d, ml)}
     ${estimates.length ? `<section class="group"><div class="grouphead"><span class="grouptitle">Gericht-Schätzwerte</span></div><div class="card">${estimates.map(([g, i]) => `<button class="row food estrow" data-act="searchEstimate" data-i="${i}"><span class="listtext"><span class="fname">${esc(g[0])}</span></span><span class="chev">${I.chev}</span></button>`).join('')}</div></section>` : ''}
     <a class="dashed" href="#/lebensmittel/neu/${d}/${ml}">${I.plus} „${esc(q)}“ als eigenes Lebensmittel anlegen</a>`;
 }
@@ -1414,7 +1418,7 @@ function vAmount(d, ml, fid, entry) {
   return `<div class="screen">
     ${miniBar(amtDay || d)}
     <header class="top">${topBar(entry ? dayHref(d) : '#/neu/' + d + '/' + ml, f.id && !f.drink ? `<button class="iconbtn star ${fav ? 'on' : ''}" data-act="fav" data-id="${esc(f.id)}" aria-label="Favorit">${fav ? '★' : '☆'}</button>` : '')}
-      <h1 class="foodtitle">${esc(entry ? entry.name : f.name)}</h1><div class="sub">${src} · ${r0(fv.n[0])} kcal je 100 ${fv.unit || 'g'}</div></header>
+      <h1 class="foodtitle">${esc(entry ? entry.name : f.name)}</h1><div class="sub">${src} · ${r0(fv.n[0])} kcal je 100 ${fv.unit || 'g'}</div>${!entry && typeof katalogNote === 'function' ? katalogNote(f.id) : ''}</header>
     <main class="content" id="amount" data-fid="${esc(f.id)}">${amountInner(d, fv, entry)}</main>
     <div class="bottom">
       <div class="whenrow">${mealSelect(cur, 'amtMeal')}${entry ? `<label class="datepick"><span class="sr">Tag</span><input type="date" data-act="amtDay" value="${amtDay || d}" max="${dkey()}"></label>` : ''}</div>
@@ -1694,7 +1698,7 @@ function render() {
   if (r.v !== 'scan') stopScan();
   const html = !connected() ? vLogin() : !person() ? vWho()
     : r.v === 'add' ? vAdd(r.d, r.ml) : r.v === 'amount' ? vAmount(r.d, r.ml, r.food) : r.v === 'entry' ? entryView(r) : r.v === 'group' ? vGroup(r.d, r.id)
-    : r.v === 'quick' ? vQuick(r.d, r.ml) : r.v === 'scan' ? vScan(r.d, r.ml) : r.v === 'foods' ? vFoods() : r.v === 'food' ? vFood(r.id, r.d, r.ml, r.ean)
+    : r.v === 'quick' ? vQuick(r.d, r.ml) : r.v === 'scan' ? vScan(r.d, r.ml) : r.v === 'katalog' && typeof vKatalog === 'function' ? vKatalog(r) : r.v === 'foods' ? vFoods() : r.v === 'food' ? vFood(r.id, r.d, r.ml, r.ean)
     : r.v === 'combo' ? vCombo(r) : r.v === 'combos' ? vCombos() : r.v === 'rezepte' ? vRezepte(r.d, r.ml) : r.v === 'rezept' ? vRezept(r.d, r.ml, r.id)
     : r.v === 'estimate' ? vEstimate(r.d, r.ml) : r.v === 'foto' ? vFoto(r.d, r.ml) : r.v === 'report' ? vReport(r.mon) : r.v === 'protocol' ? vProtocol(r.von, r.bis) : r.v === 'shortcuts' ? vShortcuts() : r.v === 'zutat' ? vZutat(r.d, r.ml)
     : r.v === 'history' ? vHistory(r.d) : r.v === 'analyse' ? vAnalyse(r.d) : r.v === 'edit' ? vEdit() : r.v === 'settings' ? vSettings() : vDay(r.d);
@@ -2847,7 +2851,7 @@ async function boot() {
   if (connected()) setTimeout(() => loadBls().catch(() => {}), 1200); // vorab laden, damit die Suche sofort antwortet
 }
 let lastDay = dkey();
-window.addEventListener('hashchange', () => { analysePick={context:'',key:''}; labelJob=null; closeEanScan(); { const rr = route(); if (rr.v === 'add' && rr.grp) addGrp = { d: rr.d, grp: rr.grp }; else if (!['add', 'amount', 'scan', 'food'].includes(rr.v)) addGrp = null; if (rr.v !== 'group') grpDelAsk = false; }
+window.addEventListener('hashchange', () => { analysePick={context:'',key:''}; labelJob=null; closeEanScan(); { const rr = route(); if (rr.v === 'add' && rr.grp) addGrp = { d: rr.d, grp: rr.grp }; else if (!['add', 'amount', 'scan', 'food', 'katalog'].includes(rr.v)) addGrp = null; if (rr.v !== 'group') grpDelAsk = false; }
   const r = route(), prev = lastRouteKey ? JSON.parse(lastRouteKey) : {};
   if (!['amount', 'entry', 'quick', 'combo', 'estimate', 'foto'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id) { amt = null; amtMeal = null; amtDay = null; }
   if (r.v !== 'food') foodDel = false;

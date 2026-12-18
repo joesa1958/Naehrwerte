@@ -1,6 +1,6 @@
 # GutEssen · Schnittstelle Lebensmittelbestand `gutessen-fooddb` v1 (Entwurf)
 
-Stand 18.12.2026 · Entwurf zur Abstimmung zwischen GutEssen (Claude) und GutEssen Data (ChatGPT). **Noch nicht endgültig festgelegt.** Bis zur Abstimmung kann sich jedes Feld ändern. `formatVersion` wird bei jeder unverträglichen Änderung erhöht.
+Stand 18.12.2026 (nach Prüfbericht 7B) · Entwurf zur Abstimmung zwischen GutEssen (Claude) und GutEssen Data (ChatGPT). **Noch nicht endgültig festgelegt.** Bis zur Abstimmung kann sich jedes Feld ändern. `formatVersion` wird bei jeder unverträglichen Änderung erhöht.
 
 ## 1. Grundidee
 
@@ -67,7 +67,7 @@ GutEssen Data liefert eine UTF-8-Datei mit einem JSON-Objekt je Zeile (`.jsonl`)
 
 Ziel: der möglichst vollständige lizenzrechtlich bereitstellbare Bestand ist per Text und Barcode auffindbar. Fehlende Werte sind nie 0.
 
-Prüfregeln im Aufbau: Pflichtfelder, 8 Werte, Wertebereiche, Zucker ≤ Kohlenhydrate (wie per100 in nutrition.js), gültige GTIN-14, `unit` vorhanden und `g`, `ml` oder `null`, `unit = null` genau bei `basis_unclear`, gültiger Status, bei `basis_unclear` `n` ganz `null`, `nRaw` mit 8 Werten. Fehler brechen den Aufbau ab.
+Prüfregeln im Aufbau (Stand 18.12., abgeglichen mit dem Exportprüfer von GutEssen Data): Ausgabekennung `JJJJ-MM-TT.n`, eindeutige `id` der Form `<src>:<srcId>`, `src` nur `bls`/`off`/`own` mit passender Lizenz (`CC-BY-4.0`/`ODbL-1.0`/`privat`), `q.f` als Liste kurzer Kennungen, `gtinAlt` nur gültige andere GTIN-14 und nur mit `gtin`, `nRaw` Pflicht bei `basis_unclear` und `conflict`, Pflichtfelder, 8 Werte, Wertebereiche, Zucker ≤ Kohlenhydrate (wie per100 in nutrition.js), gültige GTIN-14, `unit` vorhanden und `g`, `ml` oder `null`, `unit = null` genau bei `basis_unclear`, gültiger Status, bei `basis_unclear` `n` ganz `null`, `nRaw` mit 8 Werten. Fehler brechen den Aufbau ab.
 
 Beispieldaten (synthetisch, alle Fälle): `tests/data/fooddb-beispiel.jsonl`.
 
@@ -79,7 +79,7 @@ Muss im Export exakt gleich sein. Prüfwerte: `tests/data/fooddb-vectors.json`.
 2. `ø→o`, `æ→ae`, `œ→oe`, `ł→l`, `đ→d`, `ı→i`
 3. An jedem Zeichen außer `a–z` und `0–9` trennen, leere Teile verwerfen
 
-GTIN: 8, 12, 13 oder 14 Ziffern mit gültiger Prüfziffer, links auf 14 Stellen mit Nullen auffüllen.
+GTIN: 8, 12, 13 oder 14 Ziffern mit gültiger Prüfziffer, links auf 14 Stellen mit Nullen auffüllen. Reine Nullcodes (`00000000`, `00000000000000` usw.) sind ungültig, wie im Export von GutEssen Data.
 
 ## 5. Suchindizes
 
@@ -123,9 +123,30 @@ Bedienung (für die spätere Integration): Der Hinweis steht klein und grau hint
 
 Das Ergebnis von `full()` und `barcode()` hat dieselbe Form wie die bisherigen OFF-Lebensmittel (`id, name, brand, ean, n[8], unit, portions, src, asOf`) plus `catalog` mit Qualität und Lizenz. Fehlende Werte bleiben `null` und laufen damit durch die bestehende V58-Kennzeichnung „Unvollständig“.
 
+## 6a. Integrität, Ausgabebindung und Zwischenspeicher (Korrekturen aus Prüfbericht 7B)
+
+**Sicherheitskette.** `current.json` → `manifestSha256` (SHA-256 über die empfangenen Bytes von `manifest.json`) → `manifest.checksumsSha256` → `checksums.json.gz` → Größe und SHA-256 jeder gelesenen Datei. Der Leser prüft Format, `formatVersion`, Ausgabekennung, Manifest-Hash und Übereinstimmung von Manifest und Zeiger, bevor er eine Ausgabe übernimmt. Jede Teildatei wird vor der Nutzung gegen die Prüfsummenliste geprüft. `checksumsSha256` ist ein neues, rückwärtsverträgliches Manifestfeld. Ausgaben ohne dieses Feld (z. B. Pilot 2026-12-18.1) sind lesbar, gelten aber als „unverankert“ (`anchored = false`): Beschädigung wird erkannt, ein gezielter Austausch von Prüfsummenliste und Datei nicht. **Empfehlung: Vollbestand 2026-12-18.2 mit dem aktuellen Aufbauprogramm neu erzeugen.** Eine Signatur gibt es nicht. Die Herkunft sichert allein der Dropbox-App-Ordner mit OAuth-Anmeldung, auf den nur die eigene Dropbox-App und das eigene Konto schreiben.
+
+**Rückfall.** Ungültiger Zeiger, falscher Hash, fehlende oder beschädigte Datei, 409, 429 oder offline: Eine zuvor geprüfte Ausgabe bleibt aktiv (`lastError` nennt den Grund, die App zeigt einen dezenten Hinweis). Tritt beim Suchen eine fehlende oder beschädigte Datei der neuen Ausgabe auf, wechselt der Leser einmal auf die vorherige geprüfte Ausgabe. Ohne geprüften Stand gibt es eine klare Meldung, und die Online-Suche bei Open Food Facts bleibt als Rückfall.
+
+**Treffer an Ausgabe gebunden.** Jeder Treffer trägt `release` und die stabile `catalog.id`. `full()` liest immer aus der Ausgabe des Treffers und prüft die ID. Ist diese Ausgabe nicht mehr da, sucht `full()` per GTIN in der aktiven Ausgabe nach derselben ID, sonst Fehler `stale` („Bitte neu suchen“). Nie ein anderes Produkt am selben Rang. Die App ordnet einen Tipp über Katalog-ID und Ausgabe zu, nicht über die Listenposition. Gleichzeitige `open()`-Aufrufe teilen sich eine Prüfung.
+
+**Zwischenspeicher.** Cache Storage `gutessen-fooddb-test` (im Testpfad). Behalten werden nur die aktive und die vorherige Ausgabe, ältere werden beim Wechsel entfernt. Ein beschädigter Eintrag wird verworfen und einmal neu geladen.
+
+**Suchgrenzen.** `search()` liefert `total` (Treffer im Index), `shown`, `limited` und `reason`. Ohne Suchwort ab 3 Zeichen: `reason = 'short'`. Mehr Treffer als angezeigt: dezenter Hinweis „30 von 51 Treffern. Für weitere genauer suchen.“ (`searchHint()`). Angezeigt werden höchstens die 60 besten Kandidaten nach Rang, fehlende Kurzzeilen aus höchstens 4 Blöcken. Seltene Treffer in großen Präfixen können daher erst bei genauerer Eingabe erscheinen. Die Zahl der Dropbox-Abrufe hängt von Eingabe und Zwischenspeicher ab und ist auf dem iPhone zu messen.
+
+## 6b. Anbindung in der App (nur Testpfad)
+
+- Eingeschaltet nur auf einem Gerät, das die App einmal mit `?katalog=test` geöffnet hat (aus mit `?katalog=aus`). Pfad fest `/gutessen-daten-test/` im Dropbox-App-Ordner. Ohne Schalter ist die App unverändert (Test „Ohne Testschalter unverändert“). Kein produktiver Pfad in diesem Stand.
+- Suche: eigene Lebensmittel, BLS aus `bls.json` und Getränke wie bisher. Der Abschnitt „Markenprodukte“ zeigt im Testpfad den Lebensmittelbestand. Treffer, die als eigenes Lebensmittel oder in `bls.json` vorhanden sind, werden ausgeblendet. Open Food Facts online bleibt per Taste als Rückfall. Online-Treffer mit einer GTIN, die im Bestand prüfpflichtig ist oder dort schon steht, werden nicht gezeigt.
+- Barcode: eigene Lebensmittel → Bestand → Open Food Facts online. Ein prüfpflichtiger Bestandstreffer führt immer in die Prüfansicht, auch wenn Open Food Facts online Werte hätte.
+- Übernahme: nur `usable()` direkt auf die bisherige Mengenseite. Sonst Prüfansicht mit Wahl der Bezugsbasis (keine Vorauswahl bei unbekannter Basis), Eingabefeldern ohne Übernahme der Quellwerte, Häkchen „mit der Packung geprüft“ und `confirm()`.
+- Ins Tagebuch und zu „Unsere Lebensmittel“ kommt eine saubere Kopie im bisherigen Format (`off-<Code>` bzw. `bls-<Code>`, `src`, `n`, `unit`, `portions`, `ean`, `asOf`). Keine Katalogfelder, keine Migration bestehender Lebensmittel oder Einträge.
+- Mengenseite: dezente Zeile mit Status (geprüft, ungeprüft, von euch bestätigt), „kcal aus kJ umgerechnet“ und Quelle mit Link und Lizenz getrennt (Open Food Facts/ODbL bzw. BLS 4.0/CC BY 4.0).
+
 ## 7. Versionen und Aktualisierung
 
-- Neue Ausgabe = neuer Ordner. Erst nach vollständigem Hochladen `current.json` ersetzen. Die App prüft `current.json` beim Start und wechselt dann auf die neue Ausgabe. Alte Zwischenspeicher-Einträge werden verworfen.
+- Neue Ausgabe = neuer Ordner. Erst nach vollständigem Hochladen und Prüfen aller Dateien `current.json` ersetzen. Die App prüft `current.json` beim Start und wechselt erst nach erfolgreicher Prüfung (Abschnitt 6a). Zwischenspeicher: aktive und vorherige Ausgabe.
 - `formatVersion` höher als von der App unterstützt → App zeigt einen Hinweis und nutzt weiter die Online-Suche bei Open Food Facts.
 - Wöchentlich eine neue Ausgabe. Für die Web-App genügt der Wechsel, weil sie nur Teildateien liest.
 - Für die spätere iOS-Offline-Datenbank: einmal `full.jsonl.gz` übertragen, danach je Woche nur `changes.jsonl.gz` (`{"op":"upsert","rec":{…}}` bzw. `{"op":"withdraw","id":"off:…"}`), geprüft über `checksums.json.gz`. Die stabile `id` verbindet die Ausgaben.

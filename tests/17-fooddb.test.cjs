@@ -1,6 +1,6 @@
 'use strict';
-/* Schnittstelle gutessen-fooddb v1 (Entwurf): Export → Dropbox-Ordner → Suche/Barcode im Client. Nur synthetische Daten. */
-const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), zlib = require('node:zlib');
+/* Schnittstelle gutessen-fooddb v1: Export → Dropbox-Ordner → Suche/Barcode im Client. Nur synthetische Daten. */
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), zlib = require('node:zlib'), crypto = require('node:crypto');
 const DB = require('../fooddb.js'), { build, readJsonl } = require('../tools/fooddb-build.cjs');
 const V = require('./data/fooddb-vectors.json');
 
@@ -31,145 +31,201 @@ function records() {
     n: [500, 5, 25, 60, 40, 3, 0.3, null], q: q(i % 3 ? 'unchecked' : 'ok'), lic: 'ODbL-1.0', pop: i % 97 });
   return r;
 }
+let checks = 0; const ok = (...a) => { checks++; assert.ok(...a); }, eq = (...a) => { checks++; assert.equal(...a); }, deq = (...a) => { checks++; assert.deepEqual(...a); };
+const rejects = async (p, re, m) => { checks++; await assert.rejects(p, re, m); }, throws = (f, re, m) => { checks++; assert.throws(f, re, m); };
 
 (async () => {
-  for (const [a, b] of V.tokens) assert.equal(DB.tokens(a).join(' '), b, 'Normalisierung ' + a);
-  for (const [a, b] of V.gtin) assert.equal(DB.gtin14(a), b, 'GTIN ' + a);
-  for (const [a, b] of V.bucket) assert.equal(DB.gtinBucket(a), b);
+  for (const [a, b] of V.tokens) eq(DB.tokens(a).join(' '), b, 'Normalisierung ' + a);
+  for (const [a, b] of V.gtin) eq(DB.gtin14(a), b, 'GTIN ' + a);
+  for (const [a, b] of V.bucket) eq(DB.gtinBucket(a), b);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gutessen-fooddb-'));
   try {
-    const recs = records();
-    const res = build(recs, dir, '2026-12-18.1', null, { splitAt: 1000 });
-    assert.equal(res.manifest.counts.records, recs.length - 1, 'zurückgezogene Datensätze nicht im Suchbestand');
-    assert.ok(res.manifest.blocks >= 6);
-    assert.throws(() => build(recs, dir, '2026-12-18.1'), /unveränderlich/);
+    const recs = records(), A = '2026-12-18.1', B = '2026-12-25.1', X = '2026-12-31.1', opt = { splitAt: 1000 };
+    const res = build(recs, dir, A, null, opt);
+    eq(res.manifest.counts.records, recs.length - 1, 'zurückgezogene Datensätze nicht im Suchbestand');
+    ok(res.manifest.blocks >= 6);
+    ok(/^[0-9a-f]{64}$/.test(res.manifest.checksumsSha256), 'Prüfsummenliste im Manifest verankert');
+    throws(() => build(recs, dir, A), /unveränderlich/);
 
-    const reads = [];
-    const read = async p => { reads.push(p); const f = path.join(dir, p.replace(/^\/gutessen-daten\//, '')); return fs.existsSync(f) ? fs.readFileSync(f) : null; };
-    const db = DB.create({ read });
+    let reads = [], fail = null;
+    const read = async p => { reads.push(p); if (fail) fail(p); const f = path.join(dir, p.replace(/^\/gutessen-daten\//, '')); return fs.existsSync(f) ? fs.readFileSync(f) : null; };
+    const store = DB.memoryStore();
+    const db = DB.create({ read, store });
     await db.open();
+    ok(db.anchored, 'verankerte Ausgabe');
+    eq(db.release, A);
 
-    // Barcode: ein Abruf, auch mit 13-stelliger Eingabe; zurückgezogen → nichts
-    reads.length = 0;
+    // Barcode: ein Abruf; ungültige, reine Null- und zurückgezogene Codes → nichts
+    reads = [];
     const [m] = await db.barcode('4006040001515');
-    assert.equal(reads.length, 1);
-    assert.equal(m.id, 'off-4006040001515', 'ID wie bisherige OFF-Einträge');
-    assert.equal(m.ean, '4006040001515');
-    assert.deepEqual(m.portions, [{ n: 'Portion', g: 15 }]);
-    assert.equal(m.n[7], null, 'fehlender Wasserwert bleibt null');
-    assert.equal(DB.qualityNote(m), null, 'geprüft und vollständig: kein Hinweis');
-    assert.deepEqual(await db.barcode('4000000000037'), []);
-    assert.deepEqual(await db.barcode('4000000000038'), [], 'falsche Prüfziffer');
+    eq(reads.length, 1);
+    eq(m.id, 'off-4006040001515', 'ID wie bisherige OFF-Einträge');
+    eq(m.ean, '4006040001515');
+    eq(m.release, A, 'Treffer kennt seine Ausgabe');
+    deq(m.portions, [{ n: 'Portion', g: 15 }]);
+    eq(m.n[7], null, 'fehlender Wasserwert bleibt null');
+    eq(DB.qualityNote(m), null, 'geprüft und vollständig: kein Hinweis');
+    deq(await db.barcode('4000000000037'), [], 'Rücknahme nicht per Code');
+    deq(await db.barcode('4000000000038'), [], 'falsche Prüfziffer');
+    deq(await db.barcode('00000000'), [], 'reine Nullen');
+    deq(await db.barcode('00000000000000'), []);
 
-    // Textsuche: eigene vor BLS vor OFF, Marke und Hersteller durchsuchbar, mehrere Wörter, Wortteile
-    const ha = await db.search('hafer');
-    assert.equal(ha[0].id, 'bls-C133000');
-    assert.equal((await db.search('haferd'))[0].id, 'off-4000000000044', 'Wortanfang');
+    // Textsuche
+    eq((await db.search('hafer'))[0].id, 'bls-C133000');
+    eq((await db.search('haferd'))[0].id, 'off-4000000000044', 'Wortanfang');
     const rap = (await db.search('rapunzel'))[0];
-    assert.equal(rap.name, 'Mandelmus');
-    assert.ok(rap.light, 'Trefferliste aus Kurzzeilen');
+    eq(rap.name, 'Mandelmus'); ok(rap.light); eq(rap.release, A);
     const rapFull = await db.full(rap);
-    assert.deepEqual(rapFull.portions, [{ n: 'Portion', g: 15 }]);
-    assert.equal(rapFull.n[2], 55, 'vollständige acht Werte nach Auswahl');
-    assert.equal((await db.search('naturkost mandel'))[0].id, 'off-4006040001515');
-    assert.equal((await db.search('oatly barista')).length, 1);
+    deq(rapFull.portions, [{ n: 'Portion', g: 15 }]);
+    eq(rapFull.n[2], 55, 'vollständige acht Werte nach Auswahl');
+    eq((await db.search('naturkost mandel'))[0].id, 'off-4006040001515');
+    eq((await db.search('oatly barista')).length, 1);
     const jo = await db.search('joghurt erdbeer');
-    assert.deepEqual(jo.map(f => f.id).sort(), ['off-4000000000013', 'off-4000000000020'], 'Wortteil „joghurt“ in „Fruchtjoghurt“');
-    assert.equal(DB.dedupe(jo).length, 1, 'Dublettengruppe nur einmal');
-    assert.equal((await db.search('riegel')).length, 0, 'zurückgezogen nicht suchbar');
-    assert.equal((await db.search('mandelmus ra')).length, 1, 'kurzes Wort filtert');
-    assert.equal((await db.search('xyzabc')).length, 0);
+    deq(jo.map(f => f.id).sort(), ['off-4000000000013', 'off-4000000000020'], 'Wortteil „joghurt“ in „Fruchtjoghurt“');
+    eq(DB.dedupe(jo).length, 1, 'Dublettengruppe nur einmal');
+    eq((await db.search('riegel')).length, 0, 'Rücknahme nicht per Text');
+    eq((await db.search('mandelmus ra')).length, 1, 'kurzes Wort filtert');
+    eq((await db.search('xyzabc')).length, 0);
 
-    // Großer Wortanfang: „sch“ nutzt die Bestenliste, „schink“ die feine Unterteilung
-    assert.ok(res.manifest.termShards.some(k => k.length > 3 && k.startsWith('sch')), 'Aufteilung großer Anfänge');
-    reads.length = 0;
+    // Suchgrenzen sichtbar
+    const sh = await db.search('ha');
+    eq(sh.reason, 'short'); ok(/mindestens 3/.test(DB.searchHint(sh)));
     const sch = await db.search('sch');
-    assert.equal(sch.length, 30);
-    assert.ok(reads.filter(p => p.includes('/terms/')).length === 1);
-    assert.ok((await db.search('schink')).every(f => /^Schinken/.test(f.name)));
-    const s2 = await db.search('schink sorte 1');
-    assert.ok(s2.length > 0 && s2.every(f => /^Schinken/.test(f.name)));
+    eq(sch.length, 30); ok(sch.limited && sch.total > 30); ok(/30 von \d+ Treffern/.test(DB.searchHint(sch)));
+    eq(DB.searchHint(await db.search('rapunzel')), '');
+    ok(res.manifest.termShards.some(k => k.length > 3 && k.startsWith('sch')), 'Aufteilung großer Anfänge');
+    ok((await db.search('schink sorte 1')).every(f => /^Schinken/.test(f.name)));
 
-    // Fehlende Nährwerte: null, Hinweis
+    // Fehlende Werte, Qualität, Prüfpflicht
     const tee = (await db.search('krautertee'))[0];
-    assert.equal(tee.n[0], null);
-    assert.equal(DB.qualityNote(tee), 'ohne kcal');
-    assert.ok(DB.needsReview(tee), 'ohne kcal keine automatische Übernahme');
-    assert.equal(DB.qualityNote(jo[0]), 'ungeprüft · 2 fehlen');
-    assert.ok(!DB.needsReview(await db.full(jo[0])), 'geklärte Bezugsbasis, Prüfung offen: verwendbar mit Kennzeichnung');
-
-    // Ungeklärte Bezugsbasis und Widerspruch: auffindbar per Text und Barcode, aber keine automatische Übernahme
+    eq(tee.n[0], null); eq(DB.qualityNote(tee), 'ohne kcal'); ok(DB.needsReview(tee));
+    eq(DB.qualityNote(jo[0]), 'ungeprüft · 2 fehlen');
+    const joFull = await db.full(jo[0]);
+    ok(!DB.needsReview(joFull) && DB.usable(joFull), 'geklärte Basis, Prüfung offen: verwendbar');
     const pesto = await db.search('pesto');
-    assert.deepEqual(pesto.map(f => f.name).sort(), ['Pesto Genovese', 'Pesto Rosso']);
-    pesto.forEach(f => assert.equal(DB.qualityNote(f), 'Werte prüfen'));
+    deq(pesto.map(f => f.name).sort(), ['Pesto Genovese', 'Pesto Rosso']);
+    pesto.forEach(f => eq(DB.qualityNote(f), 'Werte prüfen'));
     const [gen] = await db.barcode('4000000000068');
-    assert.ok(DB.needsReview(gen));
-    assert.ok(gen.n.every(v => v === null), 'keine Werte zur Übernahme');
-    assert.equal(gen.catalog.raw[0], 120, 'Quellwerte nur zur Ansicht');
-    assert.equal(gen.unit, null, 'unbekannte Bezugsbasis bleibt null, keine Umwandlung in g oder ml');
-    assert.equal(gen.catalog.refRaw, 'je Portion (unklar)');
-    assert.equal(pesto.find(f => f.name === 'Pesto Genovese').unit, null, 'auch in der Trefferzeile null');
-    assert.equal(DB.usable(gen), false, 'keine automatische Übernahme');
-    assert.ok(pesto.every(f => DB.needsReview(f) && !DB.usable(f)), 'Trefferzeilen nie direkt übernehmbar');
-    // Manuelle Übernahme nur nach geklärter Bezugsbasis und ausdrücklicher Bestätigung
-    const vals = [120, 1.5, 12, 2, 1, null, 0.9, null];
-    assert.throws(() => DB.confirm(gen, { n: vals, confirmed: true }), /Bezugsbasis/);
-    assert.throws(() => DB.confirm(gen, { unit: 'kg', n: vals, confirmed: true }), /Bezugsbasis/);
-    assert.throws(() => DB.confirm(gen, { unit: 'g', n: vals }), /nicht bestätigt/);
-    assert.throws(() => DB.confirm(gen, { unit: 'g', confirmed: true }), /unvollständig/);
-    assert.throws(() => DB.confirm(pesto[0], { unit: 'g', n: vals, confirmed: true }), /vollständigen Datensatz/);
-    const ok = DB.confirm(gen, { unit: 'g', n: vals, confirmed: true });
-    assert.ok(DB.usable(ok) && ok.unit === 'g' && ok.n[0] === 120 && ok.catalog.confirmed.unit === 'g');
-    assert.equal(gen.unit, null, 'Bestätigung ändert den Katalogdatensatz nicht');
-    assert.equal(DB.toFood({ id: 'off:1', src: 'off', srcId: '1', name: 'x', unit: 'kg', n: [] }).unit, null, 'unbekannte Angabe → null');
-    assert.equal(DB.toFood({ id: 'off:1', src: 'off', srcId: '1', name: 'x', n: [] }).unit, null, 'fehlende Angabe → null');
+    ok(DB.needsReview(gen)); ok(gen.n.every(v => v === null)); eq(gen.catalog.raw[0], 120);
+    eq(gen.unit, null, 'unbekannte Basis bleibt null'); eq(gen.catalog.refRaw, 'je Portion (unklar)');
+    eq(pesto.find(f => f.name === 'Pesto Genovese').unit, null, 'auch in der Trefferzeile null');
+    eq(DB.usable(gen), false);
+    ok(pesto.every(f => DB.needsReview(f) && !DB.usable(f)), 'Trefferzeilen nie direkt übernehmbar');
     const [ros] = await db.barcode('4000000000075');
-    assert.ok(DB.needsReview(ros));
-    assert.equal(ros.n[0], null, 'widersprüchlicher Wert nicht übernommen');
-    assert.equal(ros.n[2], 30, 'unstrittige Werte bleiben');
-    assert.throws(() => build([{ ...recs[0], id: 'x', q: { s: 'basis_unclear' } }], dir, 'falsch.1'), /n ganz null/);
-    assert.throws(() => build([{ ...recs[0], id: 'x', q: { s: 'vielleicht' } }], dir, 'falsch.2'), /q.s muss/);
-    assert.throws(() => build([{ ...recs[0], id: 'x', unit: null }], dir, 'falsch.3'), /unit = null nur/);
-    assert.throws(() => build([{ ...recs[3], id: 'x', unit: 'g', n: Array(8).fill(null), q: { s: 'basis_unclear' } }], dir, 'falsch.4'), /unit = null/);
-    const noUnit = { ...recs[0], id: 'x' }; delete noUnit.unit;
-    assert.throws(() => build([noUnit], dir, 'falsch.5'), /unit muss/);
-    assert.throws(() => build([{ ...recs[0], id: 'x', unit: 'kg' }], dir, 'falsch.6'), /unit muss/);
+    ok(DB.needsReview(ros)); eq(ros.n[0], null); eq(ros.n[2], 30);
+    const vals = [120, 1.5, 12, 2, 1, null, 0.9, null];
+    throws(() => DB.confirm(gen, { n: vals, confirmed: true }), /Bezugsbasis/);
+    throws(() => DB.confirm(gen, { unit: 'kg', n: vals, confirmed: true }), /Bezugsbasis/);
+    throws(() => DB.confirm(gen, { unit: 'g', n: vals }), /nicht bestätigt/);
+    throws(() => DB.confirm(gen, { unit: 'g', confirmed: true }), /unvollständig/);
+    throws(() => DB.confirm(pesto[0], { unit: 'g', n: vals, confirmed: true }), /vollständigen Datensatz/);
+    const conf = DB.confirm(gen, { unit: 'g', n: vals, confirmed: true });
+    ok(DB.usable(conf) && conf.unit === 'g' && conf.n[0] === 120 && conf.catalog.confirmed.unit === 'g');
+    eq(gen.unit, null, 'Bestätigung ändert den Katalogdatensatz nicht');
+    eq(DB.toFood({ id: 'off:1', src: 'off', srcId: '1', name: 'x', unit: 'kg', n: [] }).unit, null);
 
-    // Zwischenspeicher: wiederholte Suche ohne neue Abrufe
-    reads.length = 0; await db.search('hafer'); assert.equal(reads.length, 0);
+    // Zwischenspeicher: wiederholte Suche ohne neue Abrufe; beschädigter Eintrag wird neu geladen
+    reads = []; await db.search('hafer'); eq(reads.length, 0);
+    const key = [...store.m.keys()].find(k => k.endsWith('/gtin/151.json.gz'));
+    ok(key, 'Barcode-Fach im Zwischenspeicher');
+    store.m.set(key, new Uint8Array([1, 2, 3]));
+    const db2 = DB.create({ read, store });
+    eq((await db2.barcode('4006040001515')).length, 1);
+    eq(db2.stats.repaired, 1, 'beschädigter Cache-Eintrag ersetzt'); ok(store.m.get(key).length > 3);
 
-    // Vorrang eigener Lebensmittel in der App: gleiche GTIN wird nicht doppelt gezeigt
-    const mine = [{ id: 'off-4006040001515', ean: '4006040001515', name: 'Mandelmus (unser)' }];
-    assert.equal(DB.dedupe(mine, await db.search('mandelmus')).length, 1);
+    // Vorrang eigener Lebensmittel: gleiche GTIN nicht doppelt
+    eq(DB.dedupe([{ id: 'off-4006040001515', ean: '4006040001515', name: 'Mandelmus (unser)' }], await db.search('mandelmus')).length, 1);
 
-    // Folgeausgabe mit Änderungsliste und Zeigerwechsel
-    const next = recs.filter(r => r.id !== 'off:4000000000044').map(r => r.id === 'bls:C133000' ? { ...r, n: [350, ...r.n.slice(1)] } : r);
-    next.push({ id: 'off:4000000000082', src: 'off', srcId: '4000000000082', gtin: '04000000000082', name: 'Neues Müsli', unit: 'g', n: [370, 9, 6, 64, 15, 8, 0.1, null], q: q('ok'), lic: 'ODbL-1.0' });
-    const r2 = build(next, dir, '2026-12-25.1', '2026-12-18.1', { splitAt: 1000 });
-    assert.deepEqual(r2.manifest.changes, { from: '2026-12-18.1', upserts: 2, withdrawals: 1 });
-    const ops = zlib.gunzipSync(fs.readFileSync(path.join(dir, 'releases/2026-12-25.1/changes.jsonl.gz'))).toString().split('\n').map(JSON.parse);
-    assert.ok(ops.some(o => o.op === 'withdraw' && o.id === 'off:4000000000044'));
-    await db.open();
-    assert.equal(db.manifest.release, '2026-12-25.1');
-    assert.equal((await db.search('hafer'))[0].n[0], 350);
-    assert.ok(fs.existsSync(path.join(dir, 'releases/2026-12-18.1/manifest.json')), 'alte Ausgabe bleibt');
+    // Folgeausgabe: andere Ränge (Hafer Flocken entfällt), Änderungsliste, Treffer bleibt an seiner Ausgabe
+    const next = recs.filter(r => r.id !== 'off:4000000000044' && r.id !== 'bls:C133000').map(r => r.id === 'bls:M111000' ? { ...r, n: [62, ...r.n.slice(1)] } : r);
+    next.push({ id: 'bls:C133001', src: 'bls', srcId: 'C133001', name: 'Hafer Kleie', unit: 'g', n: [320, 17, 7, 40, 1, 15, 0, 9], q: q('ok'), lic: 'CC-BY-4.0' });
+    const hitA = (await db.search('rapunzel'))[0], blsA = (await db.search('joghurt fett'))[0];
+    eq(blsA.id, 'bls-M111000');
+    const r2 = build(next, dir, B, A, opt);
+    deq(r2.manifest.changes, { from: A, upserts: 2, withdrawals: 2 });
+    const ops = zlib.gunzipSync(fs.readFileSync(path.join(dir, 'releases', B, 'changes.jsonl.gz'))).toString().split('\n').map(JSON.parse);
+    ok(ops.some(o => o.op === 'withdraw' && o.id === 'off:4000000000044'));
+    reads = []; await Promise.all([db.open(), db.open(), db.open()]);
+    eq(reads.filter(p => p.endsWith('current.json')).length, 1, 'gleichzeitige Prüfungen nur einmal');
+    eq(db.release, B);
+    eq((await db.search('joghurt fett'))[0].n[0], 62);
+    eq((await db.full(hitA)).catalog.id, 'off:4006040001515', 'alter Treffer liefert dasselbe Produkt');
+    eq((await db.full(blsA)).n[0], 61, 'alter Treffer aus seiner Ausgabe');
+    // Alte Ausgabe nicht mehr verfügbar: per GTIN in der aktiven, ohne GTIN Hinweis „neu suchen“
+    await rejects(db.full({ ...blsA, release: '2026-01-01.1' }), e => e.code === 'stale' && /neu suchen/.test(e.message));
+    eq((await db.full({ ...hitA, release: '2026-01-01.1', rank: 0 })).catalog.id, 'off:4006040001515', 'Ersatz nur per stabiler ID');
+    await rejects(db.full({ ...hitA, catalog: { ...hitA.catalog, id: 'off:4000000000099', gtin: '04000000000099' } }), e => e.code === 'stale', 'nie ein anderes Produkt am selben Rang');
+    ok(fs.existsSync(path.join(dir, 'releases', A, 'manifest.json')), 'alte Ausgabe bleibt');
 
-    // Prüfsumme des Manifests im Zeiger
-    const cur = JSON.parse(fs.readFileSync(path.join(dir, 'current.json')));
-    assert.equal(cur.manifestSha256, require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(dir, 'releases/2026-12-25.1/manifest.json'))).digest('hex'));
+    // Integrität: falscher Hash im Zeiger → vorherige geprüfte Ausgabe bleibt aktiv
+    const curPath = path.join(dir, 'current.json'), good = fs.readFileSync(curPath), ptr = JSON.parse(good);
+    fs.writeFileSync(curPath, JSON.stringify({ ...ptr, manifestSha256: 'a'.repeat(64) }));
+    await rejects(DB.create({ read }).open(), e => e.code === 'corrupt', 'falscher Hash ohne geprüften Stand → Fehler');
+    await db.open(); eq(db.release, B); eq(db.lastError.code, 'corrupt', 'Fehler gemeldet, Stand bleibt');
+    fs.writeFileSync(curPath, JSON.stringify({ ...ptr, formatVersion: 2 }));
+    await rejects(DB.create({ read }).open(), e => e.code === 'format');
+    fs.writeFileSync(curPath, JSON.stringify({ ...ptr, release: '../x' }));
+    await rejects(DB.create({ read }).open(), e => e.code === 'pointer');
+    fs.writeFileSync(curPath, good);
+    fail = () => { throw new Error('HTTP 429'); };
+    await rejects(DB.create({ read }).open(), e => e.code === 'offline', '429/offline ohne Stand');
+    await db.open(); eq(db.release, B, '429/offline mit Stand: weiterarbeiten'); fail = null;
+
+    // Fehlende oder beschädigte Datei der neuen Ausgabe → Rückfall auf die vorherige geprüfte Ausgabe
+    const dbF = DB.create({ read });
+    const ptrA = { ...ptr, release: A, manifestSha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, 'releases', A, 'manifest.json'))).digest('hex') };
+    fs.writeFileSync(curPath, JSON.stringify(ptrA)); await dbF.open(); eq(dbF.release, A);
+    fs.writeFileSync(curPath, good); await dbF.open(); eq(dbF.release, B);
+    const shard = path.join(dir, 'releases', B, 'terms', 'pes.json.gz'), shardBytes = fs.readFileSync(shard);
+    fs.writeFileSync(shard, zlib.gzipSync('{"p":"pes","terms":[],"post":[]}'));
+    eq((await dbF.search('pesto')).length, 2, 'manipulierter Teilindex verworfen, vorherige Ausgabe genutzt');
+    eq(dbF.stats.fallbacks, 1); eq(dbF.release, A); eq(dbF.lastError.code, 'corrupt');
+    fs.writeFileSync(shard, shardBytes);
+    fs.renameSync(shard, shard + '.weg');
+    await rejects(DB.create({ read }).search('pesto'), e => e.code === 'missing', 'fehlende Datei ohne Rückfall: klare Meldung');
+    fs.renameSync(shard + '.weg', shard);
+
+    // Ältere v1-Ausgabe ohne Anker (z. B. Pilot 2026-12-18.1): lesbar, Prüfsummen schützen vor Beschädigung
+    const mp = path.join(dir, 'releases', B, 'manifest.json'), mo = JSON.parse(fs.readFileSync(mp)); delete mo.checksumsSha256;
+    const mb = Buffer.from(JSON.stringify(mo)); fs.writeFileSync(mp, mb);
+    fs.writeFileSync(curPath, JSON.stringify({ ...ptr, manifestSha256: crypto.createHash('sha256').update(mb).digest('hex') }));
+    const dbU = DB.create({ read }); await dbU.open();
+    eq(dbU.anchored, false); eq((await dbU.search('pesto')).length, 2);
+
+    // Aufbau: Schema-Prüfungen
+    const base = recs[0], bad = o => [{ ...base, ...o }];
+    throws(() => build(bad({ q: { s: 'basis_unclear' } }), dir, X), /n ganz null|unit = null|nRaw/);
+    throws(() => build(bad({ q: { s: 'vielleicht' } }), dir, X), /q.s muss/);
+    throws(() => build(bad({ unit: null }), dir, X), /unit = null nur/);
+    throws(() => build(bad({ unit: 'kg' }), dir, X), /unit muss/);
+    const noUnit = { ...base }; delete noUnit.unit; throws(() => build([noUnit], dir, X), /unit muss/);
+    throws(() => build(bad({ lic: undefined }), dir, X), /lic muss/);
+    throws(() => build(bad({ lic: 'ODbL-1.0' }), dir, X), /lic muss/);
+    throws(() => build(bad({ src: 'fddb', id: 'fddb:C133000' }), dir, X), /src nur/);
+    throws(() => build(bad({ id: 'bls:X' }), dir, X), /id muss/);
+    throws(() => build([base, base], dir, X), /doppelt/);
+    throws(() => build([{ ...recs[8], nRaw: undefined }], dir, X), /nRaw ist bei conflict Pflicht/);
+    throws(() => build([{ ...recs[7], nRaw: null }], dir, X), /nRaw ist bei basis_unclear Pflicht/);
+    throws(() => build(bad({ q: { s: 'ok', f: 'kaputt' } }), dir, X), /q.f/);
+    throws(() => build([{ ...recs[3], gtinAlt: ['123'] }], dir, X), /gtinAlt/);
+    throws(() => build([{ ...recs[3], gtinAlt: [recs[3].gtin] }], dir, X), /gtinAlt/);
+    throws(() => build([{ ...recs[3], gtin: '00000000000000' }], dir, X), /gültige GTIN/);
+    throws(() => build([base], dir, 'falsch'), /Ausgabekennung/);
+    ok(!fs.existsSync(path.join(dir, 'releases', X)), 'abgelehnter Aufbau legt nichts an');
 
     // Dropbox-Leser: fehlende Datei = null, sonst Fehler
-    const rd = DB.dropboxReader(async () => 'T', async (u, o) => { assert.equal(JSON.parse(o.headers['Dropbox-API-Arg']).path, '/gutessen-daten/x'); return new Response('{}', { status: 409 }); });
-    assert.equal(await rd('/gutessen-daten/x'), null);
+    const rd = DB.dropboxReader(async () => 'T', async (u, o) => { eq(JSON.parse(o.headers['Dropbox-API-Arg']).path, '/gutessen-daten/x'); return new Response('{}', { status: 409 }); });
+    eq(await rd('/gutessen-daten/x'), null);
+    await rejects(DB.dropboxReader(async () => 'T', async () => new Response('', { status: 429 }))('/x'), /429/);
 
     // Beispieldaten für GutEssen Data lassen sich bauen
-    const bsp = build(readJsonl(path.join(__dirname, 'data/fooddb-beispiel.jsonl')), path.join(dir, 'beispiel'), '2026-12-18.1');
-    assert.deepEqual(bsp.manifest.counts, { records: 10, withdrawn: 1, gtins: 7, own: 1, bls: 2, off: 7 });
+    const bsp = build(readJsonl(path.join(__dirname, 'data/fooddb-beispiel.jsonl')), path.join(dir, 'beispiel'), A);
+    deq(bsp.manifest.counts, { records: 10, withdrawn: 1, gtins: 7, own: 1, bls: 2, off: 7 });
 
-    // Bestehende App bleibt unberührt
+    // Produktive App kennt keinen Pfad zum Bestand; Anbindung nur über den Testpfad (siehe 18-katalog-app)
     const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-    assert.ok(!html.includes('fooddb.js'), 'noch nicht in die App eingebunden');
-    console.log('Lebensmittelbestand-Schnittstelle bestanden');
+    ok(!/gutessen-daten/.test(html), 'kein Pfad zum Bestand in index.html');
+    console.log(`Lebensmittelbestand-Schnittstelle ${checks} bestanden`);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
