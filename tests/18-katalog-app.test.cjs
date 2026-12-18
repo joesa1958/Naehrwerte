@@ -43,6 +43,9 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
   await p.click('[data-act="addEntry"]'); await p.waitForTimeout(100);
   const saved = await ev(() => { const f = view.foods['off-4006040001515']; return [f.unit, f.src, Object.keys(f).filter(k => ['catalog', 'release', 'light', 'rank', 'maker'].includes(k)), view.log.alpha[dkey()].some(e => e.food === 'off-4006040001515')]; });
   check('Eintrag im bisherigen OFF-Format', saved, ['g', 'off', [], true]);
+  await go('neu/' + d + '/mittag'); await p.fill('#q', 'mandelmus rapunzel');
+  await p.waitForFunction(() => katRes && katRes.q === 'mandelmus rapunzel' && !katRes.busy); await p.waitForTimeout(50);
+  check('Eigenes Lebensmittel geht vor, kein Doppel aus dem Bestand', await ev(() => [document.querySelectorAll('[data-act="katPick"]').length, document.body.innerText.includes('Mandelmus Rapunzel')]), [0, true]);
 
   // Prüfpflichtiger Treffer per Text: OFF-Rückfall darf ihn nicht umgehen
   await go('neu/' + d + '/mittag'); await p.fill('#q', 'pesto'); await p.waitForSelector('[data-act="katPick"]');
@@ -111,4 +114,10 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
   await p.goto('https://gutessen.invalid/?katalog=test#/neu/' + d + '/mittag'); await p.waitForFunction(() => typeof writer !== 'undefined' && writer);
   await p.fill('#q', 'oatly'); await p.waitForFunction(() => katRes && katRes.q === 'oatly' && !katRes.busy);
   check('Export-Ordner gefunden', await ev(() => [katRoot, katRes.list.map(f => f.name)]), ['/GutEssen-Testexport-2026-12-18.1/gutessen-daten-test/', ['Haferdrink Barista']]);
+
+  // Endgültiger Ort /gutessen-daten/ hat Vorrang, sobald dort ein Bestand liegt
+  for (const [k, v] of Object.entries(A)) state.health['/gutessen-daten/' + k.slice(BASE.length)] = v;
+  await p.goto('https://gutessen.invalid/?katalog=test&neu=1#/neu/' + d + '/mittag'); await p.waitForFunction(() => typeof writer !== 'undefined' && writer);
+  await p.fill('#q', 'oatly'); await p.waitForFunction(() => katRes && katRes.q === 'oatly' && !katRes.busy);
+  check('Endgültiger Ort bevorzugt', await ev(() => [katRoot, katRes.list.map(f => f.name)]), ['/gutessen-daten/', ['Haferdrink Barista']]);
 }).catch(e => { console.error(e); process.exitCode = 1; }).finally(() => fs.rmSync(dir, { recursive: true, force: true }));

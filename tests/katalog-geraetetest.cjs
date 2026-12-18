@@ -19,7 +19,7 @@ module.exports = function buildKatalogTest(dest) {
   // Testablage: wie V58, zusätzlich nur Lesen aus dem Testbestand; same-origin-Dateien relativ zur Seite
   const kat = `
 // Lebensmittelbestand: nur Download, nur unterhalb dieser Testordner, Pfad unverändert.
-const katalogRoots=['/gutessen-daten-test/','/GutEssen-Testexport-2026-12-18.1/gutessen-daten-test/','/gutessen-daten-test/gutessen-daten-test/'];
+const katalogRoots=['/gutessen-daten/','/gutessen-daten-test/','/GutEssen-Testexport-2026-12-18.1/gutessen-daten-test/','/gutessen-daten-test/gutessen-daten-test/'];
 const integrationFetch=window.testFetch;
 window.testFetch=async(input,options={})=>{
  const u=new URL(input,location.href);

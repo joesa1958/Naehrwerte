@@ -16,7 +16,7 @@ let katDb = null, katRes = null, katT = null, katReview = null;
 const katInfo = {}, katBlocked = new Set(), katShown = new Map(); // katShown: angezeigte Treffer je Katalog-ID@Ausgabe  // Herkunft/Qualität je App-ID (nur Anzeige); GTIN mit Prüfpflicht (sperrt den OFF-Rückfall)
 /* Ablageorte des Testbestands im Dropbox-App-Ordner (feste Liste, keine freie Eingabe). Der erste mit current.json gilt.
    Der zweite entspricht dem entpackten Testexport-ZIP von GutEssen Data. */
-const KAT_TEST_ROOTS = ['/gutessen-daten-test/', '/GutEssen-Testexport-2026-12-18.1/gutessen-daten-test/', '/gutessen-daten-test/gutessen-daten-test/'];
+const KAT_TEST_ROOTS = ['/gutessen-daten/', '/gutessen-daten-test/', '/GutEssen-Testexport-2026-12-18.1/gutessen-daten-test/', '/gutessen-daten-test/gutessen-daten-test/'];
 let katRoot = null;
 function katReader(read) {
   const map = (root, p) => root + p.slice(KAT_TEST_BASE.length);
@@ -92,6 +92,8 @@ function katalogSection(q, d, ml) {
   if (q.length >= 1 && (!katRes || katRes.q !== q)) katSearch(q);
   const r = katRes && katRes.q === q ? katRes : { busy: true };
   const db = katDb, note = db && db.lastError ? `<p class="hint">Neue Ausgabe nicht übernommen: ${esc(db.lastError.message)} Es gilt weiter ${esc(db.release || '')}.</p>` : '';
+  const own = new Set(Object.values(view.foods).filter(f => !f.hidden).map(f => FoodDB.gtin14(f.ean)).filter(Boolean)); // eigene Lebensmittel gehen vor
+  if (r.list) r.list = r.list.filter(k => !own.has(FoodDB.gtin14(k.ean)));
   const offList = offRes && offRes.q === q ? offRes.list.filter(f => !katBlocked.has(FoodDB.gtin14(f.ean)) && !(r.list || []).some(k => FoodDB.gtin14(k.ean) === FoodDB.gtin14(f.ean))) : null;
   return `<section class="group"><div class="grouphead"><span class="grouptitle">Lebensmittelbestand (Test)</span></div>
     ${r.busy ? '<div class="card"><div class="empty"><span class="spinner"></span> Suche im Lebensmittelbestand …</div></div>'
