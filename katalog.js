@@ -14,8 +14,22 @@ const KAT_KEY = 'naehrwerte.katalog', KAT_TEST_BASE = '/gutessen-daten-test/';
 function katalogAktiv() { try { return localStorage.getItem(KAT_KEY) === KAT_TEST_BASE && typeof FoodDB !== 'undefined'; } catch (e) { return false; } }
 let katDb = null, katRes = null, katT = null, katReview = null;
 const katInfo = {}, katBlocked = new Set(), katShown = new Map(); // katShown: angezeigte Treffer je Katalog-ID@Ausgabe  // Herkunft/Qualität je App-ID (nur Anzeige); GTIN mit Prüfpflicht (sperrt den OFF-Rückfall)
+/* Ablageorte des Testbestands im Dropbox-App-Ordner (feste Liste, keine freie Eingabe). Der erste mit current.json gilt.
+   Der zweite entspricht dem entpackten Testexport-ZIP von GutEssen Data. */
+const KAT_TEST_ROOTS = ['/gutessen-daten-test/', '/GutEssen-Testexport-2026-12-18.1/gutessen-daten-test/'];
+let katRoot = null;
+function katReader(read) {
+  const map = (root, p) => root + p.slice(KAT_TEST_BASE.length);
+  return async p => {
+    if (!katRoot) {
+      for (const root of KAT_TEST_ROOTS) { const cur = await read(map(root, KAT_TEST_BASE + 'current.json')); if (cur != null) { katRoot = root; break; } }
+      if (!katRoot) return null;
+    }
+    return read(map(katRoot, p));
+  };
+}
 function katClient() {
-  if (!katDb) katDb = FoodDB.create({ base: KAT_TEST_BASE, read: FoodDB.dropboxReader(accessToken),
+  if (!katDb) katDb = FoodDB.create({ base: KAT_TEST_BASE, read: katReader(FoodDB.dropboxReader(accessToken)),
     store: typeof caches !== 'undefined' ? FoodDB.cacheStore('gutessen-fooddb-test') : FoodDB.memoryStore() });
   return katDb;
 }

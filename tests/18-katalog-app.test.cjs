@@ -104,4 +104,11 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
   check('Bestehende Lebensmittel unverändert', Object.keys(before).every(k => JSON.stringify(after[k]) === JSON.stringify(before[k])), true);
   await p.goto('https://gutessen.invalid/?katalog=aus#/'); await p.waitForFunction(() => typeof writer !== 'undefined' && writer);
   check('Testschalter aus', await ev(() => katalogAktiv()), false);
+
+  // Testbestand im entpackten Export-Ordner statt direkt unter /gutessen-daten-test/
+  for (const k of Object.keys(state.health)) if (k.startsWith(BASE)) delete state.health[k];
+  for (const [k, v] of Object.entries(A)) state.health['/GutEssen-Testexport-2026-12-18.1' + k] = v;
+  await p.goto('https://gutessen.invalid/?katalog=test#/neu/' + d + '/mittag'); await p.waitForFunction(() => typeof writer !== 'undefined' && writer);
+  await p.fill('#q', 'oatly'); await p.waitForFunction(() => katRes && katRes.q === 'oatly' && !katRes.busy);
+  check('Export-Ordner gefunden', await ev(() => [katRoot, katRes.list.map(f => f.name)]), ['/GutEssen-Testexport-2026-12-18.1/gutessen-daten-test/', ['Haferdrink Barista']]);
 }).catch(e => { console.error(e); process.exitCode = 1; }).finally(() => fs.rmSync(dir, { recursive: true, force: true }));
