@@ -16,7 +16,7 @@ let katDb = null, katRes = null, katT = null, katReview = null;
 const katInfo = {}, katBlocked = new Set(), katShown = new Map(); // katShown: angezeigte Treffer je Katalog-ID@Ausgabe  // Herkunft/Qualität je App-ID (nur Anzeige); GTIN mit Prüfpflicht (sperrt den OFF-Rückfall)
 /* Ablageorte des Testbestands im Dropbox-App-Ordner (feste Liste, keine freie Eingabe). Der erste mit current.json gilt.
    Der zweite entspricht dem entpackten Testexport-ZIP von GutEssen Data. */
-const KAT_TEST_ROOTS = ['/gutessen-daten-test/', '/GutEssen-Testexport-2026-12-18.1/gutessen-daten-test/'];
+const KAT_TEST_ROOTS = ['/gutessen-daten-test/', '/GutEssen-Testexport-2026-12-18.1/gutessen-daten-test/', '/gutessen-daten-test/gutessen-daten-test/'];
 let katRoot = null;
 function katReader(read) {
   const map = (root, p) => root + p.slice(KAT_TEST_BASE.length);
