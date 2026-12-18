@@ -1,0 +1,14 @@
+{"hinweis":"Prüfwerte für die Normalisierung (tokens). Der Export von GutEssen Data muss genau diese Ergebnisse liefern.",
+ "tokens":[
+  ["Haferflocken, zart","haferflocken zart"],
+  ["Müsli Früchte-Nuss","musli fruchte nuss"],
+  ["Weißbrot","weissbrot"],
+  ["GROSSE Brezel ẞ","grosse brezel ss"],
+  ["Crème fraîche 30 %","creme fraiche 30"],
+  ["Jogurt 3,5% Fett","jogurt 3 5 fett"],
+  ["Rapunzel  Mandelmus  (bio)","rapunzel mandelmus bio"],
+  ["Øl & Brød","ol brod"]
+ ],
+ "gtin":[["4006040001515","04006040001515"],["40084107","00000040084107"],["4006040001516",""],["012345678905","00012345678905"]],
+ "bucket":[["04006040001515","151"]]
+}
