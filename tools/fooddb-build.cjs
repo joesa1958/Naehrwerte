@@ -21,10 +21,15 @@ function check(r) {
   if (!Array.isArray(r.n) || r.n.length !== 8) throw new Error(r.id + ': n braucht genau 8 Werte (null für unbekannt)');
   r.n.forEach((v, i) => { if (v !== null && !(Number.isFinite(v) && v >= 0 && v <= (i ? 100 : 1000))) throw new Error(r.id + ': n[' + i + '] unplausibel'); });
   if (r.n[3] != null && r.n[4] != null && r.n[4] > r.n[3] + 1e-8) throw new Error(r.id + ': Zucker größer als Kohlenhydrate');
+  const st = r.q && r.q.s;
+  if (!DB.STATUS.includes(st)) throw new Error(r.id + ': q.s muss einer von ' + DB.STATUS.join(', ') + ' sein');
+  if (st === 'basis_unclear' && r.n.some(v => v != null)) throw new Error(r.id + ': bei ungeklärter Bezugsbasis n ganz null, Quellwerte in nRaw');
+  if (r.nRaw != null && !(Array.isArray(r.nRaw) && r.nRaw.length === 8)) throw new Error(r.id + ': nRaw braucht 8 Werte');
   if (r.gtin && DB.gtin14(r.gtin) !== r.gtin) throw new Error(r.id + ': gtin muss gültige GTIN-14 sein');
   if (r.unit && r.unit !== 'g' && r.unit !== 'ml') throw new Error(r.id + ': unit nur g oder ml');
 }
-const rankKey = r => [SRC_ORDER[r.src] ?? 3, r.q && r.q.s === 'ok' ? 0 : 1, -(r.pop || 0), -r.n.filter(v => v != null).length, DB.norm(r.name)];
+const QORDER = { ok: 0, unchecked: 1, conflict: 2, basis_unclear: 3 };
+const rankKey = r => [SRC_ORDER[r.src] ?? 3, QORDER[r.q.s] ?? 4, -(r.pop || 0), -r.n.filter(v => v != null).length, DB.norm(r.name)];
 function cmp(a, b) { const x = rankKey(a), y = rankKey(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; }
 const delta = list => list.map((x, i) => i ? x - list[i - 1] : x);
 const gz = obj => zlib.gzipSync(JSON.stringify(obj), { level: 9 });

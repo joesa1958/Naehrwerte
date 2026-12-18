@@ -1,7 +1,7 @@
 'use strict';
 /* Schnittstelle gutessen-fooddb v1 (Entwurf): Export → Dropbox-Ordner → Suche/Barcode im Client. Nur synthetische Daten. */
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), zlib = require('node:zlib');
-const DB = require('../fooddb.js'), { build } = require('../tools/fooddb-build.cjs');
+const DB = require('../fooddb.js'), { build, readJsonl } = require('../tools/fooddb-build.cjs');
 const V = require('./data/fooddb-vectors.json');
 
 function ean(body) { const s = String(body).padStart(12, '0'); const sum = [...s].reverse().reduce((n, c, i) => n + Number(c) * (i % 2 ? 1 : 3), 0); return s + ((10 - sum % 10) % 10); }
@@ -18,6 +18,10 @@ function records() {
     { id: 'off:4000000000020', src: 'off', srcId: '4000000000020', gtin: '04000000000020', name: 'Fruchtjoghurt Erdbeere', brand: 'Testhof', unit: 'g',
       n: [95, 3, 2.5, 15, 14, null, null, null], q: q('unchecked'), lic: 'ODbL-1.0', pop: 1, dup: 'fj-testhof' },
     { id: 'off:4000000000037', src: 'off', srcId: '4000000000037', gtin: '04000000000037', name: 'Alter Riegel', unit: 'g', n: [400, 5, 20, 50, 30, 2, 0.2, null], q: q('withdrawn'), lic: 'ODbL-1.0' },
+    { id: 'off:4000000000068', src: 'off', srcId: '4000000000068', gtin: '04000000000068', name: 'Pesto Genovese', brand: 'Testhof', unit: 'g',
+      n: [null, null, null, null, null, null, null, null], nRaw: [120, 1.5, 12, 2, 1, null, 0.9, null], q: { s: 'basis_unclear', f: ['basis_unclear'] }, lic: 'ODbL-1.0' },
+    { id: 'off:4000000000075', src: 'off', srcId: '4000000000075', gtin: '04000000000075', name: 'Pesto Rosso', brand: 'Testhof', unit: 'g',
+      n: [null, 5, 30, 8, 6, 2, 2.1, null], nRaw: [180, 5, 30, 8, 6, 2, 2.1, null], q: { s: 'conflict', f: ['kcal_mismatch'] }, lic: 'ODbL-1.0' },
     { id: 'off:4000000000044', src: 'off', srcId: '4000000000044', gtin: '04000000000044', name: 'Haferdrink Barista', brand: 'Oatly', unit: 'ml', n: [59, 1, 3, 6.6, 4, 0.8, 0.1, null], q: q('ok'), lic: 'ODbL-1.0', pop: 30 },
     { id: 'off:4000000000051', src: 'off', srcId: '4000000000051', gtin: '04000000000051', name: 'Kräutertee', unit: 'ml', n: [null, null, null, null, null, null, null, null], q: q('unchecked'), lic: 'ODbL-1.0' }
   ];
@@ -90,8 +94,25 @@ function records() {
     // Fehlende Nährwerte: null, Hinweis
     const tee = (await db.search('krautertee'))[0];
     assert.equal(tee.n[0], null);
-    assert.equal(DB.qualityNote(tee), 'Ohne Kalorienangabe');
-    assert.equal(DB.qualityNote(jo[0]), 'Ungeprüft · 2 Werte fehlen');
+    assert.equal(DB.qualityNote(tee), 'ohne kcal');
+    assert.ok(DB.needsReview(tee), 'ohne kcal keine automatische Übernahme');
+    assert.equal(DB.qualityNote(jo[0]), 'ungeprüft · 2 fehlen');
+    assert.ok(!DB.needsReview(await db.full(jo[0])), 'geklärte Bezugsbasis, Prüfung offen: verwendbar mit Kennzeichnung');
+
+    // Ungeklärte Bezugsbasis und Widerspruch: auffindbar per Text und Barcode, aber keine automatische Übernahme
+    const pesto = await db.search('pesto');
+    assert.deepEqual(pesto.map(f => f.name).sort(), ['Pesto Genovese', 'Pesto Rosso']);
+    pesto.forEach(f => assert.equal(DB.qualityNote(f), 'Werte prüfen'));
+    const [gen] = await db.barcode('4000000000068');
+    assert.ok(DB.needsReview(gen));
+    assert.ok(gen.n.every(v => v === null), 'keine Werte zur Übernahme');
+    assert.equal(gen.catalog.raw[0], 120, 'Quellwerte nur zur Ansicht');
+    const [ros] = await db.barcode('4000000000075');
+    assert.ok(DB.needsReview(ros));
+    assert.equal(ros.n[0], null, 'widersprüchlicher Wert nicht übernommen');
+    assert.equal(ros.n[2], 30, 'unstrittige Werte bleiben');
+    assert.throws(() => build([{ ...recs[0], id: 'x', q: { s: 'basis_unclear' } }], dir, 'falsch.1'), /n ganz null/);
+    assert.throws(() => build([{ ...recs[0], id: 'x', q: { s: 'vielleicht' } }], dir, 'falsch.2'), /q.s muss/);
 
     // Zwischenspeicher: wiederholte Suche ohne neue Abrufe
     reads.length = 0; await db.search('hafer'); assert.equal(reads.length, 0);
@@ -102,7 +123,7 @@ function records() {
 
     // Folgeausgabe mit Änderungsliste und Zeigerwechsel
     const next = recs.filter(r => r.id !== 'off:4000000000044').map(r => r.id === 'bls:C133000' ? { ...r, n: [350, ...r.n.slice(1)] } : r);
-    next.push({ id: 'off:4000000000068', src: 'off', srcId: '4000000000068', gtin: '04000000000068', name: 'Neues Müsli', unit: 'g', n: [370, 9, 6, 64, 15, 8, 0.1, null], q: q('ok'), lic: 'ODbL-1.0' });
+    next.push({ id: 'off:4000000000082', src: 'off', srcId: '4000000000082', gtin: '04000000000082', name: 'Neues Müsli', unit: 'g', n: [370, 9, 6, 64, 15, 8, 0.1, null], q: q('ok'), lic: 'ODbL-1.0' });
     const r2 = build(next, dir, '2026-12-25.1', '2026-12-18.1', { splitAt: 1000 });
     assert.deepEqual(r2.manifest.changes, { from: '2026-12-18.1', upserts: 2, withdrawals: 1 });
     const ops = zlib.gunzipSync(fs.readFileSync(path.join(dir, 'releases/2026-12-25.1/changes.jsonl.gz'))).toString().split('\n').map(JSON.parse);
@@ -119,6 +140,10 @@ function records() {
     // Dropbox-Leser: fehlende Datei = null, sonst Fehler
     const rd = DB.dropboxReader(async () => 'T', async (u, o) => { assert.equal(JSON.parse(o.headers['Dropbox-API-Arg']).path, '/gutessen-daten/x'); return new Response('{}', { status: 409 }); });
     assert.equal(await rd('/gutessen-daten/x'), null);
+
+    // Beispieldaten für GutEssen Data lassen sich bauen
+    const bsp = build(readJsonl(path.join(__dirname, 'data/fooddb-beispiel.jsonl')), path.join(dir, 'beispiel'), '2026-12-18.1');
+    assert.deepEqual(bsp.manifest.counts, { records: 10, withdrawn: 1, gtins: 7, own: 1, bls: 2, off: 7 });
 
     // Bestehende App bleibt unberührt
     const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');

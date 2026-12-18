@@ -44,16 +44,31 @@ GutEssen Data liefert eine UTF-8-Datei mit einem JSON-Objekt je Zeile (`.jsonl`)
 | `name` | ja | Deutscher Produktname, sonst Originalname |
 | `brand`, `maker` | nein | Marke, Hersteller |
 | `unit` | ja | Bezugsbasis `g` (je 100 g) oder `ml` (je 100 ml) |
-| `n` | ja | Genau 8 Werte je 100 g/ml in fester Reihenfolge: kcal, Eiweiß, Fett, Kohlenhydrate, Zucker, Ballaststoffe, Salz, Wasser. **Unbekannt = `null`, nie 0 als Ersatz.** kcal 0–1000, sonst 0–100 g |
+| `n` | ja | Genau 8 Werte je 100 g/ml in fester Reihenfolge: kcal, Eiweiß, Fett, Kohlenhydrate, Zucker, Ballaststoffe, Salz, Wasser. **Nur Werte, die die App automatisch übernehmen darf.** Unbekannt oder nicht übernehmbar = `null`, nie 0 als Ersatz. kcal 0–1000, sonst 0–100 g |
+| `nRaw` | bei `basis_unclear`/`conflict` | Die 8 Quellwerte unverändert, nur zur Ansicht und als Vorschlag beim Prüfen, nie automatisch übernommen. Sonst `null` |
 | `portions` | nein | `[["Portion",30],["ganze Packung",250]]` in Gramm bzw. ml |
-| `q` | ja | Qualität: `{"s":"ok"|"unchecked"|"conflict"|"withdrawn","f":["basis_unclear","kcal_from_kj",…]}` |
+| `q` | ja | Qualität: `{"s":<Status>,"f":[<Gründe>]}`, Status siehe unten. Gründe z. B. `kcal_from_kj`, `kcal_mismatch`, `sugar_gt_carbs`, `basis_unclear` |
 | `asOf` | nein | Datenstand der Quelle (ISO-Datum) |
 | `lic` | ja | `CC-BY-4.0`, `ODbL-1.0` oder `privat` |
 | `dup` | nein | Gruppenkennung für dasselbe Produkt unter mehreren Datensätzen. Die App zeigt je Gruppe nur einen Treffer |
 | `pop` | nein | Beliebtheit (z. B. OFF-Scans) für die Reihenfolge |
 | `kw` | nein | Zusätzliche Suchwörter, z. B. Wortteile oder Alltagsnamen (`nudeln` bei Teigwaren) |
 
-Prüfregeln im Aufbau: Pflichtfelder, 8 Werte, Wertebereiche, gültige GTIN-14, `unit` nur g/ml. Fehler brechen den Aufbau ab. Zusätzlich gilt die bestehende App-Regel `Zucker ≤ Kohlenhydrate` (per100 in nutrition.js).
+**Qualitätsstatus `q.s`** (Entscheidung Jörg, 18.12.):
+
+| Status | Bedeutung | In der Suche | Werte in `n` | Hinweis in der App |
+|---|---|---|---|---|
+| `ok` | vom Data Collector bestätigt | ja | alle bekannten | keiner (nur „2 fehlen“, wenn Werte fehlen) |
+| `unchecked` | Bezugsbasis geklärt, Prüfung offen | ja | alle bekannten, verwendbar | dezent „ungeprüft“ |
+| `conflict` | Werte widersprechen sich | ja | nur die unstrittigen; strittige `null` | dezent „Werte prüfen“, keine automatische Übernahme |
+| `basis_unclear` | Bezugsbasis ungeklärt (je 100 g/ml unsicher) | ja | **alle `null`** | dezent „Werte prüfen“, keine automatische Übernahme |
+| `withdrawn` | zurückgezogen | nein | – | – (nur in der Änderungsliste) |
+
+Ziel: der möglichst vollständige lizenzrechtlich bereitstellbare Bestand ist per Text und Barcode auffindbar. Fehlende Werte sind nie 0.
+
+Prüfregeln im Aufbau: Pflichtfelder, 8 Werte, Wertebereiche, Zucker ≤ Kohlenhydrate (wie per100 in nutrition.js), gültige GTIN-14, `unit` nur g/ml, gültiger Status, bei `basis_unclear` `n` ganz `null`, `nRaw` mit 8 Werten. Fehler brechen den Aufbau ab.
+
+Beispieldaten (synthetisch, alle Fälle): `tests/data/fooddb-beispiel.jsonl`.
 
 ## 4. Normalisierung der Suchwörter
 
@@ -67,7 +82,7 @@ GTIN: 8, 12, 13 oder 14 Ziffern mit gültiger Prüfziffer, links auf 14 Stellen 
 
 ## 5. Suchindizes
 
-**Rang.** Der Aufbau sortiert alle nicht zurückgezogenen Datensätze: eigene vor BLS vor OFF, dann `q.s = ok` vor ungeprüft, dann Beliebtheit, dann Vollständigkeit, dann Name. Die Position ist der Rang (0 = wichtigster). Der Rang gilt nur innerhalb einer Ausgabe.
+**Rang.** Der Aufbau sortiert alle nicht zurückgezogenen Datensätze: eigene vor BLS vor OFF, dann `ok` vor `unchecked` vor `conflict` vor `basis_unclear`, dann Beliebtheit, dann Vollständigkeit, dann Name. Die Position ist der Rang (0 = wichtigster). Der Rang gilt nur innerhalb einer Ausgabe.
 
 **Datensatzblöcke** `rec/<b>.json.gz`: `{"rows":[[…], …]}`, Spalten laut `manifest.cols`. Weil wichtige Datensätze vorne stehen, liegen die besten Treffer meist in wenigen Blöcken.
 
@@ -80,7 +95,7 @@ GTIN: 8, 12, 13 oder 14 Ziffern mit gültiger Prüfziffer, links auf 14 Stellen 
 - Indiziert werden Wörter ab 3 Zeichen aus Name, Marke, Hersteller und `kw`. Dazu Wortteile: endet ein Wort auf ein Wort aus dem Bestand (mind. 4 Zeichen, mind. dreimal allein vorkommend), wird auch dieses indiziert. So findet „joghurt“ auch „Fruchtjoghurt“.
 - `post` = Ränge je Wort, aufsteigend, als Abstände gespeichert.
 - Wird ein Präfix zu groß, teilt der Aufbau es um ein Zeichen weiter auf (bis 7 Zeichen). Das aufgeteilte Präfix behält `top` = die 3000 besten Ränge aller Wörter mit diesem Anfang. Alle Präfixe stehen in `manifest.termShards`.
-- `sum` = Kurzzeilen (Spalten `manifest.sumCols`: id, src, srcId, name, brand, unit, kcal, Eiweiß, Zucker, Qualitätsstatus, Anzahl fehlender Werte, dup, gtin) für alle Treffer seltener Wörter (≤ 200) und die 40 besten häufiger Wörter. Damit braucht die Trefferliste meist keinen Datensatzabruf. Erst die Auswahl lädt den vollständigen Datensatz (ein Abruf).
+- `sum` = Kurzzeilen (Spalten `manifest.sumCols`: id, src, srcId, name, brand, unit, kcal, Eiweiß, Zucker aus `n`, Qualitätsstatus, Anzahl fehlender Werte, dup, gtin) für alle Treffer seltener Wörter (≤ 200) und die 40 besten häufiger Wörter. Damit braucht die Trefferliste meist keinen Datensatzabruf. Erst die Auswahl lädt den vollständigen Datensatz (ein Abruf).
 
 **Suche mit mehreren Wörtern.** Jedes Wort ab 3 Zeichen wird als Wortanfang gesucht, die Trefferlisten werden geschnitten (alle Wörter müssen passen). Kürzere Wörter filtern nur die geladenen Treffer. Fehlende Kurzzeilen werden aus höchstens 4 Datensatzblöcken nachgeladen. Danach Feinsortierung: ganzes Wort vor Wortanfang, Name vor Marke.
 
@@ -95,8 +110,11 @@ const list = await db.search('hafer drink');  // Kurzzeilen-Treffer (light), lis
 const food = await db.full(list[0]); // vollständiger Datensatz im App-Format
 const hits = await db.barcode('4006040001515');
 FoodDB.dedupe(eigene, blsTreffer, list);  // eigene vor BLS vor Katalog, gleiche ID/GTIN/dup nur einmal
-FoodDB.qualityNote(food);            // z. B. „Ungeprüft · 2 Werte fehlen“, „Ohne Kalorienangabe“
+FoodDB.qualityNote(food);            // dezent: null, „ungeprüft“, „ungeprüft · 2 fehlen“, „ohne kcal“, „Werte prüfen“
+FoodDB.needsReview(food);            // true → keine automatische Übernahme, Werte zuerst bestätigen (Quellwerte in food.catalog.raw)
 ```
+
+Bedienung (für die spätere Integration): Der Hinweis steht klein und grau hinter der Nährwertzeile des Treffers, ohne Symbole oder Farben. Bei `ok` und `unchecked` bleibt der Ablauf wie heute. Nur bei `needsReview` öffnet der Treffer statt der Mengenseite die bestehende Seite „Werte ändern“, vorbelegt mit den Quellwerten, die erst nach Bestätigung gespeichert werden.
 
 Das Ergebnis von `full()` und `barcode()` hat dieselbe Form wie die bisherigen OFF-Lebensmittel (`id, name, brand, ean, n[8], unit, portions, src, asOf`) plus `catalog` mit Qualität und Lizenz. Fehlende Werte bleiben `null` und laufen damit durch die bestehende V58-Kennzeichnung „Unvollständig“.
 
