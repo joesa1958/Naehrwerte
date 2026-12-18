@@ -24,9 +24,12 @@ function check(r) {
   const st = r.q && r.q.s;
   if (!DB.STATUS.includes(st)) throw new Error(r.id + ': q.s muss einer von ' + DB.STATUS.join(', ') + ' sein');
   if (st === 'basis_unclear' && r.n.some(v => v != null)) throw new Error(r.id + ': bei ungeklärter Bezugsbasis n ganz null, Quellwerte in nRaw');
+  if (st === 'basis_unclear' && r.unit !== null) throw new Error(r.id + ': bei ungeklärter Bezugsbasis unit = null');
+  if (r.unit === null && st !== 'basis_unclear' && st !== 'withdrawn') throw new Error(r.id + ': unit = null nur mit Status basis_unclear');
+  if (r.refRaw != null && typeof r.refRaw !== 'string') throw new Error(r.id + ': refRaw ist Text');
   if (r.nRaw != null && !(Array.isArray(r.nRaw) && r.nRaw.length === 8)) throw new Error(r.id + ': nRaw braucht 8 Werte');
   if (r.gtin && DB.gtin14(r.gtin) !== r.gtin) throw new Error(r.id + ': gtin muss gültige GTIN-14 sein');
-  if (r.unit && r.unit !== 'g' && r.unit !== 'ml') throw new Error(r.id + ': unit nur g oder ml');
+  if (!('unit' in r) || (r.unit !== null && r.unit !== 'g' && r.unit !== 'ml')) throw new Error(r.id + ': unit muss g, ml oder null (unbekannt) sein');
 }
 const QORDER = { ok: 0, unchecked: 1, conflict: 2, basis_unclear: 3 };
 const rankKey = r => [SRC_ORDER[r.src] ?? 3, QORDER[r.q.s] ?? 4, -(r.pop || 0), -r.n.filter(v => v != null).length, DB.norm(r.name)];

@@ -43,7 +43,8 @@ GutEssen Data liefert eine UTF-8-Datei mit einem JSON-Objekt je Zeile (`.jsonl`)
 | `gtinAlt` | nein | Weitere GTIN-14 desselben Produkts |
 | `name` | ja | Deutscher Produktname, sonst Originalname |
 | `brand`, `maker` | nein | Marke, Hersteller |
-| `unit` | ja | Bezugsbasis `g` (je 100 g) oder `ml` (je 100 ml) |
+| `unit` | ja (Schlüssel muss vorhanden sein) | Bezugsbasis `"g"` (je 100 g), `"ml"` (je 100 ml) oder **`null` = unbekannt**. `null` nur mit Status `basis_unclear` (oder `withdrawn`), und `basis_unclear` verlangt `null`. Andere Angaben (`kg`, `Portion` …) sind ungültig. Die App deutet `null` nie in g oder ml um |
+| `refRaw` | nein | Bezugsangabe der Quelle als Text, nur zur Ansicht (z. B. `"je Portion (unklar)"`) |
 | `n` | ja | Genau 8 Werte je 100 g/ml in fester Reihenfolge: kcal, Eiweiß, Fett, Kohlenhydrate, Zucker, Ballaststoffe, Salz, Wasser. **Nur Werte, die die App automatisch übernehmen darf.** Unbekannt oder nicht übernehmbar = `null`, nie 0 als Ersatz. kcal 0–1000, sonst 0–100 g |
 | `nRaw` | bei `basis_unclear`/`conflict` | Die 8 Quellwerte unverändert, nur zur Ansicht und als Vorschlag beim Prüfen, nie automatisch übernommen. Sonst `null` |
 | `portions` | nein | `[["Portion",30],["ganze Packung",250]]` in Gramm bzw. ml |
@@ -61,12 +62,12 @@ GutEssen Data liefert eine UTF-8-Datei mit einem JSON-Objekt je Zeile (`.jsonl`)
 | `ok` | vom Data Collector bestätigt | ja | alle bekannten | keiner (nur „2 fehlen“, wenn Werte fehlen) |
 | `unchecked` | Bezugsbasis geklärt, Prüfung offen | ja | alle bekannten, verwendbar | dezent „ungeprüft“ |
 | `conflict` | Werte widersprechen sich | ja | nur die unstrittigen; strittige `null` | dezent „Werte prüfen“, keine automatische Übernahme |
-| `basis_unclear` | Bezugsbasis ungeklärt (je 100 g/ml unsicher) | ja | **alle `null`** | dezent „Werte prüfen“, keine automatische Übernahme |
+| `basis_unclear` | Bezugsbasis ungeklärt, `unit = null` | ja | **alle `null`** | dezent „Werte prüfen“, keine automatische Übernahme |
 | `withdrawn` | zurückgezogen | nein | – | – (nur in der Änderungsliste) |
 
 Ziel: der möglichst vollständige lizenzrechtlich bereitstellbare Bestand ist per Text und Barcode auffindbar. Fehlende Werte sind nie 0.
 
-Prüfregeln im Aufbau: Pflichtfelder, 8 Werte, Wertebereiche, Zucker ≤ Kohlenhydrate (wie per100 in nutrition.js), gültige GTIN-14, `unit` nur g/ml, gültiger Status, bei `basis_unclear` `n` ganz `null`, `nRaw` mit 8 Werten. Fehler brechen den Aufbau ab.
+Prüfregeln im Aufbau: Pflichtfelder, 8 Werte, Wertebereiche, Zucker ≤ Kohlenhydrate (wie per100 in nutrition.js), gültige GTIN-14, `unit` vorhanden und `g`, `ml` oder `null`, `unit = null` genau bei `basis_unclear`, gültiger Status, bei `basis_unclear` `n` ganz `null`, `nRaw` mit 8 Werten. Fehler brechen den Aufbau ab.
 
 Beispieldaten (synthetisch, alle Fälle): `tests/data/fooddb-beispiel.jsonl`.
 
@@ -111,10 +112,14 @@ const food = await db.full(list[0]); // vollständiger Datensatz im App-Format
 const hits = await db.barcode('4006040001515');
 FoodDB.dedupe(eigene, blsTreffer, list);  // eigene vor BLS vor Katalog, gleiche ID/GTIN/dup nur einmal
 FoodDB.qualityNote(food);            // dezent: null, „ungeprüft“, „ungeprüft · 2 fehlen“, „ohne kcal“, „Werte prüfen“
-FoodDB.needsReview(food);            // true → keine automatische Übernahme, Werte zuerst bestätigen (Quellwerte in food.catalog.raw)
+FoodDB.needsReview(food);            // true → keine automatische Übernahme (unit null, basis_unclear, conflict, ohne kcal, Trefferzeile)
+FoodDB.usable(food);                 // nur true → darf ins Tagebuch
+FoodDB.confirm(food, { unit: 'g', n: [8 Werte], confirmed: true });  // einziger Weg der manuellen Übernahme
 ```
 
-Bedienung (für die spätere Integration): Der Hinweis steht klein und grau hinter der Nährwertzeile des Treffers, ohne Symbole oder Farben. Bei `ok` und `unchecked` bleibt der Ablauf wie heute. Nur bei `needsReview` öffnet der Treffer statt der Mengenseite die bestehende Seite „Werte ändern“, vorbelegt mit den Quellwerten, die erst nach Bestätigung gespeichert werden.
+**Unbekannte Bezugsbasis (Korrektur 18.12. nach Prüfung durch DOT und ChatGPT).** Bis Commit d3cbc7e wurde eine fehlende oder unbekannte Bezugsbasis in `fooddb.js` stillschweigend zu `g`. Jetzt bleibt sie in Datensatz, Trefferzeile und Barcode-Ergebnis `null`. Solche Lebensmittel sind per Text und Barcode auffindbar, `usable()` ist `false`. `confirm()` verlangt eine ausdrücklich gewählte Bezugsbasis `g` oder `ml`, alle 8 Werte als ausdrückliche Eingabe (die Quellwerte `nRaw` werden nie selbsttätig kopiert, die Oberfläche darf sie nur als Vorschlag anzeigen), kcal und `confirmed: true`. Das Ergebnis ist eine bestätigte Kopie, der Katalogdatensatz bleibt unverändert. Hinweis für die Integration: `productRecord()` in nutrition.js setzt bei fehlender Einheit `g`; es darf nur mit `usable()`-Lebensmitteln aufgerufen werden.
+
+Bedienung (für die spätere Integration): Der Hinweis steht klein und grau hinter der Nährwertzeile des Treffers, ohne Symbole oder Farben. Bei `ok` und `unchecked` bleibt der Ablauf wie heute. Nur bei `needsReview` öffnet der Treffer statt der Mengenseite eine Prüfansicht: zuerst die Bezugsbasis wählen (je 100 g oder je 100 ml, keine Vorauswahl bei unbekannter Basis), dann die Werte bestätigen oder eingeben (Quellwerte nur als Anzeige daneben). Erst danach `confirm()` und Eintrag.
 
 Das Ergebnis von `full()` und `barcode()` hat dieselbe Form wie die bisherigen OFF-Lebensmittel (`id, name, brand, ean, n[8], unit, portions, src, asOf`) plus `catalog` mit Qualität und Lizenz. Fehlende Werte bleiben `null` und laufen damit durch die bestehende V58-Kennzeichnung „Unvollständig“.
 

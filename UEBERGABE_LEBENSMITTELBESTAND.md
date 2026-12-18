@@ -4,6 +4,16 @@
 
 **Kurzfassung.** Die App ist für einen großen Lebensmittelbestand in Dropbox vorbereitet, ohne dass sich an der laufenden App etwas ändert. Empfohlen werden unveränderliche, gzip-komprimierte JSON-Teildateien je Ausgabe: eine Suche lädt 1 bis 6 kleine Dateien, ein Barcode genau eine. Lesemodul, Referenz-Aufbau und Tests sind fertig. GutEssen Data liefert dafür eine JSONL-Datei im Austauschformat. Die vollständige Beschreibung steht in [FOODDB_SCHNITTSTELLE.md](FOODDB_SCHNITTSTELLE.md). Jörg hat dem Architekturkonzept am 18.12. grundsätzlich zugestimmt. Das Datenformat bleibt bis zur Abstimmung mit GutEssen Data ein Entwurf.
 
+## Korrektur 18.12.2026: unbekannte Bezugsbasis
+
+Bei der unabhängigen Prüfung durch DOT und ChatGPT fiel auf, dass `fooddb.js` in Commit d3cbc7e (Zeilen 19 und 82) eine unbekannte Bezugsbasis zu Gramm machte. Korrigiert:
+- `unit` ist `"g"`, `"ml"` oder `null` (unbekannt). `null` bleibt in Datensatz, Trefferzeile und Barcode-Ergebnis erhalten, ohne Umwandlung.
+- Betroffene Lebensmittel bleiben per Text und Barcode auffindbar.
+- `needsReview()` ist dann wahr und `usable()` falsch. Damit ist keine automatische Übernahme möglich.
+- Eine manuelle Übernahme geht nur über `confirm()`. Dafür braucht es eine ausdrücklich geklärte Bezugsbasis (g oder ml), 8 ausdrücklich eingegebene oder bestätigte Werte mit kcal und `confirmed: true`. Die Quellwerte werden nie selbsttätig kopiert.
+- Das Aufbauprogramm verlangt den Schlüssel `unit`. Es lehnt andere Angaben ab und erzwingt `unit = null` genau bei `basis_unclear`.
+- Tests, Beispieldaten und Schnittstellenbeschreibung sind angepasst. Die bestehenden Programmdateien und die produktive App bleiben unverändert.
+
 ## 0. Entscheidungen Jörg (18.12.2026)
 
 - Der möglichst vollständige lizenzrechtlich bereitstellbare Bestand soll per Text- und Barcodesuche auffindbar sein.
@@ -40,14 +50,14 @@ V58 ist **nicht** freigegeben. Die Vorbereitung baut trotzdem auf V58 auf, weil 
  "name":"Mandelmus","brand":"Rapunzel","maker":"Rapunzel Naturkost","unit":"g",
  "n":[649,24,55,6,4.3,12,0.02,null],"portions":[["Portion",15]],
  "q":{"s":"ok","f":[]},"asOf":"2026-12-17","lic":"ODbL-1.0","dup":"","pop":50,"kw":[],"nRaw":null}
-{"id":"off:4000000000068","src":"off","srcId":"4000000000068","gtin":"04000000000068","name":"Pesto Genovese","brand":"Testhof","unit":"g",
+{"id":"off:4000000000068","src":"off","srcId":"4000000000068","gtin":"04000000000068","name":"Pesto Genovese","brand":"Testhof","unit":null,"refRaw":"je Portion (unklar)",
  "n":[null,null,null,null,null,null,null,null],"nRaw":[120,1.5,12,2,1,null,0.9,null],
  "q":{"s":"basis_unclear","f":["basis_unclear"]},"lic":"ODbL-1.0"}
 ```
 
 Status `q.s`: `ok`, `unchecked`, `conflict`, `basis_unclear`, `withdrawn`. Vollständige synthetische Beispieldatei mit allen Fällen: `tests/data/fooddb-beispiel.jsonl`. Die daraus gebaute Beispielausgabe (Dateistruktur zum Ansehen) liegt im ZIP unter `beispielausgabe/gutessen-daten/`.
 
-Pflicht: `id, src, srcId, name, unit, n, q, lic`, bei Produkten `gtin`, bei `conflict`/`basis_unclear` `nRaw`. Einzelheiten und Prüfregeln: FOODDB_SCHNITTSTELLE.md, Abschnitt 3.
+Pflicht: `id, src, srcId, name, unit` (`g`, `ml` oder `null`), `n, q, lic`, bei Produkten `gtin`, bei `conflict`/`basis_unclear` `nRaw`. Einzelheiten und Prüfregeln: FOODDB_SCHNITTSTELLE.md, Abschnitt 3.
 
 ## 4. Durchgeführte Vorbereitungen
 
@@ -73,7 +83,7 @@ Nur neue Dateien, keine bestehende Datei geändert:
 
 ## 6. Testergebnisse
 
-- `BROWSER=chromium node tests/run.cjs`: **alle Testgruppen bestanden**, einschließlich des neuen Schnittstellentests (Barcode, Mehrwortsuche, Wortteile, Marke/Hersteller, Dubletten, zurückgezogene Datensätze, fehlende Werte, ungeklärte Bezugsbasis und Widerspruch auffindbar ohne Übernahme, Beispieldaten, Zwischenspeicher, Folgeausgabe mit Änderungsliste, Prüfsumme, Dropbox-Leser, App unverändert). Smoke-Test 37/37.
+- `BROWSER=chromium node tests/run.cjs`: **alle Testgruppen bestanden**, einschließlich des neuen Schnittstellentests (Barcode, Mehrwortsuche, Wortteile, Marke/Hersteller, Dubletten, zurückgezogene Datensätze, fehlende Werte, ungeklärte Bezugsbasis und Widerspruch auffindbar ohne Übernahme, unbekannte Bezugsbasis bleibt null (Datensatz, Trefferzeile, Barcode), keine Umwandlung von kg oder fehlender Angabe, Übernahme nur über confirm() mit geklärter Basis und Bestätigung, Ablehnung ungültiger unit-Angaben im Aufbau, Beispieldaten, Zwischenspeicher, Folgeausgabe mit Änderungsliste, Prüfsumme, Dropbox-Leser, App unverändert). Smoke-Test 37/37.
 - Lesemodul im echten Chromium mit gzip-Entpacken und simuliertem Dropbox-Download geprüft.
 - WebKit-Lauf hier nicht möglich (WebKit in dieser Umgebung nicht installiert). Vor der Integration in WebKit und auf dem iPhone wiederholen.
 - Nur synthetische Daten. Keine echten Tagebücher, kein Zugriff auf Dropbox.
@@ -94,7 +104,7 @@ Nur neue Dateien, keine bestehende Datei geändert:
 2. `id` bleibt über alle Ausgaben gleich. `srcId` bei OFF = OFF-Code unverändert (bestehende Tagebucheinträge heißen `off-<Code>`).
 3. `n` immer 8 Werte je 100 g bzw. 100 ml, nur automatisch übernehmbare Werte. Unbekannt = `null`, **nie 0 als Ersatz**. Zucker ≤ Kohlenhydrate. kcal nur aus kJ umgerechnet, wenn kcal fehlt (`q.f` enthält dann `kcal_from_kj`).
 4. Möglichst vollständiger, lizenzrechtlich bereitstellbarer Bestand, also auch Datensätze mit ungeklärter Bezugsbasis oder Widersprüchen. Keine Werte je Portion in `n`.
-5. `q.s` je Datensatz: `ok` nur für bestätigte, `unchecked` bei geklärter Bezugsbasis und offener Prüfung, `conflict` mit strittigen Werten als `null` in `n`, `basis_unclear` mit `n` ganz `null`. Bei `conflict`/`basis_unclear` die Quellwerte in `nRaw`. Zurückgezogene als `withdrawn` (nicht suchbar, nur in der Änderungsliste).
+5. `q.s` je Datensatz: `ok` nur für bestätigte, `unchecked` bei geklärter Bezugsbasis und offener Prüfung, `conflict` mit strittigen Werten als `null` in `n`, `basis_unclear` mit `unit = null` und `n` ganz `null`. Bei `conflict`/`basis_unclear` die Quellwerte in `nRaw`. Zurückgezogene als `withdrawn` (nicht suchbar, nur in der Änderungsliste).
 6. `pop` (z. B. OFF-Scans) für die Reihenfolge, `dup` für gleiche Produkte unter mehreren Datensätzen, `kw` für Alltagsnamen.
 7. Normalisierung und GTIN genau nach `tests/data/fooddb-vectors.json`.
 8. Ausgabe mit `node tools/fooddb-build.cjs bestand.jsonl <Dropbox>/Apps/Wohnmobil-Checkliste/gutessen-daten <R> [vorherige]` bauen. Erst eine Testausgabe in einem getrennten Ordner (z. B. `gutessen-daten-test/`), keine Änderung an `naehrwerte.json` oder anderen Nutzerdateien.

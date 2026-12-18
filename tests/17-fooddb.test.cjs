@@ -18,7 +18,7 @@ function records() {
     { id: 'off:4000000000020', src: 'off', srcId: '4000000000020', gtin: '04000000000020', name: 'Fruchtjoghurt Erdbeere', brand: 'Testhof', unit: 'g',
       n: [95, 3, 2.5, 15, 14, null, null, null], q: q('unchecked'), lic: 'ODbL-1.0', pop: 1, dup: 'fj-testhof' },
     { id: 'off:4000000000037', src: 'off', srcId: '4000000000037', gtin: '04000000000037', name: 'Alter Riegel', unit: 'g', n: [400, 5, 20, 50, 30, 2, 0.2, null], q: q('withdrawn'), lic: 'ODbL-1.0' },
-    { id: 'off:4000000000068', src: 'off', srcId: '4000000000068', gtin: '04000000000068', name: 'Pesto Genovese', brand: 'Testhof', unit: 'g',
+    { id: 'off:4000000000068', src: 'off', srcId: '4000000000068', gtin: '04000000000068', name: 'Pesto Genovese', brand: 'Testhof', unit: null, refRaw: 'je Portion (unklar)',
       n: [null, null, null, null, null, null, null, null], nRaw: [120, 1.5, 12, 2, 1, null, 0.9, null], q: { s: 'basis_unclear', f: ['basis_unclear'] }, lic: 'ODbL-1.0' },
     { id: 'off:4000000000075', src: 'off', srcId: '4000000000075', gtin: '04000000000075', name: 'Pesto Rosso', brand: 'Testhof', unit: 'g',
       n: [null, 5, 30, 8, 6, 2, 2.1, null], nRaw: [180, 5, 30, 8, 6, 2, 2.1, null], q: { s: 'conflict', f: ['kcal_mismatch'] }, lic: 'ODbL-1.0' },
@@ -107,12 +107,34 @@ function records() {
     assert.ok(DB.needsReview(gen));
     assert.ok(gen.n.every(v => v === null), 'keine Werte zur Übernahme');
     assert.equal(gen.catalog.raw[0], 120, 'Quellwerte nur zur Ansicht');
+    assert.equal(gen.unit, null, 'unbekannte Bezugsbasis bleibt null, keine Umwandlung in g oder ml');
+    assert.equal(gen.catalog.refRaw, 'je Portion (unklar)');
+    assert.equal(pesto.find(f => f.name === 'Pesto Genovese').unit, null, 'auch in der Trefferzeile null');
+    assert.equal(DB.usable(gen), false, 'keine automatische Übernahme');
+    assert.ok(pesto.every(f => DB.needsReview(f) && !DB.usable(f)), 'Trefferzeilen nie direkt übernehmbar');
+    // Manuelle Übernahme nur nach geklärter Bezugsbasis und ausdrücklicher Bestätigung
+    const vals = [120, 1.5, 12, 2, 1, null, 0.9, null];
+    assert.throws(() => DB.confirm(gen, { n: vals, confirmed: true }), /Bezugsbasis/);
+    assert.throws(() => DB.confirm(gen, { unit: 'kg', n: vals, confirmed: true }), /Bezugsbasis/);
+    assert.throws(() => DB.confirm(gen, { unit: 'g', n: vals }), /nicht bestätigt/);
+    assert.throws(() => DB.confirm(gen, { unit: 'g', confirmed: true }), /unvollständig/);
+    assert.throws(() => DB.confirm(pesto[0], { unit: 'g', n: vals, confirmed: true }), /vollständigen Datensatz/);
+    const ok = DB.confirm(gen, { unit: 'g', n: vals, confirmed: true });
+    assert.ok(DB.usable(ok) && ok.unit === 'g' && ok.n[0] === 120 && ok.catalog.confirmed.unit === 'g');
+    assert.equal(gen.unit, null, 'Bestätigung ändert den Katalogdatensatz nicht');
+    assert.equal(DB.toFood({ id: 'off:1', src: 'off', srcId: '1', name: 'x', unit: 'kg', n: [] }).unit, null, 'unbekannte Angabe → null');
+    assert.equal(DB.toFood({ id: 'off:1', src: 'off', srcId: '1', name: 'x', n: [] }).unit, null, 'fehlende Angabe → null');
     const [ros] = await db.barcode('4000000000075');
     assert.ok(DB.needsReview(ros));
     assert.equal(ros.n[0], null, 'widersprüchlicher Wert nicht übernommen');
     assert.equal(ros.n[2], 30, 'unstrittige Werte bleiben');
     assert.throws(() => build([{ ...recs[0], id: 'x', q: { s: 'basis_unclear' } }], dir, 'falsch.1'), /n ganz null/);
     assert.throws(() => build([{ ...recs[0], id: 'x', q: { s: 'vielleicht' } }], dir, 'falsch.2'), /q.s muss/);
+    assert.throws(() => build([{ ...recs[0], id: 'x', unit: null }], dir, 'falsch.3'), /unit = null nur/);
+    assert.throws(() => build([{ ...recs[3], id: 'x', unit: 'g', n: Array(8).fill(null), q: { s: 'basis_unclear' } }], dir, 'falsch.4'), /unit = null/);
+    const noUnit = { ...recs[0], id: 'x' }; delete noUnit.unit;
+    assert.throws(() => build([noUnit], dir, 'falsch.5'), /unit muss/);
+    assert.throws(() => build([{ ...recs[0], id: 'x', unit: 'kg' }], dir, 'falsch.6'), /unit muss/);
 
     // Zwischenspeicher: wiederholte Suche ohne neue Abrufe
     reads.length = 0; await db.search('hafer'); assert.equal(reads.length, 0);

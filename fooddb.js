@@ -10,7 +10,9 @@
    Jede Datei einer Ausgabe ändert sich nie. Darum dauerhaft zwischenspeicherbar. */
 (function (root) {
   const FORMAT = 'gutessen-fooddb', FORMAT_VERSION = 1;
-  const COLS = ['id', 'src', 'srcId', 'gtin', 'name', 'brand', 'maker', 'unit', 'n', 'portions', 'q', 'asOf', 'lic', 'dup', 'nRaw'];
+  const COLS = ['id', 'src', 'srcId', 'gtin', 'name', 'brand', 'maker', 'unit', 'n', 'portions', 'q', 'asOf', 'lic', 'dup', 'nRaw', 'refRaw'];
+  /* Bezugsbasis: 'g' (je 100 g), 'ml' (je 100 ml) oder null (unbekannt). Unbekannt wird NIE in g oder ml umgedeutet. */
+  const unitOf = u => u === 'g' || u === 'ml' ? u : null;
   /* Qualitätsstufen (q.s). n enthält nur automatisch übernehmbare Werte; nRaw die Quellwerte zur Ansicht.
      ok = geprüft · unchecked = Bezugsbasis geklärt, Prüfung offen · basis_unclear = Bezugsbasis ungeklärt (n ganz null)
      conflict = widersprüchliche Werte (betroffene Werte in n null) · withdrawn = zurückgezogen (nicht suchbar) */
@@ -20,7 +22,7 @@
   const missingOf = n => (n || []).slice(0, 7).filter(v => v == null).length;
   function summaryOf(r) {
     const n = r.n || [];
-    return [r.id, r.src, r.srcId, r.name, r.brand || '', r.unit === 'ml' ? 'ml' : 'g', n[0] ?? null, n[1] ?? null, n[4] ?? null, (r.q && r.q.s) || '', missingOf(n), r.dup || '', r.gtin || null];
+    return [r.id, r.src, r.srcId, r.name, r.brand || '', unitOf(r.unit), n[0] ?? null, n[1] ?? null, n[4] ?? null, (r.q && r.q.s) || '', missingOf(n), r.dup || '', r.gtin || null];
   }
 
   /* Dieselbe Normalisierung wie norm() in nutrition.js. Der Export muss sie exakt nachbilden (Prüfwerte in tests/data/fooddb-vectors.json). */
@@ -83,15 +85,15 @@
     const id = appId(r);
     const n = Array.from({ length: 8 }, (_, i) => { const v = (r.n || [])[i]; return v == null || !Number.isFinite(v) ? null : v; });
     return { id, name: r.name, brand: r.brand || '', maker: r.maker || '', ean: r.gtin ? String(r.srcId && r.src === 'off' ? r.srcId : r.gtin) : '',
-      n, unit: r.unit === 'ml' ? 'ml' : 'g', portions: Array.isArray(r.portions) ? r.portions.map(p => ({ n: p[0] ?? p.n, g: p[1] ?? p.g })) : [],
+      n, unit: unitOf(r.unit), portions: Array.isArray(r.portions) ? r.portions.map(p => ({ n: p[0] ?? p.n, g: p[1] ?? p.g })) : [],
       src: r.src, asOf: r.asOf || null, catalog: { id: r.id, gtin: r.gtin || null, q: r.q || {}, lic: r.lic || '', dup: r.dup || '',
-        raw: Array.isArray(r.nRaw) ? r.nRaw.map(v => v == null || !Number.isFinite(v) ? null : v) : null } };
+        raw: Array.isArray(r.nRaw) ? r.nRaw.map(v => v == null || !Number.isFinite(v) ? null : v) : null, refRaw: r.refRaw || '' } };
   }
 
   /* Trefferzeile → vorläufiges Lebensmittel (light). Vor dem Eintragen mit db.full() den vollständigen Datensatz laden. */
   function fromSummary(row, rank) {
     const r = Object.fromEntries(SUM_COLS.map((c, i) => [c, row[i]]));
-    return { id: appId(r), name: r.name, brand: r.brand, maker: '', ean: r.src === 'off' ? String(r.srcId) : r.gtin || '', unit: r.unit,
+    return { id: appId(r), name: r.name, brand: r.brand, maker: '', ean: r.src === 'off' ? String(r.srcId) : r.gtin || '', unit: unitOf(r.unit),
       n: [r.kcal, r.p, null, null, r.sugar, null, null, null], portions: [], src: r.src, light: true, rank,
       catalog: { id: r.id, gtin: r.gtin, q: { s: r.qs }, miss: r.miss, dup: r.dup } };
   }
@@ -105,8 +107,23 @@
     if (q.s !== 'ok') return 'ungeprüft' + (missing ? ' · ' + missing + ' fehlen' : '');
     return missing ? missing + ' fehlen' : null;
   }
-  /* Darf der Eintrag die Werte ohne Rückfrage übernehmen? Sonst Mengenseite mit Werte-Prüfung öffnen (Quellwerte nRaw als Vorschlag). */
-  const needsReview = f => { const s = f.catalog && f.catalog.q && f.catalog.q.s; return s === 'basis_unclear' || s === 'conflict' || f.n[0] == null; };
+  /* Darf die App die Werte ohne Rückfrage übernehmen? Nein bei unbekannter Bezugsbasis, Widerspruch, fehlenden kcal
+     und bei Trefferzeilen (light), die erst mit full() vollständig geladen werden. */
+  const needsReview = f => { const s = f.catalog && f.catalog.q && f.catalog.q.s;
+    return !!f.light || unitOf(f.unit) == null || s === 'basis_unclear' || s === 'conflict' || s === 'withdrawn' || f.n[0] == null; };
+  /* Einziger Weg zur Übernahme eines prüfpflichtigen Lebensmittels: Bezugsbasis ausdrücklich geklärt (g oder ml),
+     8 Werte ausdrücklich bestätigt (null = unbekannt), confirmed === true. Quellwerte (nRaw) werden nie selbsttätig kopiert. */
+  function confirm(f, { unit, n, confirmed } = {}) {
+    if (f.light) throw new Error('Erst den vollständigen Datensatz laden.');
+    if (confirmed !== true) throw new Error('Werte nicht bestätigt.');
+    if (unitOf(unit) == null) throw new Error('Bezugsbasis (je 100 g oder je 100 ml) nicht geklärt.');
+    if (!Array.isArray(n) || n.length !== 8 || n.some((v, i) => v !== null && !(Number.isFinite(v) && v >= 0 && v <= (i ? 100 : 1000))) || n[0] == null)
+      throw new Error('Nährwerte unvollständig oder unplausibel.');
+    if (n[3] != null && n[4] != null && n[4] > n[3] + 1e-8) throw new Error('Zucker größer als Kohlenhydrate.');
+    return { ...f, unit, n: n.slice(), catalog: { ...f.catalog, confirmed: { unit, at: new Date().toISOString() } } };
+  }
+  /* Übernehmbar ist ein Lebensmittel, wenn es keine Prüfung braucht oder ausdrücklich bestätigt wurde. */
+  const usable = f => !!f && (!needsReview(f) || (!!(f.catalog && f.catalog.confirmed) && unitOf(f.unit) != null && f.n[0] != null));
 
   /* Ein Treffer je Produkt: gleiche ID, gleiche GTIN oder gleiche Dublettengruppe (dup) werden zusammengefasst.
      Reihenfolge der Listen = Vorrang (eigene vor BLS vor Katalog). */
@@ -229,6 +246,6 @@
     };
   }
 
-  const api = { FORMAT, FORMAT_VERSION, COLS, SUM_COLS, summaryOf, fromSummary, MIN_PREFIX, norm, tokens, gtin14, gtinBucket, termShard, undelta, union, intersect, bytesToJson, toFood, qualityNote, needsReview, STATUS, dedupe, create, dropboxReader, cacheStore };
+  const api = { FORMAT, FORMAT_VERSION, COLS, SUM_COLS, summaryOf, fromSummary, MIN_PREFIX, norm, tokens, gtin14, gtinBucket, termShard, undelta, union, intersect, bytesToJson, toFood, qualityNote, needsReview, confirm, usable, unitOf, STATUS, dedupe, create, dropboxReader, cacheStore };
   if (typeof module !== 'undefined') module.exports = api; else root.FoodDB = api;
 })(typeof self !== 'undefined' ? self : this);
