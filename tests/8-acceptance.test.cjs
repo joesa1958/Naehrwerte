@@ -3,10 +3,10 @@ run('Sicherungsdatei und Bildschirmbreiten',async({p,go,ev,check,ready,state,add
  await p.waitForFunction(()=>Object.hasOwn(healthWarning,'beta'));
  await go('einstellungen');
  const secret='synthetische Pruefung';
- async function password(n){
+ async function password(n,value=secret){
   const fields=p.locator('dialog[open] input');
   await fields.nth(n-1).waitFor();
-  for(let i=0;i<n;i++)await fields.nth(i).fill(secret);
+  for(let i=0;i<n;i++)await fields.nth(i).fill(value);
   await p.locator('dialog[open] button[value=ok]').click();
   await p.waitForFunction(count=>document.querySelectorAll('dialog[open] input').length!==count,n);
  }
@@ -21,6 +21,16 @@ run('Sicherungsdatei und Bildschirmbreiten',async({p,go,ev,check,ready,state,add
  check('Geänderter Stand',modified!==original);
  const alerts=[];
  p.on('dialog',async d=>{if(d.type()==='alert')alerts.push(d.message());await d.accept()});
+ const invalid=JSON.parse(body);
+ invalid.data=(invalid.data[0]==='A'?'B':'A')+invalid.data.slice(1);
+ for(const [json,pw] of [[body,'anderes Testpasswort'],[JSON.stringify(invalid),secret]]){
+  const alert=p.waitForEvent('dialog',d=>d.type()==='alert');
+  await p.locator('#restoreInput').setInputFiles({name:'Test.json',mimeType:'application/json',buffer:Buffer.from(json)});
+  await password(1,pw);
+  await alert;
+  check('Fehlversuch ohne Schreibzugriff',state.rev===before&&await ev(()=>JSON.stringify(view))===modified);
+ }
+ alerts.length=0;
  const second=p.waitForEvent('download',{timeout:15000});
  await p.locator('#restoreInput').setInputFiles({name:'Test.json',mimeType:'application/json',buffer:Buffer.from(body)});
  await password(1);await password(2);

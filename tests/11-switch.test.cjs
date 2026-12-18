@@ -18,6 +18,8 @@ require('./browser.cjs')('Programmwechsel',async({state,p,ev,ready,check,add,ent
  const day='2024-01-17',book=(id)=>ev(async op=>{commit(op);clearTimeout(syncTimer);await sync()},add(id,'alpha',day));
  await ev(()=>localStorage.removeItem(LS+'journal'));
  state.doc.extra={sample:'unknown',zero:0,nullable:null};
+ const properties=doc=>JSON.stringify([doc.people,doc.foods,doc.ingMap,doc.weight,doc.pause]);
+ const originalFields=properties(state.doc);
  await old();state.offline=true;
  await book('offline');
  check('Original V57.3 offen',await ev(()=>lsGet('pending').length),1);
@@ -29,6 +31,7 @@ require('./browser.cjs')('Programmwechsel',async({state,p,ev,ready,check,add,ent
  check('Unterbrechung überstanden',await ev(()=>lsGet('journal').pending[0].e.id),'offline');
  state.offline=false;await ev(()=>sync());
  check('Unabhängige Buchungen zusammen',state.doc.log.alpha[day].map(x=>x.id),['remote','offline']);
+ check('Profile, eigene Lebensmittel, Gewicht, Zuordnungen und Pausen erhalten',properties(state.doc),originalFields);
  check('Fremdfelder erhalten',state.doc.extra,{sample:'unknown',zero:0,nullable:null});
  check('Profil B unverändert',JSON.stringify(state.doc.log.beta),beta);
  await book('modern');

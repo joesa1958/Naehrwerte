@@ -374,7 +374,9 @@ let writer=false, startupError='', selected=lsGet('who',''), memoryOnly=false;
 const who=()=>selected;
 function chooseProfile(id){
   if(!person(id))return;
-  selected=id; lsSet('who',id);scheduleStatus();
+  lsSet('who',id);
+  if(lsGet('who','')!==id){toast('Profilwechsel konnte nicht gespeichert werden.');return false;}
+  selected=id; scheduleStatus();
   combo=null; rz=null; searchText=''; addGrp=null; delAsk=false; dayDelAsk=false;
 }
 const store={base:emptyDoc(),rev:null,pending:[],owner:null,lastSync:0,status:'idle',error:''};
@@ -1547,7 +1549,7 @@ function profPreview() {
 }
 function vEdit() {
   const p = person(), pr = p.profile, g = goalsOf(p), c = p.custom || {}, h = healthOf(p.id);
-  const goalField = (k, lb) => `<div><label for="g${k}">${lb}</label><input id="g${k}" name="c_${k}" inputmode="decimal" value="${c[k] ? esc(fmtG(c[k])) : ''}" placeholder="${esc(k === 'fluid' ? fmtG(g.auto[k]) : fmtK(g.auto[k] ?? g[k]))}"></div>`;
+  const goalField = (k, lb) => `<div><label for="g${k}">${lb}</label><input id="g${k}" name="c_${k}" inputmode="decimal" value="${c[k] ? esc(editNumber(c[k])) : ''}" placeholder="${esc(k === 'fluid' ? fmtG(g.auto[k]) : fmtK(g.auto[k] ?? g[k]))}"></div>`;
   return `<div class="screen">
     ${miniBar(dkey())}
     <header class="top">${topBar('#/')}<h1>Bearbeiten</h1></header>
@@ -1558,10 +1560,10 @@ function vEdit() {
       <section class="group"><div class="grouphead"><span class="grouptitle">Profil von ${esc(p.name)}</span></div>
         <div class="card">
           <div class="field"><label>Geschlecht</label><div class="seg" style="padding:0">${[['m', 'Mann'], ['w', 'Frau']].map(([v, l]) => `<button type="button" class="${pr.sex === v ? 'on' : ''}" data-act="pset" data-k="sex" data-v="${v}">${l}</button>`).join('')}</div><input type="hidden" name="sex" value="${pr.sex}"></div>
-          <div class="field three"><div><label for="pb">Geburtsjahr</label><input id="pb" name="born" inputmode="numeric" value="${esc(pr.born)}"></div><div><label for="pc">Größe cm</label><input id="pc" name="cm" inputmode="numeric" value="${esc(pr.cm)}"></div><div><label for="pk">Gewicht kg</label><input id="pk" name="kg" inputmode="decimal" value="${esc(fmtG(g.kg))}"></div></div>
+          <div class="field three"><div><label for="pb">Geburtsjahr</label><input id="pb" name="born" inputmode="numeric" value="${esc(pr.born)}"></div><div><label for="pc">Größe cm</label><input id="pc" name="cm" inputmode="numeric" value="${esc(pr.cm)}"></div><div><label for="pk">Gewicht kg</label><input id="pk" name="kg" inputmode="decimal" value="${esc(editNumber(g.kg))}"></div></div>
           ${h && h.weightKg ? `<p class="hint" style="padding:0 14px 8px">Gewicht kommt aus Apple Health (${esc(fmtG(num(h.weightKg)))} kg${h.weightDate ? ', ' + esc(dayShort(h.weightDate)) : ''}).</p>` : ''}
           <div class="field"><label>Aktivität (PAL)</label><div class="seg4">${PALS.map(([v, l]) => `<button type="button" class="${num(pr.pal) === v ? 'on' : ''}" data-act="pset" data-k="pal" data-v="${v}">${String(v).replace('.', ',')}<small>${l}</small></button>`).join('')}</div><input type="hidden" name="pal" value="${pr.pal}"></div>
-          <div class="field three"><div><label for="pd">Unterdeckung %</label><input id="pd" name="deficit" inputmode="numeric" value="${esc(pr.deficit)}"></div><div><label for="pt">Zielgewicht kg</label><input id="pt" name="targetKg" inputmode="decimal" value="${num(pr.targetKg) ? esc(fmtG(num(pr.targetKg))) : ''}"></div><div></div></div>
+          <div class="field three"><div><label for="pd">Unterdeckung %</label><input id="pd" name="deficit" inputmode="numeric" value="${esc(pr.deficit)}"></div><div><label for="pt">Zielgewicht kg</label><input id="pt" name="targetKg" inputmode="decimal" value="${num(pr.targetKg) ? esc(editNumber(pr.targetKg)) : ''}"></div><div></div></div>
           <div id="goalbox">${goalBox(p)}</div>
         </div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Sollwerte</span></div>
@@ -2520,7 +2522,7 @@ document.addEventListener('click', async e => {
     case 'logout': logout(); break;
     case 'who': analysePick={context:'',key:''}; labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; chooseProfile(id); render(); break;
     case 'font': lsSet('font.' + who(), +b.dataset.z); render(); break;
-    case 'whoNext': { analysePick={context:'',key:''}; labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; chooseProfile(nx.id); render(); toast(`Jetzt: ${nx.name}`); break; }
+    case 'whoNext': { analysePick={context:'',key:''}; labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; const ps = view.people, i = ps.findIndex(p => p.id === who()), nx = ps[(i + 1) % ps.length]; if(chooseProfile(nx.id)===false)break; render(); toast(`Jetzt: ${nx.name}`); break; }
     case 'tab': lsSet('tab', id); refreshResults(); break;
     case 'recipeSearchRetry': startRecipeSearch(); refreshResults(); break;
     case 'historySearchAdd':
@@ -2789,9 +2791,20 @@ document.addEventListener('submit', async e => {
   if (a === 'search') { const i = f.querySelector('input'); if (i) i.blur(); return; }
   if (a === 'ean') { const v = f.querySelector('input').value.trim(); if (!gtin(v)) { toast('Bitte die Nummer unter dem Strichcode eintippen'); return; } stopScan(); lookupEan(v); return; }
   if (a === 'profile') {
-    const v = readForm(f), p = person(), kg = Math.round(num(v.kg) * 10) / 10;
-    if (num(v.born)>new Date().getFullYear() || !(kg > 30 && kg < 300) || !(num(v.cm) > 100) || !(num(v.born) > 1900)) { toast('Bitte Geburtsjahr, Größe und Gewicht prüfen'); return; }
-    const custom = {}; ['kcal', 'p', 'f', 'c', 'sugar', 'fiber', 'salt', 'fluid'].forEach(k => { const x = num(v['c_' + k]); if (x > 0) custom[k] = x; });
+    const v = readForm(f), p = person(), kg = decimal(v.kg);
+    const born=decimal(v.born), height=decimal(v.cm), deficit=decimal(v.deficit), target=decimal(v.targetKg);
+    if(!Number.isInteger(born)||born<=1900||born>new Date().getFullYear()||
+       !(kg>30&&kg<300)||!(height>100)||!Number.isFinite(deficit)||deficit>40||Number.isNaN(target)){
+      toast('Bitte Geburtsjahr, Größe, Gewicht, Zielgewicht und Unterdeckung prüfen'); return;
+    }
+    const custom = { ...p.custom };
+    for (const k of ANALYSE_ORDER) {
+      const field = v['c_' + k].trim();
+      if (!field) { delete custom[k]; continue; }
+      const value = decimal(field);
+      if (!Number.isFinite(value) || value <= 0) { toast('Individuelles Ziel prüfen oder das Feld für Automatik leeren'); return; }
+      custom[k] = value;
+    }
     const amp = [0, 1, 2, 3].map(i => Math.round(num(v['amp' + i])));
     if (!amp.every((x, i) => x > 0 && (i === 0 || x > amp[i - 1]))) { toast('Ampel-Grenzen bitte aufsteigend eintragen, z. B. 80, 90, 100, 115'); return; }
     const drinks = String(v.drinks || '').split(/[,; ]+/).map(x => Math.round(num(x))).filter(x => x >= 20 && x <= 2000).slice(0, 8);

@@ -31,7 +31,7 @@ module.exports=function build(dest){
  const html=read('index.html').replace(/<link rel="(manifest|apple-touch-icon|icon)".*?>/g,'')
  .replace('<title>GutEssen</title>',`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
  <title>GutEssen Test</title><link rel="icon" href="logo.svg">`)
- .replace('<body>',`<body><aside style="background:#163e38;color:white;padding:calc(7px + env(safe-area-inset-top)) 12px 8px;font:13px system-ui;text-align:center"><b>V58 · TEST</b> · Nur Beispieldaten verwenden<br>Alles bleibt hier auf diesem Gerät. <button id="restart" style="color:white;text-decoration:underline">Test zurücksetzen</button></aside><script src="test.js"></script>`);
+ .replace('<body>',`<body><aside class="noprint" style="background:#163e38;color:white;padding:calc(7px + env(safe-area-inset-top)) 12px 8px;font:13px system-ui;text-align:center"><b>V58 · TEST</b> · Nur Beispieldaten verwenden<br>Alles bleibt hier auf diesem Gerät. <button id="restart" style="color:white;text-decoration:underline">Test zurücksetzen</button></aside><script src="test.js"></script>`);
  write('index.html',html);
 };
 if(require.main===module)module.exports(process.argv[2]);

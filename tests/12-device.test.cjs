@@ -17,6 +17,9 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),asse
  const ready=()=>page.waitForFunction(()=>typeof writer!=='undefined'&&writer&&store.status==='ok'&&!syncing&&Object.hasOwn(healthWarning,'beta'));
  await page.goto('https://test.invalid/');await ready();
  check('Hinweis',await page.evaluate(()=>{const banner=document.querySelector('body > aside');return banner.offsetHeight>0&&banner.innerText.includes('V58 · TEST')}));
+ await page.emulateMedia({media:'print'});
+ check('Testbanner im Druck ausgeblendet',await page.evaluate(()=>getComputedStyle(document.querySelector('body > aside')).display==='none'));
+ await page.emulateMedia({media:'screen'});
  check('Zwei Profile',await page.evaluate(()=>view.people.map(p=>p.name).join()==='Test A,Test B'&&who()==='alpha'));
  await page.locator('[data-act=whoNext]').first().click();
  check('Test B',await page.evaluate(()=>who()==='beta'&&dayVals(dkey()).kcal===250&&dayVals(dkey()).missing.sugar));
