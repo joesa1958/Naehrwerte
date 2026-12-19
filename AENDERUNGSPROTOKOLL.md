@@ -1,3 +1,9 @@
+## 19.12.2026 · V63 Fehlerbehebung „Auf neuen Stand prüfen“
+
+Die manuelle Prüfung zeigt jetzt Beginn („Prüfe auf neuen Stand …“, Taste gesperrt), Ergebnis (gleicher oder neuer Stand mit Uhrzeit) und Fehler (Grund, alter Stand bleibt). Ursache in V62: Prüfung lief, aber ohne sichtbare Änderung; Fehler wurden nicht angezeigt. Aus-/Einschalten mit kurzer Bestätigung, eine laufende Prüfung kann den Schalter nicht mehr überschreiben. Test 23 ist neu (17 Prüfungen). Datenformat unverändert.
+
+---
+
 ## 19.12.2026 · V62 „Wie gestern“ mit Auswahl
 
 Die Taste „Wie gestern“ öffnet in der Mahlzeit eine Auswahl der Vortagseinträge (Name, Menge, Einheit, kcal, alle vorausgewählt, Alle auswählen/abwählen, Anzahl und kcal-Summe, Übernehmen/Abbrechen). Übernommen werden vollständige Kopien als neue Einträge mit beim Öffnen festgelegten Kennungen. Test 22 ist neu (25 Prüfungen). Datenformat unverändert.

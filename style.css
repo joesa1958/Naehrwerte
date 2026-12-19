@@ -421,3 +421,8 @@ button.star { font-size: 26px; color: #C29200; }
 .likeyrow input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
 .likeysum { padding: 10px 0; font-size: 14px; color: var(--muted); border-top: 1px solid var(--line2); }
 .likey .btnrow .primary { flex: 2; }
+/* V63: Rückmeldung „Auf neuen Stand prüfen“ */
+.katcheck { margin: 0 14px 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 14px; }
+.katcheck.new, .katcheck.same { border-color: var(--accent); background: var(--accent-soft); }
+.katcheck.error { border-color: var(--danger); color: var(--danger); }
+.btnrow button:disabled { opacity: .6; }

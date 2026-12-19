@@ -15,19 +15,39 @@ const KAT_KEY = 'naehrwerte.katalog', KAT_BASE = '/gutessen-daten/', KAT_TEST_BA
 })();
 function katMode() { try { const v = localStorage.getItem(KAT_KEY); return v === 'aus' ? 'aus' : v === KAT_TEST_BASE ? 'test' : 'an'; } catch (e) { return 'an'; } }
 /* katState: '' = noch nicht geprüft, 'opening', 'ready', 'unavailable' (kein Bestand erreichbar → App wie V58). */
-let katState = '', katOpened = 0;
+let katState = '', katOpened = 0, katOpening = null, katGen = 0;
+/* V63: Rückmeldung der manuellen Prüfung („Auf neuen Stand prüfen“): phase 'run' | 'same' | 'new' | 'error', text, at. */
+let katManual = null;
 function katalogAktiv() {
   if (katMode() === 'aus' || typeof FoodDB === 'undefined') return false;
   if (typeof connected === 'function' && !connected()) return false;
   if (!katState) katStart();
   return katState !== 'unavailable';
 }
-/* Zeiger lesen (beim ersten Bedarf, nach Rückkehr in die App spätestens stündlich). Neue Ausgaben werden so automatisch erkannt. */
+/* Zeiger lesen (beim ersten Bedarf, nach Rückkehr in die App spätestens stündlich). Neue Ausgaben werden so automatisch erkannt.
+   Gibt die laufende Prüfung als Promise zurück. katGen verhindert, dass eine Prüfung nach Aus-/Einschalten noch den Zustand setzt. */
 function katStart() {
-  if (katState === 'opening') return;
-  const before = katState; katState = before === 'ready' ? 'ready' : 'opening';
-  katClient().open().then(() => { katState = 'ready'; }, () => { katState = 'unavailable'; })
-    .finally(() => { katOpened = Date.now(); if (katState !== before || route().v === 'settings') katRefresh(); });
+  if (katOpening) return katOpening;
+  const before = katState, gen = katGen; katState = before === 'ready' ? 'ready' : 'opening';
+  return katOpening = katClient().open().then(() => { if (gen === katGen) katState = 'ready'; }, () => { if (gen === katGen) katState = 'unavailable'; })
+    .finally(() => { if (gen !== katGen) return; katOpening = null; katOpened = Date.now(); if (katState !== before || route().v === 'settings') katRefresh(); });
+}
+/* V63: Manuelle Prüfung mit sichtbarem Beginn, Ergebnis und Fehler. Doppeltes Tippen startet keine zweite Prüfung. */
+async function katCheckNow() {
+  if (katManual && katManual.phase === 'run') return;
+  const gen = katGen, prev = katDb && katDb.manifest ? katDb.manifest.release : null;
+  katManual = { phase: 'run', text: 'Prüfe auf neuen Stand …' };
+  if (route().v === 'settings') render();
+  await katStart();
+  if (gen !== katGen) return; // inzwischen aus- oder eingeschaltet
+  const db = katDb, m = db && db.manifest, err = db && db.lastError, at = Date.now();
+  const why = err ? String(err.message || err).replace(/[.\s]+$/, '') : 'Lebensmittelbestand nicht erreichbar';
+  if (katState !== 'ready' || !m) katManual = { phase: 'error', at, text: `Prüfung fehlgeschlagen: ${why}. Die Suche nutzt Open Food Facts online.` };
+  else if (err) katManual = { phase: 'error', at, text: `Prüfung fehlgeschlagen: ${why}. Weiter gilt Stand ${m.release}.` };
+  else if (!prev || m.release !== prev) { katManual = { phase: 'new', at, text: prev ? `Neuer Stand ${m.release} übernommen (vorher ${prev}).` : `Stand ${m.release} geladen.` }; katRes = null; }
+  else katManual = { phase: 'same', at, text: `Kein neuer Stand. ${m.release} ist aktuell.` };
+  if (typeof toast === 'function') toast(katManual.phase === 'error' ? 'Prüfung fehlgeschlagen' : katManual.phase === 'new' ? 'Neuer Stand übernommen' : 'Lebensmittelbestand ist aktuell');
+  if (route().v === 'settings') render();
 }
 function katRefresh() {
   try { if (route().v === 'add' && searchText.trim()) { katRes = null; refreshResults(); } else if (route().v === 'settings') render(); } catch (e) {}
@@ -153,12 +173,15 @@ function katalogSettings() {
     : katState === 'opening' || !katState ? 'Wird geprüft …'
     : katState === 'unavailable' || !m ? `Nicht erreichbar${db && db.lastError ? ': ' + esc(db.lastError.message) : ''}. Die Suche nutzt Open Food Facts online.`
     : `<b>Stand ${esc(m.release)}</b> · ${Number(c.records || 0).toLocaleString('de-DE')} Lebensmittel${c.gtins ? ' · ' + Number(c.gtins).toLocaleString('de-DE') + ' Strichcodes' : ''}`
-      + `${db.offline ? ' · ohne Verbindung, aus dem Gerätespeicher' : when ? ' · zuletzt geprüft ' + esc(when) : ''}${mode === 'test' ? ' · TESTBESTAND' : ''}`;
+      + `${db.offline ? ' · ohne Verbindung, aus dem Gerätespeicher' : when ? ' · zuletzt geprüft ' + esc(when) : ''}${db.lastError && !db.offline ? ' · letzte Prüfung fehlgeschlagen' : ''}${mode === 'test' ? ' · TESTBESTAND' : ''}`;
+  const km = mode !== 'aus' && katManual, run = km && km.phase === 'run';
+  const kmTime = km && km.at ? new Date(km.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' · ' : '';
+  const kmLine = km ? `<div class="para katcheck ${km.phase}" role="status" aria-live="polite">${run ? '<span class="spinner"></span>' : ''}${esc(kmTime + km.text)}</div>` : '<div class="para katcheck" role="status" aria-live="polite" hidden></div>';
   return `<section class="group"><div class="grouphead"><span class="grouptitle">Lebensmittelbestand</span></div>
-    <div class="card"><div class="para">${state}</div>
+    <div class="card"><div class="para">${state}</div>${kmLine}
       <div class="para" style="padding-top:0">Aus GutEssen Data, in eurer Dropbox unter <b>Apps › Wohnmobil-Checkliste › gutessen-daten</b>. Nur lesend. Eigene Lebensmittel und Korrekturen bleiben in naehrwerte.json und gehen immer vor.</div>
       <div class="btnrow">${mode === 'aus' ? '<button class="secondary" data-act="katOn">Einschalten</button>'
-        : `<button class="secondary" data-act="katCheck">Auf neuen Stand prüfen</button><button class="secondary" data-act="katOff">Ausschalten</button>`}</div></div></section>`;
+        : `<button class="secondary" data-act="katCheck"${run ? ' disabled' : ''}>${run ? 'Wird geprüft …' : 'Auf neuen Stand prüfen'}</button><button class="secondary" data-act="katOff">Ausschalten</button>`}</div></div></section>`;
 }
 const KAT_N = ['kcal', 'Eiweiß g', 'Fett g', 'Kohlenhydrate g', 'davon Zucker g', 'Ballaststoffe g', 'Salz g', 'Wasser g'];
 const KAT_REASON = { basis_unclear: 'Bei diesem Produkt ist nicht belegt, ob sich die Werte auf 100 g oder 100 ml beziehen.', conflict: 'Die Quelle enthält widersprüchliche Angaben.' };
@@ -259,9 +282,11 @@ document.addEventListener('click', async e => {
   const r = route();
   if (b.dataset.act === 'katOn' || b.dataset.act === 'katOff') {
     try { if (b.dataset.act === 'katOff') localStorage.setItem(KAT_KEY, 'aus'); else localStorage.removeItem(KAT_KEY); } catch (err) {}
-    katDb = null; katState = ''; katRes = null; render(); return;
+    katGen++; katOpening = null; katManual = null; katDb = null; katState = ''; katRes = null; render();
+    if (typeof toast === 'function') toast(b.dataset.act === 'katOff' ? 'Lebensmittelbestand ausgeschaltet' : 'Lebensmittelbestand eingeschaltet');
+    return;
   }
-  if (b.dataset.act === 'katCheck') { katStart(); render(); return; }
+  if (b.dataset.act === 'katCheck') { katCheckNow(); return; }
   if (b.dataset.act === 'katPick') { const f = katShown.get(b.dataset.k); if (f) await katOpen(f, r.d, r.ml); } // genau der angezeigte Treffer
   if (b.dataset.act === 'katUnit' && katReview) {
     katReview.unit = b.dataset.u;

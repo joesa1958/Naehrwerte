@@ -1,3 +1,9 @@
+## Stand am 19.12.2026, spätnachts
+
+**V63 ist produktiv** (Freigabe der Projektleitung 19.12.2026 nach Gerätetest). Fehlerbehebung: „Auf neuen Stand prüfen“ zeigt Beginn, Ergebnis und Fehler; Aus-/Einschalten mit Bestätigung. Datenformat unverändert. Bericht: [PRUEFBERICHT_V63.md](PRUEFBERICHT_V63.md). Rückweg: Zweig `referenz-v62-ebd4bc3` (V62), Ablauf in PRUEFBERICHT_V63.md Abschnitt 4.
+
+---
+
 ## Stand am 19.12.2026, nachts
 
 **V62 ist produktiv** (Freigabe der Projektleitung 19.12.2026 nach erfolgreichem Gerätetest). Neu: „Wie gestern“ öffnet eine Auswahl der Vortagseinträge mit Bestätigung. Datenformat unverändert. Bericht: [PRUEFBERICHT_V62.md](PRUEFBERICHT_V62.md). Rückweg: Zweig `referenz-v61-a2ded46` (V61), Ablauf in PRUEFBERICHT_V62.md Abschnitt 4.
