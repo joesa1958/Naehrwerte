@@ -1,3 +1,9 @@
+## 19.12.2026 · V65 Einheitliche Darstellung
+
+Unvollständig-Hinweise und Sternchen entfallen in allen Ansichten (zentral in nutrientText/incomplete). Teilwerte zeigen die bekannte Summe, Unbekanntes bleibt „–“. Warnung „Kalorien unvollständig“ bleibt. Analyse › Flüssigkeit zeigt den Balken mit bekannten Anteilen. Rechnung, Farben, Quellenanzeige unverändert.
+
+---
+
 ## 19.12.2026 · V64 Kompaktere Tagesübersicht
 
 In der Tageskarte entfallen der Hinweis „Unvollständig … – unbekannt · * nur bekannte Anteile“ und alle Sternchen (auch Flüssigkeitsbilanz). Teilwerte zeigen die bekannte Summe, ganz Unbekanntes bleibt „–“. Farben, Rechnung und Kennzeichnung in allen Detailansichten unverändert. Test 24 neu (9 Prüfungen).

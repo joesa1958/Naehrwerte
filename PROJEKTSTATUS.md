@@ -1,3 +1,9 @@
+## Stand am 19.12.2026, spätnachts (V65)
+
+**V65 ist produktiv** (Vorabfreigabe der Projektleitung 19.12.2026). Alle Ansichten ohne Unvollständig-Hinweise und Sternchen, Kalorienwarnung bleibt. Bericht: [PRUEFBERICHT_V65.md](PRUEFBERICHT_V65.md). Rückweg: Zweig `referenz-v64-108d413` (V64).
+
+---
+
 ## Stand am 19.12.2026, spätnachts (V64)
 
 **V64 ist produktiv** (Freigabe der Projektleitung 19.12.2026). Tagesübersicht ohne Unvollständig-Hinweis und Sternchen, sonst unverändert. Bericht: [PRUEFBERICHT_V64.md](PRUEFBERICHT_V64.md). Rückweg: Zweig `referenz-v63-5dbb973` (V63).

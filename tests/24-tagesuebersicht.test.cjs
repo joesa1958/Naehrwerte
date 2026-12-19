@@ -20,7 +20,7 @@ require('./browser.cjs')('Tagesübersicht kompakt',async({p,go,ev,check,entry,st
  check('Flüssigkeitsbilanz ohne Sternchen, bekannte Anteile als Zahl',r.water,'0,3 l getrunken + 0,08 l aus Essen = 0,38 / '+r.water.split(' / ')[1]);
  check('Fehlende Werte bleiben intern fehlend',[r.missing.sugar,r.known.sugar,r.missing.fluid,r.known.fluid],[true,true,true,true]);
  check('Balkenfarben wie bisher (fehlend grau)',r.colors,r.expectColors);
- check('Detailansicht behält Kennzeichnung',[r.analyse,r.star],[true,'4*']);
+ check('V65: auch Analyse ohne Hinweis und Sternchen',[r.analyse,r.star],[false,'4']);
  // Ganz unbekannt: „–“, nie 0
  const u=await ev(d=>{const e={id:'u',meal:'mittag',name:'Probe leer',unit:'g',g:100,n:[50,null,null,null,null,null,null,null]};view.log.alpha={[d]:[e]};const box=document.createElement('div');box.innerHTML=homeCard(d);return [box.querySelector('.hwater').textContent.includes('+ – l aus Essen = –'),[...box.querySelectorAll('.hrow')].find(x=>x.getAttribute('aria-label').startsWith('davon Zucker')).getAttribute('aria-label').startsWith('davon Zucker – von')]},d);
  check('Ganz unbekannt bleibt „–“',u,[true,true]);
@@ -28,6 +28,6 @@ require('./browser.cjs')('Tagesübersicht kompakt',async({p,go,ev,check,entry,st
  await go('tag/'+d);
  await ev(d=>{view.log.alpha={[d]:[{id:'a',meal:'mittag',name:'Probe',unit:'g',g:100,n:[100,null,0,10,null,null,null,null]}]};render()},d);
  const hNow=await p.locator('.homecard').evaluate(x=>x.getBoundingClientRect().height);
- const hOld=await p.locator('.homecard').evaluate(x=>{x.querySelector('.hwater').insertAdjacentHTML('beforebegin',incomplete(dayVals(route().d)));return x.getBoundingClientRect().height});
+ const hOld=await p.locator('.homecard').evaluate(x=>{x.querySelector('.hwater').insertAdjacentHTML('beforebegin','<span class="incomplete">Unvollständig · Eiweiß, Zucker, Ballaststoffe, Salz, Flüssigkeit<br>– unbekannt · * nur bekannte Anteile</span>');return x.getBoundingClientRect().height});
  check('Übersicht kompakter',hNow<hOld-10,true);
 }).catch(e=>{console.error(e);process.exitCode=1});

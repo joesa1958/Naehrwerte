@@ -12,14 +12,14 @@ function coverage(values){
   }
   return {missing,known};
 }
+/* V65: einheitlich ohne Sternchen. Teilwerte zeigen die bekannte Summe, ganz Unbekanntes bleibt „–“ (nie 0). */
 function nutrientText(v,k,format){
   if(!v.missing?.[k])return format(v[k]);
-  return v.known?.[k]?format(v[k])+'*':'–';
+  return v.known?.[k]?format(v[k]):'–';
 }
+/* V65: Hinweis nur noch bei unvollständigen Kalorien (Warnung bleibt); sonstige Unvollständig-Hinweise entfallen. Rechnung unverändert. */
 function incomplete(v){
-  const labels={kcal:'Kalorien',p:'Eiweiß',f:'Fett',c:'KH',sugar:'Zucker',fiber:'Ballaststoffe',salt:'Salz',fluid:'Flüssigkeit'};
-  const names=Object.keys(labels).filter(k=>v.missing?.[k]).map(k=>labels[k]);
-  return names.length?'<span class="incomplete">Unvollständig · '+names.join(', ')+'<br>– unbekannt · * nur bekannte Anteile</span>':'';
+  return v.missing?.kcal?'<span class="incomplete">Kalorien unvollständig</span>':'';
 }
 /* Werte eines Eintrags als Objekt mit kcal, p, f, c, sugar, fiber, salt, fluid (l), drink (ml) */
 function entryVals(e) {

@@ -11,6 +11,11 @@ require('./browser.cjs')('Fehlende Werte',async({ev,check,entry})=>{
   const mixed=dayVals(d);
   return [...result,nutrientText(mixed,'sugar',fmtK), ...[homeCard(d),vAnalyse(d),vHistory(d),vReport('2024-06'),vProtocol(d,d),previewRowsVals(d,entryVals(a)),fullNutGrid(mixed)].map(h=>h.includes('Unvollständig')&&h.includes('Zucker')),vProtocol(d,d).includes('<td>–</td>'),vReport('2024-06').includes('4*'),nutrientSourceHtml([a],d,'sugar',0,50).includes('>–</b>')];
  },{d,a,b});
- const expected=['–','0',false,null,null,'4*',false,...Array(9).fill(true)]; // V64: Tagesübersicht (Start) ohne Hinweis
- ['Unbekannt','Echte Null','Kein Erfolg bei unbekanntem Zucker','Bearbeitung','Keine stille kcal-Schätzung','Teilwert','Start','Analyse','Woche','Monat','Protokoll','Vorschau','Gruppe','Druck Einzelwert','Druck Schnitt','Quellen'].forEach((label,i)=>check(label,data[i],expected[i]));
+ const expected=['–','0',false,null,null,'4',...Array(7).fill(false),true,false,true]; // V65: Übersichten ohne Unvollständig-Hinweis und ohne Sternchen, Unbekanntes bleibt „–“
+ ['Unbekannt','Echte Null','Kein Erfolg bei unbekanntem Zucker','Bearbeitung','Keine stille kcal-Schätzung','Teilwert','Start','Analyse','Woche','Monat','Protokoll','Vorschau','Gruppe','Druck Einzelwert','Druck Schnitt ohne Sternchen','Quellen'].forEach((label,i)=>check(label,data[i],expected[i]));
+
+ // V65: Warnung bei unvollständigen Kalorien bleibt in den Übersichten
+ const kc=await ev(d=>{view.log.alpha={[d]:[{id:'k',meal:'mittag',name:'Probe ohne kcal',unit:'g',g:100,n:[null,1,1,1,1,1,0,50]},{id:'m',meal:'mittag',name:'Probe',unit:'g',g:100,n:[100,1,1,1,1,1,0,50]}]};
+  return [homeCard(d),vAnalyse(d),vHistory(d),vReport('2024-06'),vProtocol(d,d)].map(h=>h.includes('Kalorien unvollständig'))},d);
+ check('Kalorienwarnung bleibt',kc,[true,true,true,true,true]);
 }).catch(e=>{console.error(e);process.exitCode=1});

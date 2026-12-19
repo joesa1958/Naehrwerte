@@ -22,7 +22,7 @@ require('./browser.cjs')('A4-Berichte',async({p,ev,check})=>{
   if(pages.at(-1)==='')pages.pop();
   console.log(kind,pages.length,'PDF-Seiten');
   check(kind+' Umfang',count===180?pages.length>1:pages.length===1);
-  check(kind+' Inhalt',pages.every(page=>page.trim().length>0)&&pages.at(-1).includes('Schnitt')&&pages[0].includes('Unvollständig')&&!pages.join('').includes('zurücksetzen'));
+  check(kind+' Inhalt',pages.every(page=>page.trim().length>0)&&pages.at(-1).includes('Schnitt')&&!pages.join('').includes('Unvollständig')&&!pages.join('').includes('nur bekannte')&&pages[0].includes('–')&&!pages.join('').includes('zurücksetzen'));
   check(kind+' letzte Spalte',pages.every(page=>month?/\bSa\s+l\b/.test(page):page.includes('Salz')));
   if(!month)check(kind+' alle Positionen',Array.from({length:count},(_,i)=>'Probe'+String(i).padStart(3,'0')).every(id=>pages.join('').includes(id)));
  }
