@@ -123,7 +123,69 @@
     return { ...f, unit, n: n.slice(), catalog: { ...f.catalog, confirmed: { unit, at: new Date().toISOString() } } };
   }
   /* Übernehmbar ist ein Lebensmittel, wenn es keine Prüfung braucht oder ausdrücklich bestätigt wurde. */
-  const usable = f => !!f && (!needsReview(f) || (!!(f.catalog && f.catalog.confirmed) && unitOf(f.unit) != null && f.n[0] != null));
+  const usable = f => !!f && (!needsReview(f) || (!!(f.catalog && (f.catalog.confirmed || f.catalog.accepted)) && unitOf(f.unit) != null && f.n[0] != null));
+
+  /* ---------- Bewertung widersprüchlicher Angaben ----------
+     Energie aus Nährstoffen nach LMIV (VO (EU) 1169/2011, Anhang XIV): Eiweiß 4, Kohlenhydrate 4, Fett 9, Ballaststoffe 2 kcal/g.
+     Alkohol, mehrwertige Alkohole und organische Säuren sind im Bestand nicht enthalten und können eine höhere Angabe erklären.
+     Rundung nach EU-Leitfaden zu Toleranzen (2012): Energie ganze kcal; Nährstoffe ab 10 g auf 1 g, darunter auf 0,1 g, unter 0,5 g „< 0,5 g“. */
+  const KCAL_PER_G = { p: 4, f: 9, c: 4, fib: 2 };
+  /* Toleranzen je 100 g/ml (nach Abzug der Rundung). Gering: höchstens 20 kcal ODER höchstens 10 % – das liegt innerhalb der
+     zulässigen Deklarationstoleranzen (Nährstoffe 10–40 g: ±20 %) und unter der Ungenauigkeit geschätzter Mengen.
+     Deutlich: mehr als 50 kcal UND mehr als 25 %, oder mehr als 30 kcal UND mehr als 40 % – nicht mehr mit Rundung, Toleranzen
+     oder fehlenden Stoffen erklärbar. Dazwischen: merklich. */
+  const ENERGY_TOL = { minorAbs: 20, minorRel: 10, majorAbs: 50, majorRel: 25, majorAbs2: 30, majorRel2: 40, portionMinor: 20 };
+  const roundErr = v => v >= 10 ? 0.5 : v >= 0.5 ? 0.05 : 0.5;
+  const sourceValues = f => { const raw = f.catalog && f.catalog.raw; return Array.from({ length: 8 }, (_, i) => { const v = raw && raw[i] != null ? raw[i] : f.n[i]; return v == null || !Number.isFinite(v) ? null : v; }); };
+  /* Ergebnis: { reliable, declared, calc, diff (gerundet, mit Vorzeichen: Angabe − Rechnung), adj (nach Rundung/Unsicherheit), rel %, level, notes[], why } */
+  function energyCheck(f) {
+    const v = sourceValues(f), [kcal, p, fat, c, , fib] = v, notes = [];
+    if (kcal == null) return { reliable: false, why: 'Die Quelle nennt keinen Energiewert.' };
+    if ([p, fat, c].some(x => x == null)) return { reliable: false, declared: kcal, why: 'Eiweiß, Fett oder Kohlenhydrate fehlen. Eine Energie-Abweichung lässt sich daher nicht zuverlässig berechnen.' };
+    if (p + fat + c + (fib || 0) > 105) return { reliable: false, declared: kcal, why: 'Die Nährstoffe ergeben zusammen mehr als 100 g je 100 g. Die Angaben sind in sich nicht stimmig.' };
+    const calc = p * KCAL_PER_G.p + fat * KCAL_PER_G.f + c * KCAL_PER_G.c + (fib || 0) * KCAL_PER_G.fib;
+    let tol = KCAL_PER_G.p * roundErr(p) + KCAL_PER_G.f * roundErr(fat) + KCAL_PER_G.c * roundErr(c) + (fib == null ? 0 : KCAL_PER_G.fib * roundErr(fib)) + 0.5;
+    const diff = kcal - calc;
+    let up = 0; // Ballaststoffe fehlen: Angabe darf um deren Energie höher liegen
+    if (fib == null) { up = KCAL_PER_G.fib * Math.min(10, Math.max(0, 100 - p - fat - c)); if (diff > tol) notes.push('Ballaststoffe fehlen in der Quelle; bis zu ' + Math.round(up) + ' kcal höhere Angabe gelten daher als erklärbar.'); }
+    const adj = Math.max(0, diff > 0 ? diff - tol - up : -diff - tol);
+    const rel = adj / Math.max(kcal, calc, 1) * 100;
+    const level = adj <= ENERGY_TOL.minorAbs || rel <= ENERGY_TOL.minorRel ? 'minor'
+      : (adj > ENERGY_TOL.majorAbs && rel > ENERGY_TOL.majorRel) || (adj > ENERGY_TOL.majorAbs2 && rel > ENERGY_TOL.majorRel2) ? 'major' : 'notable';
+    if (kcal > 900) notes.push('Mehr als 900 kcal je 100 sind nicht möglich. Vermutlich steht hier der kJ-Wert; das wären etwa ' + Math.round(kcal / 4.184) + ' kcal.');
+    else if (diff > 0 && level !== 'minor') notes.push('Liegt die Angabe höher, können Alkohol oder Zuckeralkohole (z. B. in Bier oder zuckerfreien Süßwaren) der Grund sein.');
+    return { reliable: true, declared: kcal, calc: Math.round(calc), diff: Math.round(diff), adj: Math.round(adj), rel: Math.round(rel), tol: Math.round(tol), level, notes };
+  }
+  /* Verständliche Beanstandungsgründe zu den Kennungen aus GutEssen Data. */
+  const FLAG_TEXT = {
+    energy_units_disagree: 'kJ- und kcal-Angabe der Quelle passen nicht zusammen.',
+    kcal_mismatch: 'Energieangabe und Nährstoffe passen nicht zusammen.',
+    label_disagreement: 'Verschiedene Etikettangaben zu diesem Produkt widersprechen sich.',
+    multiple_declarations: 'Die Quelle enthält mehrere Nährwerttabellen (z. B. je 100 g und je Portion).',
+    macro_over_100: 'Die Nährstoffe ergeben zusammen mehr als 100 g je 100 g.',
+    basis_unclear: 'Unklar ist, ob die Werte je 100 g, je 100 ml oder je Portion gelten.',
+    kcal_from_kj: 'Der kcal-Wert wurde aus der kJ-Angabe umgerechnet.'
+  };
+  function reasons(f) {
+    const fl = (f.catalog && f.catalog.q && f.catalog.q.f) || [];
+    return fl.map(k => FLAG_TEXT[k] || (k.startsWith('range:') ? 'Ein Wert liegt außerhalb des möglichen Bereichs (' + ({ water: 'Wasser', energy_kcal: 'Energie', sugar: 'Zucker', salt: 'Salz', fat: 'Fett', protein: 'Eiweiß' }[k.slice(6)] || k.slice(6)) + ').' : '')).filter(Boolean);
+  }
+  /* Kennung der Angaben, auf die sich eine bewusste Übernahme bezieht (ändert sich, sobald sich Werte, Basis oder Status ändern). */
+  const fingerprint = f => JSON.stringify([f.catalog && f.catalog.id, unitOf(f.unit), sourceValues(f), (f.catalog && f.catalog.q && f.catalog.q.s) || '']);
+  /* Dieselbe Kennung grob aus einer Trefferzeile (light) oder einem vollständigen Datensatz: Basis, kcal, Eiweiß, Zucker, Status. */
+  const summaryPrint = f => JSON.stringify([unitOf(f.unit), f.n[0] ?? null, f.n[1] ?? null, f.n[4] ?? null, (f.catalog && f.catalog.q && f.catalog.q.s) || '']);
+  /* Bewusst unverändert übernehmen: Quellwerte so, wie sie sind (fehlende bleiben unbekannt). Bezugsbasis muss feststehen.
+     Ist ausdrücklich KEINE Etikettprüfung (catalog.accepted statt catalog.confirmed). */
+  function accept(f, { unit, by } = {}) {
+    if (f.light) throw new Error('Erst den vollständigen Datensatz laden.');
+    const u = unitOf(unit) || unitOf(f.unit);
+    if (!u) throw new Error('Bezugsbasis (je 100 g oder je 100 ml) zuerst wählen.');
+    const n = sourceValues(f);
+    if (n[0] == null) throw new Error('Ohne Energiewert ist keine Übernahme möglich. Bitte mit dem Etikett korrigieren.');
+    if (n.some((v, i) => v != null && !(v >= 0 && v <= (i ? 100 : 900)))) throw new Error('Ein Wert ist unmöglich. Bitte mit dem Etikett korrigieren.');
+    if (n[3] != null && n[4] != null && n[4] > n[3] + 1e-8) throw new Error('Zucker größer als Kohlenhydrate. Bitte mit dem Etikett korrigieren.');
+    return { ...f, unit: u, n, catalog: { ...f.catalog, accepted: { unit: u, by: by || '', at: new Date().toISOString(), fp: fingerprint(f) } } };
+  }
 
   /* Ein Treffer je Produkt: gleiche ID, gleiche GTIN oder gleiche Dublettengruppe (dup) werden zusammengefasst.
      Reihenfolge der Listen = Vorrang (eigene vor BLS vor Katalog). */
@@ -424,6 +486,6 @@
       async prune(dirs) { for (const k of [...m.keys()]) if (!dirs.some(d => k.startsWith(d))) m.delete(k); } };
   }
 
-  const api = { FORMAT, FORMAT_VERSION, COLS, SUM_COLS, summaryOf, fromSummary, MIN_PREFIX, norm, tokens, gtin14, gtinBucket, termShard, undelta, union, intersect, bytesToJson, toFood, qualityNote, needsReview, confirm, usable, unitOf, STATUS, dedupe, create, dropboxReader, cacheStore, memoryStore, searchHint, CatalogError, RELEASE_RE, sha256 };
+  const api = { FORMAT, FORMAT_VERSION, COLS, SUM_COLS, summaryOf, fromSummary, MIN_PREFIX, norm, tokens, gtin14, gtinBucket, termShard, undelta, union, intersect, bytesToJson, toFood, qualityNote, needsReview, confirm, usable, unitOf, STATUS, dedupe, energyCheck, ENERGY_TOL, KCAL_PER_G, reasons, fingerprint, summaryPrint, accept, sourceValues, create, dropboxReader, cacheStore, memoryStore, searchHint, CatalogError, RELEASE_RE, sha256 };
   if (typeof module !== 'undefined') module.exports = api; else root.FoodDB = api;
 })(typeof self !== 'undefined' ? self : this);

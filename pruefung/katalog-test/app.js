@@ -938,7 +938,7 @@ async function lookupEan(ean) {
   }
   try {
     let f = mine || null;
-    if (!f && typeof katalogBarcode === 'function' && await katalogBarcode(ean, r.d, r.ml)) return; // Testpfad: Lebensmittelbestand vor OFF online
+    if (!f && typeof katalogBarcode === 'function' && await katalogBarcode(ean, r.d, r.ml)) return; // Lebensmittelbestand vor Open Food Facts online
     if (!f) { f = await offProduct(ean); if (f) offCache[f.id] = f; }
     if (route().v !== 'scan') return;
     if (f) location.hash = `#/menge/${r.d}/${r.ml}/${encodeURIComponent(f.id)}`;

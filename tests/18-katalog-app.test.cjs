@@ -11,12 +11,14 @@ const recs = [
   { id: 'off:4000000000075', src: 'off', srcId: '4000000000075', gtin: '04000000000075', name: 'Pesto Rosso', brand: 'Testhof', unit: 'g',
     n: [null, 5, 30, 8, 6, 2, 2.1, null], nRaw: [180, 5, 30, 8, 6, 2, 2.1, null], q: { s: 'conflict', f: ['kcal_mismatch'] }, lic: 'ODbL-1.0' },
   { id: 'off:4000000000044', src: 'off', srcId: '4000000000044', gtin: '04000000000044', name: 'Haferdrink Barista', brand: 'Oatly', unit: 'ml', n: [59, 1, 3, 6.6, 4, 0.8, 0.1, null], q: { s: 'ok' }, lic: 'ODbL-1.0', pop: 30 },
+  { id: 'off:4000000000082', src: 'off', srcId: '4000000000082', gtin: '04000000000082', name: 'Bohnen weiß', brand: 'Testhof', unit: 'g',
+    n: [null, 6.1, 0.6, 11, 0, 6.2, 0.67, null], nRaw: [86, 6.1, 0.6, 11, 0, 6.2, 0.67, null], q: { s: 'conflict', f: ['energy_units_disagree'] }, lic: 'ODbL-1.0' },
   { id: 'off:4000000000037', src: 'off', srcId: '4000000000037', gtin: '04000000000037', name: 'Alter Riegel', unit: 'g', n: [400, 5, 20, 50, 30, 2, 0.2, null], q: { s: 'withdrawn' }, lic: 'ODbL-1.0' }
 ];
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gutessen-katalog-'));
 build(recs, dir, '2026-12-18.1');
 // Folgeausgabe mit anderen Rängen: ein neues, wichtigeres Produkt steht vor Mandelmus
-build([...recs, { id: 'off:4000000000013', src: 'off', srcId: '4000000000013', gtin: '04000000000013', name: 'Mandelmus weiß', brand: 'Rapunzel', unit: 'g', n: [640, 20, 58, 6, 4, 10, 0, null], q: { s: 'ok' }, lic: 'ODbL-1.0', pop: 99 }], path.join(dir, 'b'), '2026-12-25.1');
+build([...recs.map(r => r.id === 'off:4000000000082' ? { ...r, nRaw: [95, 6.1, 0.6, 11, 0, 6.2, 0.67, null] } : r), { id: 'off:4000000000013', src: 'off', srcId: '4000000000013', gtin: '04000000000013', name: 'Mandelmus weiß', brand: 'Rapunzel', unit: 'g', n: [640, 20, 58, 6, 4, 10, 0, null], q: { s: 'ok' }, lic: 'ODbL-1.0', pop: 99 }], path.join(dir, 'b'), '2026-12-25.1');
 const files = (root, rel = '') => fs.readdirSync(path.join(root, rel), { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(root, path.join(rel, e.name)) : [rel ? rel + '/' + e.name : e.name]);
 const catalog = root => Object.fromEntries(files(root).map(f => [BASE + f, fs.readFileSync(path.join(root, f))]));
 const A = catalog(dir), B = catalog(path.join(dir, 'b'));
@@ -57,6 +59,12 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
 
   // Konflikt per Barcode → Prüfansicht, Bestätigung nötig, Quellwerte nur Anzeige
   await go('scan/' + d + '/mittag'); await ev(() => lookupEan('4000000000075')); await p.waitForSelector('#katform');
+  check('Deutliche Abweichung erkannt', [await p.innerText('.katbadge'), (await p.innerText('#katenergy')).replace(/\s+/g, ' ')].map((v, i) => i ? ['Angegeben 180 kcal', 'Nährstoffen 326 kcal', '−146 kcal'].every(x => v.includes(x)) : v), ['Deutliche Abweichung', true]);
+  await p.fill('#katAmt', '50');
+  check('Abweichung bei der Verzehrmenge', await p.innerText('#katPortion'), '−' + Math.round((146 - 3.3) / 2) + ' kcal bei 50 g');
+  check('Bei deutlicher Abweichung: Etikett zuerst', await p.getAttribute('[data-act="katFix"]', 'class'), 'primary');
+  check('Korrekturformular erst auf Wunsch', await p.isVisible('#katfix'), false);
+  await p.click('[data-act="katFix"]');
   check('Konflikt öffnet Prüfansicht', [await ev(() => location.hash.startsWith('#/katalog/')), await p.inputValue('#kat0'), (await p.innerText('#katform')).includes('Quelle: 180')], [true, '', true]);
   await p.click('[data-act="katConfirm"]'); await p.waitForTimeout(50);
   check('Ohne Bestätigung keine Übernahme', [await ev(() => location.hash.startsWith('#/katalog/')), await p.innerText('#toast')], [true, 'Werte nicht bestätigt.']);
@@ -67,6 +75,8 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
 
   // Unbekannte Basis per Barcode → keine Vorauswahl, erst nach Wahl der Basis
   await go('scan/' + d + '/mittag'); await ev(() => lookupEan('4000000000068')); await p.waitForSelector('#katform');
+  check('Unklare Basis: unverändert erst nach Basiswahl', await p.isDisabled('[data-act="katAccept"]'), true);
+  await p.click('[data-act="katFix"]');
   check('Keine Vorauswahl der Basis', await p.$$eval('[data-act="katUnit"]', e => e.map(x => x.getAttribute('aria-checked'))), ['false', 'false']);
   check('Keine Werte vorbelegt', await p.$$eval('.katN', e => e.map(x => x.value).join('')), '');
   for (const [i, v] of [[0, '120'], [1, '1,5'], [2, '12'], [3, '2'], [4, '1'], [6, '0,9']]) await p.fill('#kat' + i, v);
@@ -84,6 +94,23 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
   await go('scan/' + d + '/mittag'); await ev(() => lookupEan('4000000000037')); await p.waitForTimeout(150);
   check('Rücknahme nicht aus dem Bestand', await ev(() => location.hash.startsWith('#/lebensmittel/neu/')), true);
 
+  // Geringe Abweichung: verständlicher Grund, unverändert übernehmen, je Person gemerkt, keine erneute Warnung
+  await go('scan/' + d + '/mittag'); await ev(() => lookupEan('4000000000082')); await p.waitForSelector('#katenergy');
+  check('Geringe Abweichung', [await p.innerText('.katbadge'), (await p.innerText('#katform')).includes('kJ- und kcal-Angabe der Quelle passen nicht zusammen')], ['Geringe Abweichung', true]);
+  await p.click('[data-act="katAccept"]'); await p.waitForSelector('#amount');
+  check('Unverändert übernommen, nicht als geprüft', await ev(() => { const f = view.foods['off-4000000000082']; return [offCache['off-4000000000082'].n[0], !!f.katAccept.alpha.fp, !!f.corrected, !!f.checked]; }), [86, true, false, false]);
+  check('Hinweis auf der Mengenseite', await p.innerText('.katnote').then(t => t.includes('Abweichung bewusst übernommen (keine Etikettprüfung)')), true);
+  check('Keine erneute Warnung', await ev(async () => { const h = await katClient().barcode('4000000000082'); await katOpen(h[0], dkey(), 'mittag'); return location.hash.startsWith('#/menge/'); }), true);
+  check('Bestand unverändert', await ev(async () => (await katClient().barcode('4000000000082'))[0].n[0]), null);
+  await go('einstellungen'); await p.click('[data-act="who"][data-id="beta"]');
+  await go('menge/' + d + '/mittag/off-4000000000082'); await p.waitForSelector('.katnote');
+  check('Andere Person: noch nicht bewertet', (await p.innerText('.katnote')).includes('für dich noch nicht bewertet'), true);
+  await p.click('[data-act="katReassess"]'); await p.waitForSelector('#katenergy');
+  check('Andere Person bewertet selbst', await ev(() => location.hash.startsWith('#/katalog/')), true);
+  await p.click('[data-act="katCancel"]');
+  check('Abbrechen ohne Änderung', await ev(() => [location.hash.startsWith('#/neu/'), Object.keys(view.foods['off-4000000000082'].katAccept)]), [true, ['alpha']]);
+  await go('einstellungen'); await p.click('[data-act="who"][data-id="alpha"]');
+
   // Versionswechsel zwischen Suche und Auswahl: nie ein anderes Lebensmittel
   await go('neu/' + d + '/mittag'); await p.fill('#q', 'oatly'); await p.waitForFunction(() => katRes && katRes.q === 'oatly' && !katRes.busy && document.querySelectorAll('[data-act="katPick"]').length === 1);
   check('Treffer aus alter Ausgabe', await ev(() => [katRes.list[0].release, katRes.list[0].rank, katRes.list[0].name]), ['2026-12-18.1', 1, 'Haferdrink Barista']);
@@ -92,6 +119,9 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
   await ev(() => { delete offCache['off-4000000000044']; });
   await p.click('[data-act="katPick"]');  await p.waitForSelector('#amount');
   check('Alter Treffer bleibt beim selben Produkt', await ev(() => [location.hash.endsWith('off-4000000000044'), offCache['off-4000000000044'].name]), [true, 'Haferdrink Barista']);
+  await go('menge/' + d + '/mittag/off-4000000000082'); await p.waitForFunction(() => /neu bewerten/.test(document.querySelector('.katnote')?.innerText || ''));
+  await p.click('[data-act="katReassess"]'); await p.waitForSelector('#katenergy');
+  check('Geänderte Angaben: erneute Bewertung', await p.innerText('#katenergy').then(t => t.includes('Angegeben\t95 kcal') || /Angegeben\s+95 kcal/.test(t)), true);
 
   // Fehler: falscher Hash in neuer Zeigerdatei → geprüfter Stand bleibt; offline → Meldung ohne Skriptfehler
   const ptr = JSON.parse(state.health[BASE + 'current.json']); state.health[BASE + 'current.json'] = JSON.stringify({ ...ptr, release: '2026-12-18.1', manifestSha256: 'b'.repeat(64) });
@@ -145,7 +175,7 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
 
   // Einstellungen: Stand sichtbar, ausschalten → wie V58, einschalten
   await go('einstellungen'); await p.waitForFunction(() => document.body.innerText.includes('Stand 2026-12-18.1'));
-  check('Einstellungen zeigen Stand', (await p.innerText('main')).includes('5 Lebensmittel'), true);
+  check('Einstellungen zeigen Stand', (await p.innerText('main')).includes('6 Lebensmittel'), true);
   await p.click('[data-act="katOff"]');
   check('Ausgeschaltet', await ev(() => { searchText = 'pesto'; const h = addResults(dkey(), 'mittag'); searchText = ''; return [katalogAktiv(), h.includes('Markenprodukte (Open Food Facts)')]; }), [false, true]);
   await p.click('[data-act="katOn"]'); await p.waitForFunction(() => katState === 'ready');

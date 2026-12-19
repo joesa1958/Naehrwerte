@@ -380,3 +380,23 @@ button.star { font-size: 26px; color: #C29200; }
 .field .katrow input { width: 110px; flex: none; text-align: right; }
 .field.katcheck { flex-direction: row; align-items: center; gap: 12px; font-size: 16px; }
 .field.katcheck input { width: 24px; height: 24px; flex: none; padding: 0; }
+/* Prüfansicht: Energievergleich und Wahlmöglichkeiten */
+.katwhy { font-size: 15px; }
+.katenergy { margin: 0 14px 12px; padding: 12px 12px 4px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); }
+.katenergy.lvl-minor { border-color: var(--accent); background: var(--accent-soft); }
+.katenergy.lvl-notable { border-color: #E0B98F; background: var(--orange-soft); }
+.katenergy.lvl-major { border-color: var(--danger); }
+.katbadge { font-weight: 700; font-size: 16px; margin-bottom: 8px; }
+.lvl-minor .katbadge { color: var(--accent-dark); } .lvl-notable .katbadge { color: var(--orange-ink); } .lvl-major .katbadge { color: var(--danger); }
+.katcmp { display: grid; grid-template-columns: minmax(9em, 1fr) auto; gap: 6px 12px; font-size: 15px; align-items: center; }
+.katcmp > span { color: var(--muted); }
+.katcmp > b { text-align: right; font-variant-numeric: tabular-nums; }
+.katcmp input { width: 70px; font-size: 16px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); text-align: right; }
+.katenergy .hint { padding: 8px 0 0; margin: 0; }
+.katenergy .hint.small { font-size: 12px; padding-bottom: 8px; }
+.katnoenergy { padding: 0 14px 12px; margin: 0; }
+.katchoice { display: flex; flex-direction: column; gap: 8px; padding: 4px 14px 14px; }
+.katchoice .hint { margin: -2px 0 4px; padding: 0; font-size: 13px; }
+.katchoice button[disabled] { opacity: .45; }
+.linkbtn { border: 0; background: none; color: var(--accent); font-size: 15px; font-weight: 600; min-height: 40px; padding: 0 6px; }
+.katnote .linkbtn { min-height: 0; font-size: inherit; padding: 0; }
