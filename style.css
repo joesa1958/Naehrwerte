@@ -273,6 +273,13 @@ button.star { font-size: 26px; color: #C29200; }
 .swbtn { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; border: 0; font-size: 13px; font-weight: 600; color: #fff; background: #7FA6CF; overflow: hidden; }
 .swbtn:nth-child(2) { background: #9BB98E; }
 .swbtn.del { background: var(--danger); }
+.sw4 > .swact { width: 312px; }
+.swbtn.dup { background: #A58FC7; flex-direction: column; gap: 2px; font-size: 12px; }
+.swbtn.dup svg { width: 18px; height: 18px; }
+.duptarget { margin: 10px 0 0; padding: 10px 12px; }
+.duptarget .ahead { padding: 0 0 8px; }
+.duptarget .hint { margin: 8px 0 0; padding: 0; }
+.dupname { font-size: 17px; margin-top: 2px; }
 .swbtn select, .swbtn input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; font-size: 16px; }
 /* Bericht */
 .tablewrap { overflow-x: auto; padding: 0 6px; }

@@ -1,3 +1,9 @@
+## Stand am 19.12.2026, abends
+
+**V60 ist produktiv** (Freigabe der Projektleitung 19.12.2026, 21:11). Neu: vierte Wischfunktion „Duplizieren“ mit der bestehenden Eingabemaske. Datenformat unverändert. Bericht: [PRUEFBERICHT_V60.md](PRUEFBERICHT_V60.md). Rückweg: Zweig `referenz-v59-440429d` (V59), Ablauf in PRUEFBERICHT_V60.md Abschnitt 7.
+
+---
+
 ## Stand am 19.12.2026
 
 **V59 ist produktiv** (Freigabe der Projektleitung 19.12.2026, direkter Wechsel von V57.3; V58 wurde nie veröffentlicht und ist vollständig enthalten). Neu: Lebensmittelbestand aus GutEssen Data (Release 2026-12-18.2, Dropbox `Apps/Wohnmobil-Checkliste/gutessen-daten/`, nur lesend), fehlertolerante Suche, Bewertung widersprüchlicher Nährwertangaben. Tagebuchformat v2 und Kurzbefehlsformate unverändert. Bericht: [PRUEFBERICHT_V59.md](PRUEFBERICHT_V59.md). Rückweg: Zweig `referenz-v57.3-22312f4`, Ablauf in PRUEFBERICHT_V59.md Abschnitt 10.
