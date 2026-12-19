@@ -11,6 +11,6 @@ require('./browser.cjs')('Fehlende Werte',async({ev,check,entry})=>{
   const mixed=dayVals(d);
   return [...result,nutrientText(mixed,'sugar',fmtK), ...[homeCard(d),vAnalyse(d),vHistory(d),vReport('2024-06'),vProtocol(d,d),previewRowsVals(d,entryVals(a)),fullNutGrid(mixed)].map(h=>h.includes('Unvollständig')&&h.includes('Zucker')),vProtocol(d,d).includes('<td>–</td>'),vReport('2024-06').includes('4*'),nutrientSourceHtml([a],d,'sugar',0,50).includes('>–</b>')];
  },{d,a,b});
- const expected=['–','0',false,null,null,'4*',...Array(10).fill(true)];
+ const expected=['–','0',false,null,null,'4*',false,...Array(9).fill(true)]; // V64: Tagesübersicht (Start) ohne Hinweis
  ['Unbekannt','Echte Null','Kein Erfolg bei unbekanntem Zucker','Bearbeitung','Keine stille kcal-Schätzung','Teilwert','Start','Analyse','Woche','Monat','Protokoll','Vorschau','Gruppe','Druck Einzelwert','Druck Schnitt','Quellen'].forEach((label,i)=>check(label,data[i],expected[i]));
 }).catch(e=>{console.error(e);process.exitCode=1});

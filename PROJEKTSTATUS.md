@@ -1,3 +1,9 @@
+## Stand am 19.12.2026, spätnachts (V64)
+
+**V64 ist produktiv** (Freigabe der Projektleitung 19.12.2026). Tagesübersicht ohne Unvollständig-Hinweis und Sternchen, sonst unverändert. Bericht: [PRUEFBERICHT_V64.md](PRUEFBERICHT_V64.md). Rückweg: Zweig `referenz-v63-5dbb973` (V63).
+
+---
+
 ## Stand am 19.12.2026, spätnachts
 
 **V63 ist produktiv** (Freigabe der Projektleitung 19.12.2026 nach Gerätetest). Fehlerbehebung: „Auf neuen Stand prüfen“ zeigt Beginn, Ergebnis und Fehler; Aus-/Einschalten mit Bestätigung. Datenformat unverändert. Bericht: [PRUEFBERICHT_V63.md](PRUEFBERICHT_V63.md). Rückweg: Zweig `referenz-v62-ebd4bc3` (V62), Ablauf in PRUEFBERICHT_V63.md Abschnitt 4.

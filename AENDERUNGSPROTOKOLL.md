@@ -1,3 +1,9 @@
+## 19.12.2026 · V64 Kompaktere Tagesübersicht
+
+In der Tageskarte entfallen der Hinweis „Unvollständig … – unbekannt · * nur bekannte Anteile“ und alle Sternchen (auch Flüssigkeitsbilanz). Teilwerte zeigen die bekannte Summe, ganz Unbekanntes bleibt „–“. Farben, Rechnung und Kennzeichnung in allen Detailansichten unverändert. Test 24 neu (9 Prüfungen).
+
+---
+
 ## 19.12.2026 · V63 Fehlerbehebung „Auf neuen Stand prüfen“
 
 Die manuelle Prüfung zeigt jetzt Beginn („Prüfe auf neuen Stand …“, Taste gesperrt), Ergebnis (gleicher oder neuer Stand mit Uhrzeit) und Fehler (Grund, alter Stand bleibt). Ursache in V62: Prüfung lief, aber ohne sichtbare Änderung; Fehler wurden nicht angezeigt. Aus-/Einschalten mit kurzer Bestätigung, eine laufende Prüfung kann den Schalter nicht mehr überschreiben. Test 23 ist neu (17 Prüfungen). Datenformat unverändert.

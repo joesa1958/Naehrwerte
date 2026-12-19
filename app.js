@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 63;
+const APP_VERSION = 64;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1081,17 +1081,20 @@ function miniBar(d, extra) {
     <span class="track thin"><span style="width:${pctW(kc, g.kcal)}%;background:${barColor('kcal', kc, g.kcal)}"></span><i style="left:${100 / SCALE}%"></i></span></a>`;
 }
 const fmtL = x => (Math.round(x * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+/* V64: Tagesübersicht ohne Unvollständig-Hinweis und ohne Sternchen. Teilwerte zeigen die bekannte Summe, ganz Unbekanntes bleibt „–“ (nie 0).
+   Rechnung und Kennzeichnung in Analyse, Verlauf, Berichten und Detailansichten unverändert. */
+const plainText = (v, k, format) => v.missing?.[k] && !v.known?.[k] ? '–' : format(v[k]);
 function homeCard(d) {
   const g = goalsOf(), s = dayVals(d), act = activeToday(who(), d);
   const rows = HOME_ORDER.map((k, i) => {
     const v = s[k], c = s.missing[k]?'var(--muted)':barColor(k, v, g[k]), big = k === 'kcal';
-    return `<div class="hrow${big ? ' big' : ''}" role="img" aria-label="${nut(k).name} ${nutrientText(s,k,k==='fluid'?fmtG:r0)} von ${k === 'fluid' ? fmtG(g[k]) : r0(g[k])} ${nut(k).unit}">
+    return `<div class="hrow${big ? ' big' : ''}" role="img" aria-label="${nut(k).name} ${plainText(s,k,k==='fluid'?fmtG:r0)} von ${k === 'fluid' ? fmtG(g[k]) : r0(g[k])} ${nut(k).unit}">
       <span class="nic" style="color:${textColor(c)}">${nIcon(k)}</span>
       <span class="track${i === 0 ? ' first' : ''}${i === HOME_ORDER.length - 1 ? ' last' : ''}"><span style="width:${pctW(v, g[k])}%;background:${c}"></span><i style="left:${100 / SCALE}%"></i>${big ? `<em>${fmtK(v)} / ${fmtK(g.kcal)}</em>` : ''}</span></div>`;
   }).join('');
   const rest = g.kcal - s.kcal;
-  return `<a class="homecard" href="#/analyse/${d}" aria-label="Analyse öffnen">${rows}${incomplete(s)}
-    <span class="hwater">${fmtL(s.drink / 1000)} l getrunken + ${nutrientText(s,'foodWater',x=>fmtL(x/1000))} l aus Essen = <b>${nutrientText(s,'fluid',fmtL)}</b> / ${fmtL(g.fluid)} l</span>
+  return `<a class="homecard" href="#/analyse/${d}" aria-label="Analyse öffnen">${rows}
+    <span class="hwater">${fmtL(s.drink / 1000)} l getrunken + ${plainText(s,'foodWater',x=>fmtL(x/1000))} l aus Essen = <b>${plainText(s,'fluid',fmtL)}</b> / ${fmtL(g.fluid)} l</span>
     <span class="hfoot"><span>${s.missing.kcal?'Kalorien unvollständig':rest >= 0 ? 'noch ' + fmtK(rest) + ' kcal' : fmtK(-rest) + ' kcal über dem Ziel'}</span>${act ? `<span class="chip orange">Aktiv ${fmtK(act)}</span>` : ''}</span></a>`;
 }
 function drinkRow(d) {
