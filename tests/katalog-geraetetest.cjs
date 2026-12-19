@@ -15,7 +15,7 @@ module.exports = function buildKatalogTest(dest) {
   write('fooddb.js', src('fooddb.js').replace('fetchFn = (...a) => fetch(...a)', 'fetchFn = (...a) => window.testFetch(...a)').replaceAll('https://content.dropboxapi.com', 'https://files.invalid'));
   write('katalog.js', src('katalog.js').replace("const KAT_KEY = 'naehrwerte.katalog'", "const KAT_KEY = 'integration58.katalog'"));
   write('index.html', read('index.html')
-    .replace(/<b>V58 · DROPBOX-TEST<\/b>[^<]*/, '<b>V61 · TEST</b> · Tagebuch im Testordner, Lebensmittelbestand nur lesend. Nicht die echte App.'));
+    .replace(/<b>V58 · DROPBOX-TEST<\/b>[^<]*/, '<b>V62 · TEST</b> · Tagebuch im Testordner, Lebensmittelbestand nur lesend. Nicht die echte App.'));
   // Testablage: wie V58, zusätzlich nur Lesen aus dem Testbestand; same-origin-Dateien relativ zur Seite
   const kat = `
 // Lebensmittelbestand: nur Download, nur unterhalb dieser Testordner, Pfad unverändert.

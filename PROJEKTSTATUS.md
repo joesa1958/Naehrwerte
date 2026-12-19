@@ -1,3 +1,9 @@
+## Stand am 19.12.2026, nachts
+
+**V62 ist produktiv** (Freigabe der Projektleitung 19.12.2026 nach erfolgreichem Gerätetest). Neu: „Wie gestern“ öffnet eine Auswahl der Vortagseinträge mit Bestätigung. Datenformat unverändert. Bericht: [PRUEFBERICHT_V62.md](PRUEFBERICHT_V62.md). Rückweg: Zweig `referenz-v61-a2ded46` (V61), Ablauf in PRUEFBERICHT_V62.md Abschnitt 4.
+
+---
+
 ## Stand am 19.12.2026, spätabends
 
 **V61 ist produktiv** (Freigabe der Projektleitung 19.12.2026 nach erfolgreichem Gerätetest). Neu: „Rückgängig“ nach dem Löschen und „Zuletzt gelöscht“ (5 je Person) in den Einstellungen. Datei bleibt v2 mit zusätzlichem optionalem Feld `trash`. Bericht: [PRUEFBERICHT_V61.md](PRUEFBERICHT_V61.md). Rückweg: Zweig `referenz-v60-4c25bbd` (V60), Ablauf in PRUEFBERICHT_V61.md Abschnitt 3.

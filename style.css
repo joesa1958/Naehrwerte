@@ -412,3 +412,12 @@ button.star { font-size: 26px; color: #C29200; }
 #toast .undobtn { background: #fff; color: #1C2421; border: 0; border-radius: 10px; font-size: 15px; font-weight: 700; padding: 8px 14px; min-height: 40px; }
 .trashrow { gap: 10px; }
 .trashrow .secondary.small { min-height: 40px; font-size: 14px; padding: 0 12px; flex: none; }
+/* V62: Wie gestern mit Auswahl */
+.likey { background: var(--card); border-radius: 14px; padding: 10px 12px 12px; margin: 2px 0 6px; }
+.likeyhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; padding-bottom: 6px; font-size: 15px; }
+.likeyhead .linkish { font-size: 14px; background: none; border: 0; padding: 6px 0; color: var(--accent); font-weight: 600; min-height: 36px; }
+.likey .primary:disabled { opacity: .45; }
+.likeyrow { display: flex; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid var(--line2); }
+.likeyrow input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+.likeysum { padding: 10px 0; font-size: 14px; color: var(--muted); border-top: 1px solid var(--line2); }
+.likey .btnrow .primary { flex: 2; }

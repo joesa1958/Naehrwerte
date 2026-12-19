@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 61;
+const APP_VERSION = 62;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -412,7 +412,7 @@ function chooseProfile(id){
   lsSet('who',id);
   if(lsGet('who','')!==id){toast('Profilwechsel konnte nicht gespeichert werden.');return false;}
   selected=id; scheduleStatus();
-  combo=null; rz=null; searchText=''; addGrp=null; delAsk=false; dayDelAsk=false;
+  combo=null; rz=null; searchText=''; addGrp=null; delAsk=false; dayDelAsk=false; likeY=null;
 }
 const store={base:emptyDoc(),rev:null,pending:[],owner:null,lastSync:0,status:'idle',error:''};
 let view=computeView();
@@ -1168,6 +1168,7 @@ function vDay(d) {
         return `<section class="mealcard" style="${mealStyle(m)}"><div class="mhead"><span class="mname">${m.name}</span>
           <span class="msum">${es.length ? (es.some(e => e.est) ? '≈ ' : '') + nutrientText(s,'kcal',fmtK) + ' kcal' : ''}</span><a class="iconbtn small mplus" href="#/neu/${d}/${m.id}" aria-label="${m.name} eintragen">${I.plus}</a></div>
           ${es.length ? `<div class="mlist">${groupItems(es).map(x => x.items ? swipeWrap({ id: 'g:' + x.grp, meal: x.items[0].meal }, d, groupRow(x, d)) : swipeWrap(x, d, entryRow(x, d))).join('')}</div>${es.filter(e => e.g != null).length >= 2 ? `<a class="mlink" href="#/mahlzeit/${d}/${m.id}/neu">${I.bowl} Als Mahlzeit speichern</a>` : ''}`
+            : ys.length && likeY && likeY.d === d && likeY.meal === m.id && likeY.p === who() ? likeYesterdayBox(d, m, ys)
             : ys.length ? `<button class="mempty" data-act="likeYesterday" data-meal="${m.id}">Wie gestern: ${esc(ys.map(e => e.name).slice(0, 2).join(', '))}${ys.length > 2 ? ' …' : ''} (${fmtK(sumVals(ys).kcal)} kcal)</button>`
             : `<a class="mempty" href="#/neu/${d}/${m.id}">+ eintragen</a>`}</section>`;
       }).join('')}
@@ -1409,6 +1410,16 @@ function vAdd(d, ml) {
 
 /* ---------- Menge ---------- */
 let amt = null, amtMeal = null, amtDay = null, delAsk = false, dayDelAsk = false;
+/* V62: „Wie gestern“ mit Auswahl. ids der neuen Einträge stehen beim Öffnen fest (Schutz vor Mehrfachübernahme). */
+let likeY = null;
+function likeYesterdayBox(d, m, ys) {
+  const sel = ys.filter(e => likeY.sel.includes(e.id)), v = sumVals(sel), n = sel.length;
+  return `<div class="likey" role="group" aria-label="Von gestern übernehmen">
+    <div class="likeyhead"><b>Von gestern übernehmen</b><span><button type="button" class="linkish" data-act="likeYAll">Alle auswählen</button> · <button type="button" class="linkish" data-act="likeYNone">Alle abwählen</button></span></div>
+    ${ys.map(e => `<label class="likeyrow"><input type="checkbox" data-act="likeYPick" data-id="${esc(e.id)}" ${likeY.sel.includes(e.id) ? 'checked' : ''}><span class="listtext"><span class="fname">${esc(e.name)}</span><span class="liststat">${e.grpName ? esc(e.grpName) + ' · ' : ''}${esc(amountText(e))}</span></span><span class="kcal">${e.est ? '≈ ' : ''}${nutrientText(entryVals(e), 'kcal', fmtK)}</span></label>`).join('')}
+    <div class="likeysum">${n} von ${ys.length} ausgewählt · ${n ? nutrientText(v, 'kcal', fmtK) : 0} kcal</div>
+    <div class="btnrow" style="padding:0"><button type="button" class="primary" data-act="likeYGo" ${n ? '' : 'disabled'}>${n ? `${n} übernehmen` : 'Nichts ausgewählt'}</button><button type="button" class="secondary" data-act="likeYNo">Abbrechen</button></div></div>`;
+}
 function initAmt(f, entry) {
   if (amt) return amt;
   if (entry && entry.g != null) amt = { u: entry.u || 'g', q: entry.q || 1, g: entry.g };
@@ -2591,7 +2602,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, r = route();
   if(['saveEntry','dupSave','fotoEnter','rzPortEnter','rzEnter','rzTake','comboSave','comboEnter'].includes(a)&&$('input:invalid')){$('input:invalid').reportValidity();return;}
-  if(['addEntry','quickAdd','quickSave','comboAdd','historySearchAdd','drink','likeYesterday','estEnter','fotoEnter','rzPortEnter','rzEnter'].includes(a)){
+  if(['addEntry','quickAdd','quickSave','comboAdd','historySearchAdd','drink','likeYesterday','likeYGo','estEnter','fotoEnter','rzPortEnter','rzEnter'].includes(a)){
     const key=[who(),a,id,location.hash,b.dataset.ml,b.dataset.meal].join('/');
     if(lastTap.key===key&&performance.now()-lastTap.time<450){e.preventDefault();return;}
     lastTap={key,time:performance.now()};
@@ -2751,8 +2762,23 @@ document.addEventListener('click', async e => {
     }
     case 'likeYesterday': {
       const ml = b.dataset.meal, ys = dayEntries(dadd(r.d, -1)).filter(x => mealId(x.meal) === ml);
-      ys.forEach(x => commit({ t: 'add', p: who(), day: r.d, e: { ...clone(x), id: uid() } }, true));
-      render(); toast(`${ys.length} ${ys.length === 1 ? 'Eintrag' : 'Einträge'} von gestern übernommen`); break;
+      if (!ys.length) break;
+      likeY = { p: who(), d: r.d, meal: ml, sel: ys.map(x => x.id), ids: Object.fromEntries(ys.map(x => [x.id, uid()])), done: false };
+      render(); break;
+    }
+    case 'likeYAll': case 'likeYNone': {
+      if (!likeY) break; const ys = dayEntries(dadd(likeY.d, -1)).filter(x => mealId(x.meal) === likeY.meal);
+      likeY.sel = a === 'likeYAll' ? ys.map(x => x.id) : []; render(); break;
+    }
+    case 'likeYNo': likeY = null; render(); break;
+    case 'likeYGo': {
+      const L = likeY; if (!L || L.done || L.p !== who() || L.d !== r.d) break;
+      const ys = dayEntries(dadd(L.d, -1)).filter(x => mealId(x.meal) === L.meal && L.sel.includes(x.id));
+      const have = new Set(dayEntries(L.d).map(x => x.id)), todo = ys.filter(x => !have.has(L.ids[x.id]));
+      if (!todo.length) { likeY = null; render(); break; }
+      L.done = true; likeY = null;
+      todo.forEach((x, k) => commit({ t: 'add', p: L.p, day: L.d, e: { ...clone(x), id: L.ids[x.id] } }, k < todo.length - 1));
+      toast(`${todo.length} ${todo.length === 1 ? 'Eintrag' : 'Einträge'} von gestern übernommen`); break;
     }
     case 'pause': commit({ t: 'pause', p: who(), day: r.d, on: b.dataset.on === '1' }); break;
     case 'offSearch': runOff(searchText.trim()); break;
@@ -2960,7 +2986,7 @@ window.addEventListener('hashchange', () => { analysePick={context:'',key:''}; l
   if (r.v !== 'food') foodDel = false;
   if (r.v !== 'foto' && foto.key) foto = {busy:false,img:'',res:null,rows:null,err:''};
   if (r.v === 'foods' || r.v === 'amount' || r.v === 'entry' || r.v === 'dup') foodBack = location.hash;
-  delAsk = false; dayDelAsk = false; scanBusy = false;
+  delAsk = false; dayDelAsk = false; scanBusy = false; likeY = null;
   render();
 });
 document.addEventListener('visibilitychange', () => {
@@ -2984,3 +3010,9 @@ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 if(navigator.locks)navigator.locks.request(LS+'writer',{ifAvailable:true},startWriter).catch(e=>blockedScreen(e.message));
 else blockedScreen('Der Browser unterstützt keine sichere Fenstersperre. Bitte einen aktuellen Browser verwenden.');
 
+/* V62: Auswahl beim „Wie gestern“ */
+document.addEventListener('change', e => {
+  const t = e.target; if (t?.dataset?.act !== 'likeYPick' || !likeY) return;
+  const id = t.dataset.id; likeY.sel = t.checked ? [...new Set([...likeY.sel, id])] : likeY.sel.filter(x => x !== id);
+  render();
+});

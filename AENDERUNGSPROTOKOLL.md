@@ -1,3 +1,9 @@
+## 19.12.2026 · V62 „Wie gestern“ mit Auswahl
+
+Die Taste „Wie gestern“ öffnet in der Mahlzeit eine Auswahl der Vortagseinträge (Name, Menge, Einheit, kcal, alle vorausgewählt, Alle auswählen/abwählen, Anzahl und kcal-Summe, Übernehmen/Abbrechen). Übernommen werden vollständige Kopien als neue Einträge mit beim Öffnen festgelegten Kennungen. Test 22 ist neu (25 Prüfungen). Datenformat unverändert.
+
+---
+
 ## 19.12.2026 · V61 Gelöschte Einträge wiederherstellen
 
 Nach jedem Löschen erscheint 8 Sekunden lang „Rückgängig“. In den Einstellungen zeigt „Zuletzt gelöscht“ die letzten fünf gelöschten Einträge je Person mit „Wiederherstellen“. Die Liste steht im optionalen Feld `trash` von naehrwerte.json (Format v2, V60 liest es ohne Fehler). Wiederherstellen ist ein `add` mit Kennzeichen `undel`, gleicher Kennung und alter Position. Test 21 ist neu (43 Prüfungen). Die Vortags-Übernahme wurde nur abgeglichen (PRUEFBERICHT_V61.md Abschnitt 2), nicht geändert.
