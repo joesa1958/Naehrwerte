@@ -1,3 +1,9 @@
+## Stand am 19.12.2026, spätabends
+
+**V61 ist produktiv** (Freigabe der Projektleitung 19.12.2026 nach erfolgreichem Gerätetest). Neu: „Rückgängig“ nach dem Löschen und „Zuletzt gelöscht“ (5 je Person) in den Einstellungen. Datei bleibt v2 mit zusätzlichem optionalem Feld `trash`. Bericht: [PRUEFBERICHT_V61.md](PRUEFBERICHT_V61.md). Rückweg: Zweig `referenz-v60-4c25bbd` (V60), Ablauf in PRUEFBERICHT_V61.md Abschnitt 3.
+
+---
+
 ## Stand am 19.12.2026, abends
 
 **V60 ist produktiv** (Freigabe der Projektleitung 19.12.2026, 21:11). Neu: vierte Wischfunktion „Duplizieren“ mit der bestehenden Eingabemaske. Datenformat unverändert. Bericht: [PRUEFBERICHT_V60.md](PRUEFBERICHT_V60.md). Rückweg: Zweig `referenz-v59-440429d` (V59), Ablauf in PRUEFBERICHT_V60.md Abschnitt 7.

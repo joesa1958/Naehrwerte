@@ -1,3 +1,9 @@
+## 19.12.2026 · V61 Gelöschte Einträge wiederherstellen
+
+Nach jedem Löschen erscheint 8 Sekunden lang „Rückgängig“. In den Einstellungen zeigt „Zuletzt gelöscht“ die letzten fünf gelöschten Einträge je Person mit „Wiederherstellen“. Die Liste steht im optionalen Feld `trash` von naehrwerte.json (Format v2, V60 liest es ohne Fehler). Wiederherstellen ist ein `add` mit Kennzeichen `undel`, gleicher Kennung und alter Position. Test 21 ist neu (43 Prüfungen). Die Vortags-Übernahme wurde nur abgeglichen (PRUEFBERICHT_V61.md Abschnitt 2), nicht geändert.
+
+---
+
 ## 19.12.2026 · V60 Einträge duplizieren
 
 Das Wischmenü einzelner Einträge hat neu eine vierte Taste „Duplizieren“ mit Symbol. Sie öffnet die bestehende Eingabe- bzw. Schätzmaske im Duplikatmodus: Überschrift „Eintrag duplizieren“, Ziel (Mahlzeit, Datum, vorbelegt heute) oben, „Duplikat speichern“. Das Duplikat ist ein neuer, eigenständiger Eintrag (`add`), das Original bleibt unverändert. Test 20 ist neu (56 Prüfungen). Datenformat, journal.js, nutrition.js, Bestand und Worker sind unverändert.
