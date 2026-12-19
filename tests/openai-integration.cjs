@@ -10,8 +10,7 @@ async function run(source) {
  new Function(source);
  check('JavaScript syntax',true);
  const base = [
- line('const norm ='),line('const num ='),line('const K ='),line('const nOf ='),
- block('function entryVals(e) {','/* ---------- Ziele ----------'),
+ fs.readFileSync(path.join(__dirname,'../nutrition.js'),'utf8'),
  line('const nutGridInner ='),block('function photoEntryFields(entry,a) {','function vAmount('),
  block('async function analyseImage(kind, dataUrl','function vFoto(d, ml)')
  ].join('\n');

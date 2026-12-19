@@ -1,0 +1,85 @@
+## Stand am 19.12.2026
+
+**V59 ist produktiv** (Freigabe der Projektleitung 19.12.2026, direkter Wechsel von V57.3; V58 wurde nie veröffentlicht und ist vollständig enthalten). Neu: Lebensmittelbestand aus GutEssen Data (Release 2026-12-18.2, Dropbox `Apps/Wohnmobil-Checkliste/gutessen-daten/`, nur lesend), fehlertolerante Suche, Bewertung widersprüchlicher Nährwertangaben. Tagebuchformat v2 und Kurzbefehlsformate unverändert. Bericht: [PRUEFBERICHT_V59.md](PRUEFBERICHT_V59.md). Rückweg: Zweig `referenz-v57.3-22312f4`, Ablauf in PRUEFBERICHT_V59.md Abschnitt 10.
+
+---
+
+## Stand am 18.12.2026
+
+V58 ist technisch für die letzte Abnahme vorbereitet. Geprüfter Programmcommit `02736a90903c7b5df3138c01902217a01ba1ca1f`, ausgehend von 5722cec und dem Dokumentationsstand aeefe6b. main steht weiterhin auf V57.3 (22312f4). Die bestehende Schnittstelle productRecord, das Tagebuchformat v2 und die bisherigen Kurzbefehlsformate gelten weiter. Die ersten praktischen Mac-Prüfungen sind abgeschlossen. [Abschlussbericht](ABSCHLUSSBERICHT.md) und [verbleibende Abnahme](FREIGABEPRUEFUNG.md) sind maßgeblich für die Freigabeentscheidung.
+
+---
+
+# GutEssen V58 · Technischer Abschluss
+
+17.12.2026 · [5722cec](https://github.com/joesa1958/Naehrwerte/commit/5722ceca4f011b5a5c748580bfe969b47ea030ff) · entwicklung-v58
+
+**Bereit für die gemeinsame Geräteabnahme. Keine Produktivfreigabe.** Der technische Prüfstand ist 5722ceca4f011b5a5c748580bfe969b47ea030ff. Es folgen ausschließlich Dokumentation und Protokolle. Ausgang 848b697331fbcf75fa147a137f09ffc16a34779b mit letztem Code dbbcda7. main steht weiterhin auf 22312f42c7e4744d3937c5d8016028bdda3ee5fd (V57.3). Kein neuer Funktionsunterschied seit dem letzten Abgleich. Der Stand im Cache jedes produktiven Geräts ist nicht bekannt.
+
+Beide vollständigen Testläufe sind grün. [Ergebnisse](TESTBERICHT.md) · [Bewertung der 21 Fälle](QUALITAETSPRUEFUNG.md) · [Praktische Abnahme und Umstieg](FREIGABEPRUEFUNG.md). Die isolierte Version „GutEssen V58 · Geräteprüfung“ ist nur für den Inhaber erreichbar. Der Zugang steht im persönlichen Abschlussbericht. Die Prüfung umfasst keine Veröffentlichung von GutEssen auf GitHub Pages.
+
+V58 bleibt eine statische Web-App. Die gemeinsame Datei bleibt v2. Feldreihenfolge und fachliche Zuckerregel bleiben erhalten. Unbekannte Werte werden bei neuen Eingaben als null gekennzeichnet. Die Kennzeichnung für Summen wird bei der Anzeige berechnet. Historische Nullen können ohne Herkunftsnachweis echte Nullen oder alte Ersatzwerte sein. Keine Rückrechnung oder Änderung historischer Angaben.
+
+Echte Geräte, die Dropbox-Anmeldung und die außerhalb der App laufenden Kurzbefehle brauchen gesonderte Prüfung. Alte und neue Software dürfen nicht gleichzeitig produktiv schreiben. Die Rückkehr zu V57.3 setzt eine kontrollierte Sicherung und einen vollständigen Abgleich voraus.
+
+---
+
+## Archiv · frühere Dokumentation vor dem abschließenden Gesamtlauf
+
+# GutEssen · Entwicklungsstand am 17.12.2026
+
+**V58 ist ein Prüfstand. Keine Freigabe für den täglichen Betrieb.** Letzter geprüfter Code im Zweig entwicklung-v58 ist [dbbcda7](https://github.com/joesa1958/Naehrwerte/commit/dbbcda7bc750cdb8b12948324d495bc61bcc6f12). Der spätere Dokumentationscommit ändert keine Programmlogik.
+
+| Stand | Bedeutung |
+|---|---|
+| 07fadb7feb9323802d5af34b95900bacab510f97 | Gesicherter V57-Code im Zweig referenz-v57-07fadb7. Keine Datensicherung. |
+| a0b70c0f4b10c3701013d72a3c94bf88b94239dd | Unveränderter Prüfauftrag und Befundstand im Dokumentationszweig |
+| 22312f42c7e4744d3937c5d8016028bdda3ee5fd | main bei Abschluss, V57.3. Kein erneuter Nachweis der auf einzelnen Geräten geladenen Fassung. |
+| V58 | Eigener Entwicklungszweig. Portionsübernahme und neuere Bedienhinweise berücksichtigt. Keine Zusammenführung mit main. |
+
+Die statische Web-App lädt nutrition.js, journal.js und app.js. Benötigt werden eine sichere Herkunft, lokaler Speicher, Web Locks, Web Crypto und ein bestätigbares Dropbox-Konto. Die Hauptdatei bleibt bei Version 2. Die lokale Warteschlange hat ein eigenes Format. V57 kann dieses Journal nicht lesen. Neue unvollständige Angaben können null enthalten. Ältere Anzeigen können daraus scheinbare Nullwerte machen.
+
+Die neun kritischen Fälle sind im Entwicklungszweig bearbeitet. Die ursprünglichen Regressionen wurden stufenweise geprüft. Für den Endstand fehlen der vollständige Wiederholungslauf und die Geräteabnahme. Bei den zwölf wesentlichen Punkten bleiben insbesondere Herkunftstrennung, externe Datenqualität, alte Kurzbefehlsdaten und die praktische Rücksicherung offen. Keine automatische historische Korrektur. Keine realen Tagebücher als Testmaterial.
+
+**Nächster Schritt** ist der vollständige Testlauf gemäß [Testbericht](TESTBERICHT.md), danach die [gemeinsame Abnahme](FREIGABEPRUEFUNG.md). Bis dahin die vorhandene App weiterverwenden. Vor einer Veröffentlichung main erneut vergleichen. GutEssen Data und eine native App bleiben eigenständig.
+
+---
+
+## Archiv · ursprüngliche Bestandsaufnahme
+
+# GutEssen · Projektstatus am 14. Dezember 2026
+
+**V57 ist der nachgewiesene Webstand.** Die Qualitätsprüfung ist abgeschlossen. Eine Reparatur oder Veröffentlichung ist nicht freigegeben. Dieser Dokumentationszweig ändert keine Programmdatei.
+
+## Welcher Stand gilt?
+
+| Quelle | Stand | Einordnung |
+|---|---|---|
+| Übergabe vom 11.12. | V51, 6a6840b vom 09.12. | Historische Grundlage für Anforderungen, Entscheidungen und Testdaten |
+| GitHub main | [07fadb7](https://github.com/joesa1958/Naehrwerte/commit/07fadb7feb9323802d5af34b95900bacab510f97) vom 13.12. | APP_VERSION, HTML-Verweise und version.json auf 57 |
+| [Öffentliche Web-App](https://joesa1958.github.io/Naehrwerte/) | V57 | Anmeldeseite geladen, Skript- und CSS-Verweise sowie [Versionsdatei](https://joesa1958.github.io/Naehrwerte/version.json) geprüft |
+| Manifest | Icon-Verweise v56 | Kein Beleg für abweichende Programmlogik |
+| README und CLAUDE.md | teils V51/V52 | Frühere Entwicklungsabsprachen erhalten. Der tatsächliche Stand auf main ist weiter. Health liest TXT zuerst, JSON als Rückfall. |
+| Cloudflare Worker | Quelltext in gutessen-worker.js | Live-Version, Konfiguration und erfolgreiche reale Fotoanalyse nicht nachgewiesen |
+
+Seit der Übergabe hat sich insbesondere der Fotozugang geändert. Der untersuchte Code verwendet einen separaten Worker. Hinzu kamen die Quellenansicht der Nährwerte, die überarbeitete Analyse und zuletzt die gemeinsame Suche über mehrere Quellen. Die frühere Schlüsseldatei gehört nicht zur aktiven V57-Fotoanbindung.
+
+## Bestand und Grenzen
+
+- **Anwendung** — Statische Web-App mit Hash-Navigation, HTML, CSS und JavaScript. Keine Build-Pipeline im geprüften Baum. Start über Browser oder Home-Bildschirm. Versionsabfrage beim Start und bei Rückkehr. Kein garantierter Kaltstart ohne Internet.
+- **Bedienung** — Tagesansicht, Mahlzeiten, Getränke, Schätzungen, Foto, Gruppen, Rezepte, Favoriten, Verlauf, Quellenanalyse, Monatsbericht und Zeitraumprotokoll. Wischmenü, gemeinsame Mahlzeiten und die vereinbarten Erinnerungszeiten 13 und 18 Uhr sind bewusste Projektentscheidungen.
+- **Daten** — Gemeinsames JSON-Schema v2. Profile, Tage, Gewicht und Pausen je Person. Lebensmittel, Favoriten, Mahlzeiten und Zutatenzuordnungen gemeinsam. Einträge tragen eigene Nährwertkopien. Die Wahl der Person ist keine separate Anmeldung.
+- **Quellen** — BLS 4.0 mit 7.140 Datensätzen und einem lokalen Zusatz, Open Food Facts per Text oder Barcode, eigene Produkte, Schätztabellen und Rezeptdatei im Lesezugriff. ZXing lokal. GutEssen Data ist weder erforderlich noch als produktive Quelle eingebunden.
+- **Speicherung** — Lokaler Grundstand plus ausstehende Aktionen. Abgleich per Dropbox mit Revisionsvergleich, Wiederholungen und vollständigem JSON-Upload. JSON-Export vorhanden. Rücksicherung und Wiederanmeldung mit offenen Änderungen sind nicht ausreichend abgesichert.
+- **Health** — Kurzbefehl → Dropbox → Web-App für Gewicht und aktive Energie. Separater Status für Trinkhinweise. Keine direkte HealthKit-Verbindung und kein Export von Ernährungseinträgen an Apple Health.
+- **Qualität** — 20/20 Repository-Prüfungen und 37/37 angepasste Übergabeprüfungen erfolgreich. Zusätzliche Fälle zeigen neun P1-, zwölf P2-, sechs P3- und drei P4-Themen. Kein belegter Schaden in realen Daten. Gerätebetrieb, externe Dienste und Wiederherstellung bleiben teilweise offen.
+
+## Bis zur Reparatur
+
+Möglichst nur ein Fenster nutzen. Vor Profil- oder Gerätewechsel den Abgleich abwarten. Bei offenen Änderungen vor dem Trennen einen geschützten Export anlegen. Geschätzte Gerichte nicht unverändert erneut speichern. Lange Protokolle in Abschnitte von höchstens 400 Tagen aufteilen. Bei fraglichen Einheiten, besonders bei festen Lebensmitteln in ml, die Zuordnung prüfen.
+
+## Nächster Schritt
+
+Nach gesonderter Freigabe mit Sicherung und Regressionstests beginnen. Zuerst lokale Daten, Profilbindung und Abgleich absichern, danach Einträge und Auswertungen korrigieren. Die vorhandene Oberfläche soll erhalten bleiben. Eine neue Veröffentlichung setzt eine eigene Abnahme voraus.
+
+[Prüfbericht mit Nachweisen](QUALITAETSPRUEFUNG.md) · [Entwicklungsstufen](REPARATURPLAN.md)

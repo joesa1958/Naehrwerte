@@ -289,12 +289,22 @@ button.star { font-size: 26px; color: #C29200; }
 .guide pre { font-size: 12px; background: var(--bg); padding: 8px; border-radius: 8px; white-space: pre-wrap; }
 .guide code { font-size: 12px; background: var(--bg); padding: 1px 4px; border-radius: 4px; word-break: break-all; }
 .guide .gstep { margin: 14px 0 6px !important; padding-top: 10px; border-top: 1px solid var(--line); color: var(--accent); }
+@page { size: A4 portrait; margin: 12mm; }
 @media print {
-  .noprint, .minibar, .foot, .fab, .bottom { display: none !important; }
-  body, .screen, .card { background: #fff !important; color: #000 !important; }
-  .printhead { display: flex; flex-direction: column; gap: 4px; font-size: 12px; margin-bottom: 8px; }
-  .rtable { font-size: 11px; }
-  .card { border: 0 !important; box-shadow: none !important; }
+  .noprint, .minibar, .foot, .fab, .bottom, #toast, #diskError { display: none !important; }
+  body { zoom: 1 !important; color: black; background: white; }
+  .report, .report .content { display: block; min-height: 0; height: auto; margin: 0; padding: 0; }
+  .report .card { overflow: visible; border: 0; padding: 0; border-radius: 0; box-shadow: none; background: white; color: black; }
+  .report .printhead { display: block; font-size: 9pt; margin-bottom: 3mm; }
+  .printhead b { display: block; font-size: 12pt; }
+  .report .kpis { margin: 2mm 0; }
+  .report .rtable { font-size: 9pt; color: black; }
+  .report .rtable thead { display: table-header-group; }
+  .report .rtable td, .report .rtable th { padding: .65mm .6mm; font-size: 9pt; color: black; line-height: 1.18; }
+  .report .ptable td:first-child { overflow-wrap: anywhere; }
+  .report .ptable td[colspan] { max-width: none; width: auto; }
+  .rtable tr { break-inside: avoid; }
+  .ptable .pmeal, .ptable .pday:not(.empty) { break-after: avoid; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
@@ -336,8 +346,7 @@ button.star { font-size: 26px; color: #C29200; }
 .ptable tr.pday.empty td { font-weight: 500; color: var(--faint); }
 .ptable tr.pmeal td { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding-top: 6px; border-bottom: 0; }
 .ptable tr.psum td { font-size: 10.5px; color: var(--muted); }
-@media print { .ptable tr { break-inside: avoid; } }
-@media print { #toast { display: none !important; } }
+
 /* Kalorien je Mahlzeit: Richtwert-Spannen */
 .mguide { margin-top: 10px; display: grid; gap: 5px; }
 .mgrow { display: grid; grid-template-columns: 92px 1fr 104px; align-items: center; gap: 8px; font-size: 12px; }
@@ -361,3 +370,33 @@ button.star { font-size: 26px; color: #C29200; }
 .analyse-toggle { width:100%; border:0; border-radius:6px; background:transparent; color:inherit; padding:0; text-align:left; min-height:34px; }
 .analyse-toggle.on { background:var(--line2); outline:1px solid var(--cardline); }
 .analyse-toggle:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.incomplete { display:block; grid-column:1/-1; padding:6px 10px; font-size:12px; line-height:1.35; color:inherit; white-space:normal; overflow-wrap:anywhere; }
+/* Prüfansicht Lebensmittelbestand (Testpfad): Nährwerte als Liste untereinander */
+.field.katlist { gap: 0; padding-top: 4px; padding-bottom: 4px; }
+.katrow { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line2); }
+.katrow:first-child { border-top: 0; }
+.katlbl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.katlbl label { font-size: 16px; color: var(--ink); }
+.field .katrow input { width: 110px; flex: none; text-align: right; }
+.field.katcheck { flex-direction: row; align-items: center; gap: 12px; font-size: 16px; }
+.field.katcheck input { width: 24px; height: 24px; flex: none; padding: 0; }
+/* Prüfansicht: Energievergleich und Wahlmöglichkeiten */
+.katwhy { font-size: 15px; }
+.katenergy { margin: 0 14px 12px; padding: 12px 12px 4px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); }
+.katenergy.lvl-minor { border-color: var(--accent); background: var(--accent-soft); }
+.katenergy.lvl-notable { border-color: #E0B98F; background: var(--orange-soft); }
+.katenergy.lvl-major { border-color: var(--danger); }
+.katbadge { font-weight: 700; font-size: 16px; margin-bottom: 8px; }
+.lvl-minor .katbadge { color: var(--accent-dark); } .lvl-notable .katbadge { color: var(--orange-ink); } .lvl-major .katbadge { color: var(--danger); }
+.katcmp { display: grid; grid-template-columns: minmax(9em, 1fr) auto; gap: 6px 12px; font-size: 15px; align-items: center; }
+.katcmp > span { color: var(--muted); }
+.katcmp > b { text-align: right; font-variant-numeric: tabular-nums; }
+.katcmp input { width: 70px; font-size: 16px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); text-align: right; }
+.katenergy .hint { padding: 8px 0 0; margin: 0; }
+.katenergy .hint.small { font-size: 12px; padding-bottom: 8px; }
+.katnoenergy { padding: 0 14px 12px; margin: 0; }
+.katchoice { display: flex; flex-direction: column; gap: 8px; padding: 4px 14px 14px; }
+.katchoice .hint { margin: -2px 0 4px; padding: 0; font-size: 13px; }
+.katchoice button[disabled] { opacity: .45; }
+.linkbtn { border: 0; background: none; color: var(--accent); font-size: 15px; font-weight: 600; min-height: 40px; padding: 0 6px; }
+.katnote .linkbtn { min-height: 0; font-size: inherit; padding: 0; }

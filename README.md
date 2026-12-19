@@ -1,14 +1,20 @@
 # GutEssen
+**Technischer Prüfstand 5722cec** · 250/250 in WebKit und 250/250 in Chromium. [Prüfbericht](TESTBERICHT.md) und [Geräteabnahme](FREIGABEPRUEFUNG.md). Die isolierte Testfassung wird mit `node tests/device-build.cjs <neues-Verzeichnis>` separat erzeugt. Niemals als produktive App einsetzen.
+
+
+**V58 · Entwicklungszweig, keine produktive Freigabe.** Siehe [Projektstatus](PROJEKTSTATUS.md), [Testbericht](TESTBERICHT.md) und [Abnahmeliste](FREIGABEPRUEFUNG.md). Die Installationsanleitung unten bezieht sich auf den bisherigen Betrieb. Den Entwicklungszweig nur mit künstlichen Daten in einer isolierten Testumgebung verwenden.
+
+Bei Speicherwarnung das Fenster offen lassen und die lokale Ansicht sichern. Unter Einstellungen steht eine verschlüsselte Sicherung zur Verfügung. Passwort separat verwahren. Der bisherige JSON-Export ist lesbar. Beide Dateien umfassen das gemeinsame Tagebuch. Bei Konflikten vor der Auswahl einer Fassung immer beide Stände vergleichen.
 
 Unser Ernährungstagebuch fürs iPhone – gebaut nach dem Vorbild von [Einkauf](https://github.com/joesa1958/Einkaufsliste) und [Rezepte](https://github.com/joesa1958/Rezepte). Der App-Name steht in `APP_NAME` (app.js), im `<title>` von `index.html` und in `manifest.webmanifest`.
 
 - **Heute:** Soll-Ist-Balken für kcal (dick), Zucker, Ballaststoffe, Eiweiß, Fett, Salz, KH und Flüssigkeit in Ampelfarben; Tipp auf die Balken öffnet die **Analyse** (Nährwerttabellen-Reihenfolge, Zuckerquellen, kcal je Mahlzeit, Flüssigkeit)
 - Mahlzeiten Frühstück, Mittag, Abend, dazu Früh, Vormittags, Nachmittags, Spät (nur sichtbar, wenn belegt); „Wie gestern“; Pause-Tag
 - **Trinken:** Wasser/Tee/Kaffee mit einem Tipp (100–500 ml); Wasser aus Lebensmitteln zählt mit
-- **Eintragen:** BLS-Suche beim Tippen, Open Food Facts (Suche oder Strichcode), eigene Lebensmittel, „Nur kcal“ als Schätzung; Favoriten, Zuletzt, Häufig mit Plus = letzte Menge
+- **Eintragen:** BLS-Suche beim Tippen, Open Food Facts (Suche oder Strichcode), eigene Lebensmittel, „kcal selbst schätzen“ als Schätzung; Favoriten, Zuletzt, Häufig mit Plus = letzte Menge
 - **Menge:** Einheiten-Tasten (Portion, Stück, Scheibe … mit Grammzahl), −/+ in halben Schritten, Vorschau „Danach“
 - **Ziele** automatisch: Mifflin-St Jeor × Aktivität minus Unterdeckung %, Eiweiß 1,6 g/kg, Fett 30 %, Zucker ≤ 50 g, Ballaststoffe ≥ 30 g, Salz ≤ 6 g, Flüssigkeit 35 ml/kg; einzeln überschreibbar
-- **Apple Health:** ein Kurzbefehl schreibt aktive Energie und Gewicht nach `naehrwerte-health-<person>.json`; Aktivität wird angezeigt, ändert das Ziel aber nicht
+- **Apple Health:** ein Kurzbefehl schreibt aktive Energie und Gewicht nach `naehrwerte-health-<person>.txt` oder die entsprechende JSON-Datei; Aktivität wird angezeigt, ändert das Ziel aber nicht
 - **Verlauf:** Woche, Bilanz, Tage im Soll, Durchschnitt, Prognose Zielgewicht
 - Hell und Dunkel nach iPhone-Einstellung
 - **Unsere Mahlzeiten** (z. B. „Müsli mit Obst“, gemeinsam für beide): aus einer eingetragenen Mahlzeit speichern oder aus Zutaten zusammenstellen, mit ½/1/1½/2× eintragen
@@ -24,7 +30,7 @@ Unser Ernährungstagebuch fürs iPhone – gebaut nach dem Vorbild von [Einkauf]
 | Programm | dieses Repo – öffentlich, **enthält keine persönlichen Daten** |
 | Webseite | https://joesa1958.github.io/Naehrwerte/ (GitHub Pages, Branch `main`, Ordner `/`) |
 | Tagebuch, Profil, eigene Lebensmittel | Dropbox: `Apps/Wohnmobil-Checkliste/naehrwerte.json` |
-| Aktivität/Gewicht aus Apple Health | Dropbox: `Apps/Wohnmobil-Checkliste/naehrwerte-health-joerg.json` bzw. `-anne.json` |
+| Aktivität/Gewicht aus Apple Health | `naehrwerte-health-<profil-id>.txt` bzw. `.json` im selben Dropbox-Ordner |
 | Dropbox-Zugang | App **Wohnmobil-Checkliste** (gemeinsam mit den anderen Apps); Redirect URI `https://joesa1958.github.io/Naehrwerte/` |
 | Lebensmittel-Datenbank | `bls.json` in diesem Repo (aus BLS 4.0) |
 | Strichcode-Erkennung | `lib/zxing.min.js` (ZXing 0.21.3, Apache 2.0) – wird erst beim Scannen geladen |
@@ -35,7 +41,7 @@ Ohne Dropbox-Verbindung zeigt die Seite nur „Verbindung zur Dropbox herstellen
 
 1. In Safari https://joesa1958.github.io/Naehrwerte/ öffnen, Teilen → **Zum Home-Bildschirm**.
 2. Über das neue Symbol öffnen, **Verbindung zur Dropbox herstellen**, mit dem gemeinsamen Konto anmelden, Code einfügen.
-3. Wählen, wer das iPhone benutzt (Jörg oder Anne), dann unter dem Stift das Profil (Geschlecht, Jahrgang, Größe, Gewicht, Aktivität) eintragen.
+3. Wählen, wer das iPhone benutzt, dann unter dem Stift das Profil (Geschlecht, Jahrgang, Größe, Gewicht, Aktivität) eintragen.
 
 ## Datenquellen
 
@@ -54,11 +60,11 @@ Ohne Dropbox-Verbindung zeigt die Seite nur „Verbindung zur Dropbox herstellen
 - `combos`: `{ "alle": { "<id>": { id, name, items: [{ food, name, g, u, q, unit, n }], src, used, last, byMeal } } }` (gemeinsam für alle; ältere Daten je Person werden beim Laden zusammengeführt); Einträge aus einer Mahlzeit tragen `grp` und `grpName`
 - `ingMap`: `{ "<Zutat normalisiert>": "<food-id>" }` (Rezept-Import)
 - Weitere Dateien im App-Ordner: `naehrwerte-status-<person>.json` (Tagesstand für die Trink-Erinnerung, schreibt die App), `naehrwerte-health-<person>.json` (schreibt der Kurzbefehl)
-- Personen: `joerg`, `anne`. Nur zurückschreiben, wenn die Datei seit dem Lesen unverändert ist (Dropbox `rev`).
+- Die Profilkennungen kommen aus der Tagebuchdatei. Nur zurückschreiben, wenn die Datei seit dem Lesen unverändert ist (Dropbox `rev`).
 
 Neue Version: `APP_VERSION` in `app.js`, `version.json` und die `?v=`-Angaben in `index.html` sowie `manifest.webmanifest` erhöhen.
 
-## KI-Schnittstelle (V52 – Entwicklungszweig)
+## KI-Schnittstelle seit V52
 
 - Worker-Quellcode: `gutessen-worker.js`. Die zwei verschlüsselten Worker-Secrets heißen `OPENAI_API_KEY` und `GUTESSEN_ACCESS_TOKEN`. Keine echten Schlüssel im Repo.
 - Einstellungen: pro Gerät nur den 64-stelligen GutEssen-Zugang hinterlegen, nie den OpenAI-Schlüssel. Der App-Zugang liegt lokal im Browser; nicht in Dropbox. Fotos und freiwilliger Hinweis werden über den Worker an OpenAI gesendet; Tagebuchdaten bleiben in Dropbox. `store:false` wird beim API-Aufruf gesetzt; das ist keine Zusicherung völliger Protokollfreiheit.
