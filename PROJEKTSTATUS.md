@@ -1,3 +1,9 @@
+## V60 in Entwicklung (19.12.2026)
+
+V60 „Einträge duplizieren“ liegt im Entwicklungszweig `claude/project-thread-r6dgcq`, ausgehend von V59 (`440429d`). Neu ist eine vierte Wischfunktion „Duplizieren“, die die bestehende Eingabemaske nutzt. Datenformat unverändert. Nicht veröffentlicht. Bericht: [PRUEFBERICHT_V60.md](PRUEFBERICHT_V60.md).
+
+---
+
 ## Stand am 19.12.2026
 
 **V59 ist produktiv** (Freigabe der Projektleitung 19.12.2026, direkter Wechsel von V57.3; V58 wurde nie veröffentlicht und ist vollständig enthalten). Neu: Lebensmittelbestand aus GutEssen Data (Release 2026-12-18.2, Dropbox `Apps/Wohnmobil-Checkliste/gutessen-daten/`, nur lesend), fehlertolerante Suche, Bewertung widersprüchlicher Nährwertangaben. Tagebuchformat v2 und Kurzbefehlsformate unverändert. Bericht: [PRUEFBERICHT_V59.md](PRUEFBERICHT_V59.md). Rückweg: Zweig `referenz-v57.3-22312f4`, Ablauf in PRUEFBERICHT_V59.md Abschnitt 10.

@@ -1,3 +1,9 @@
+## 19.12.2026 · V60 Einträge duplizieren
+
+Das Wischmenü einzelner Einträge hat neu eine vierte Taste „Duplizieren“ mit Symbol. Sie öffnet die bestehende Eingabe- bzw. Schätzmaske im Duplikatmodus: Überschrift „Eintrag duplizieren“, Ziel (Mahlzeit, Datum, vorbelegt heute) oben, „Duplikat speichern“. Das Duplikat ist ein neuer, eigenständiger Eintrag (`add`), das Original bleibt unverändert. Test 20 ist neu (56 Prüfungen). Datenformat, journal.js, nutrition.js, Bestand und Worker sind unverändert.
+
+---
+
 ## 18.12.2026 · 02736a9
 
 A4-Druckgestaltung für Monatsbericht und Zeitraumprotokoll in style.css. Das Testbanner trägt dieselbe Druckausblendung wie die Bedienelemente. In app.js werden Profilwahl und persönliche Zielwerte zuverlässiger gespeichert. Keine automatische Änderung alter Tagebücher. Tests 8, 11 und 12 erweitert, Tests 13 bis 16 ergänzt. Der optionale Dropbox-Testzugang wird separat für die Geräteprüfung erzeugt und nutzt einen festen Unterordner für die Testdateien. Der Quellenvertrag für GutEssen Data wurde nicht verändert.
