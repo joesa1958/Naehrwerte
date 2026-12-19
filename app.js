@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 60;
+const APP_VERSION = 61;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -19,8 +19,17 @@ function lsGet(k, d) { try { const v = localStorage.getItem(LS + k); return v ==
 function lsSet(k, v) { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} }
 function lsDel(k) { try { localStorage.removeItem(LS + k); } catch (e) {} }
 function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  const t = $('#toast'); t.textContent = msg; t.classList.remove('undo'); undoDel = null; t.classList.add('show');
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+/* V61: „Rückgängig“ direkt nach dem Löschen, zeitlich begrenzt */
+const UNDO_MS = 8000;
+let undoDel = null;
+function toastUndo(msg, del) {
+  const t = $('#toast'); t.textContent = msg;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'undobtn'; b.dataset.act = 'undoDel'; b.textContent = 'Rückgängig';
+  t.append(' ', b); t.classList.add('show', 'undo'); undoDel = { ...del, until: Date.now() + UNDO_MS };
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.classList.remove('show', 'undo'); undoDel = null; }, UNDO_MS);
 }
 const fmtTime = ts => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const r0 = n => n==null?'–':Math.round(n);
@@ -316,11 +325,36 @@ async function loadHealth(){
 }
 const activeToday = (pid, d) => { const h = healthOf(pid); return h && h.date === d ? num(h.activeKcal) : 0; };
 
+/* V61: „Zuletzt gelöscht“ – je Person die letzten fünf gelöschten Einträge im Tagebuch (doc.trash), neueste zuerst */
+const TRASH_MAX = 5;
+function trashPush(doc, p, x) {
+  const T = doc.trash && typeof doc.trash === 'object' ? doc.trash : (doc.trash = {});
+  T[p] = [clone(x), ...(Array.isArray(T[p]) ? T[p] : []).filter(y => y?.e?.id !== x.e.id)].slice(0, TRASH_MAX);
+}
+function trashDrop(doc, p, id) {
+  const L = doc.trash?.[p]; if (!Array.isArray(L)) return;
+  const rest = L.filter(y => y?.e?.id !== id); if (rest.length) doc.trash[p] = rest; else delete doc.trash[p];
+}
+const trashOf = (p = who()) => (view.trash?.[p] || []).filter(x => !Object.values(view.log[p] || {}).some(l => l.some(e => e.id === x.e.id)));
+function deleteEntries(d, ids, msg, noRender) {
+  const p = who(), list = dayEntries(d, p), items = ids.map(id => { const i = list.findIndex(e => e.id === id); return i < 0 ? null : { i, e: clone(list[i]) }; }).filter(Boolean);
+  if (!items.length) return;
+  items.forEach((x, k) => commit({ t: 'del', p, day: d, id: x.e.id }, noRender || k < items.length - 1));
+  toastUndo(msg || (items.length === 1 ? 'Gelöscht' : items.length + ' Einträge gelöscht'), { p, day: d, items: items.sort((a, b) => a.i - b.i) });
+}
+function restoreEntries(p, day, items) {
+  if (p !== who()) { toast('Andere Person – nicht wiederhergestellt'); return 0; }
+  const todo = items.filter(x => !Object.values(view.log[p] || {}).some(l => l.some(e => e.id === x.e.id)));
+  todo.forEach((x, k) => commit({ t: 'add', undel: true, p, day: x.day || day, i: x.i, e: clone(x.e) }, k < todo.length - 1));
+  return todo.length;
+}
 function applyOp(doc, op) {
   switch (op.t) {
     case 'add': {
       const L = doc.log[op.p] || (doc.log[op.p] = {}), day = L[op.day] || (L[op.day] = []);
+      if (op.undel) trashDrop(doc, op.p, op.e.id); // V61: Wiederherstellung entfernt den Eintrag aus „Zuletzt gelöscht“
       if(day.some(e=>e.id===op.e.id))break;
+      if (op.undel) { day.splice(Math.min(Number.isInteger(op.i) && op.i >= 0 ? op.i : day.length, day.length), 0, clone(op.e)); if (doc.pause[op.p]) delete doc.pause[op.p][op.day]; break; }
       day.push(clone(op.e));
       if (doc.pause[op.p]) delete doc.pause[op.p][op.day];
       if (op.e.food && !DRINKS[op.e.food]) {
@@ -355,7 +389,7 @@ function applyOp(doc, op) {
       break;
     }
     case 'ingMap': doc.ingMap[op.key] = op.food; break;
-    case 'del': { const day = (doc.log[op.p] || {})[op.day]; if (day) { const i = day.findIndex(x => x.id === op.id); if (i >= 0) day.splice(i, 1); if (!day.length) delete doc.log[op.p][op.day]; } break; }
+    case 'del': { const day = (doc.log[op.p] || {})[op.day]; if (day) { const i = day.findIndex(x => x.id === op.id); if (i >= 0) trashPush(doc, op.p, { day: op.day, i, at: op.at, e: day.splice(i, 1)[0] }); if (!day.length) delete doc.log[op.p][op.day]; } break; }
     case 'food': {
       const old = doc.foods[op.f.id] || {};
       doc.foods[op.f.id] = { ...old, ...clone(op.f) };
@@ -1648,6 +1682,13 @@ function vWho() {
     <div class="seg" style="width:100%;max-width:340px;padding:0">${view.people.map(p => `<button data-act="who" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div>
   </div></div>`;
 }
+function trashSection() {
+  const L = trashOf();
+  return `<section class="group" id="trash"><div class="grouphead"><span class="grouptitle">Zuletzt gelöscht · ${esc(person().name)}</span></div>
+    <div class="card">${L.length ? L.map(x => `<div class="row trashrow"><span class="listtext"><span class="fname">${esc(x.e.name)}</span><span class="liststat">${esc(dayShort(x.day))} · ${esc(meal(x.e.meal).name)} · ${esc(amountText(x.e))}${x.e.grpName ? ' · ' + esc(x.e.grpName) : ''}</span></span><span class="kcal">${x.e.est ? '≈ ' : ''}${nutrientText(entryVals(x.e), 'kcal', fmtK)}</span><button type="button" class="secondary small" data-act="trashRestore" data-id="${esc(x.e.id)}">Wiederherstellen</button></div>`).join('')
+      : '<div class="para">Keine gelöschten Einträge.</div>'}
+      <p class="hint" style="padding:0 14px 12px">Die letzten ${TRASH_MAX} gelöschten Einträge von ${esc(person().name)} bleiben hier. Wiederhergestellt wird mit Datum, Mahlzeit, Menge und allen Werten.</p></div></section>`;
+}
 function vSettings() {
   const pendingCode = lsGet('verifier', null) && !lsGet('withRedirect', false), conn = connected(), h = healthOf(who());
   return `<div class="screen">${miniBar(dkey())}
@@ -1677,6 +1718,7 @@ ${conn ? `<div class="btnrow"><button class="secondary" data-act="refresh">Jetzt
         <div class="card"><div class="para">${gutessenToken ? 'GutEssen-Zugang ist auf diesem Gerät eingerichtet.' : 'Einmal den separaten GutEssen-Zugang aus „Passwörter“ eintragen. Nicht den OpenAI-API-Schlüssel!'} Der OpenAI-Schlüssel bleibt im geschützten Worker. Foto und freiwillige Zusatzinfo werden zur Analyse übertragen.</div>
           <div class="field"><label for="ckey">GutEssen-Zugangsschlüssel</label><input id="ckey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${gutessenToken ? 'neuen Zugang einfügen' : '64 Zeichen'}"></div>
           <div class="btnrow"><button class="secondary" data-act="keySave">Speichern</button>${gutessenToken ? '<button class="secondary danger" data-act="keyDel">Entfernen</button>' : ''}</div></div></section>
+      ${person() ? trashSection() : ''}
       <section class="group"><div class="grouphead"><span class="grouptitle">Sicherung</span></div>
         <div class="card"><div class="para">Dropbox hebt frühere Versionen von <b>naehrwerte.json</b> auf. Zusätzlich als Datei sichern:</div>
           <div class="btnrow"><button class="secondary" data-act="backup">Verschlüsselt sichern</button><button class="secondary" data-act="restoreFile">Wiederherstellen</button></div>
@@ -2637,10 +2679,19 @@ document.addEventListener('click', async e => {
     case 'grpStep': { const items = grpEntries(r.d, r.id); if (!items.length) break; const q0 = items[0].grpQ || 1, nq = Math.max(0.5, q0 + +b.dataset.d); grpScale(r.d, r.id, nq / q0); break; }
     case 'grpDelAsk': grpDelAsk = true; render(); break;
     case 'grpDelNo': grpDelAsk = false; render(); break;
-    case 'grpDel': { const items = grpEntries(r.d, r.id); items.forEach((e, i) => commit({ t: 'del', p: who(), day: r.d, id: e.id }, i < items.length - 1)); grpDelAsk = false; toast('Gelöscht'); location.hash = dayHref(r.d); break; }
-    case 'swDel': { const s0 = b.closest('.swipe'); if (s0.dataset.id.startsWith('g:')) { swipeClose(); const items = grpEntries(s0.dataset.d, s0.dataset.id.slice(2)); items.forEach((e, i) => commit({ t: 'del', p: who(), day: s0.dataset.d, id: e.id }, i < items.length - 1)); toast('Gelöscht'); break; } }
+    case 'grpDel': { const items = grpEntries(r.d, r.id); grpDelAsk = false; deleteEntries(r.d, items.map(e => e.id), 'Gelöscht', true); location.hash = dayHref(r.d); break; }
+    case 'swDel': { const s0 = b.closest('.swipe'); if (s0.dataset.id.startsWith('g:')) { swipeClose(); const items = grpEntries(s0.dataset.d, s0.dataset.id.slice(2)); deleteEntries(s0.dataset.d, items.map(e => e.id), 'Gelöscht'); break; } }
     // eslint-disable-next-line no-fallthrough
-    case 'swDelOne': { const s = b.closest('.swipe'); commit({ t: 'del', p: who(), day: s.dataset.d, id: s.dataset.id }, false); toast('Gelöscht'); break; }
+    case 'swDelOne': { const s = b.closest('.swipe'); deleteEntries(s.dataset.d, [s.dataset.id], 'Gelöscht'); break; }
+    case 'undoDel': {
+      const u = undoDel; undoDel = null; $('#toast').classList.remove('show', 'undo');
+      if (!u || Date.now() > u.until) break;
+      const n = restoreEntries(u.p, u.day, u.items); if (n) toast(n === 1 ? 'Wiederhergestellt' : n + ' Einträge wiederhergestellt'); break;
+    }
+    case 'trashRestore': {
+      const x = trashOf().find(y => y.e.id === id); if (!x) { render(); break; }
+      if (restoreEntries(who(), x.day, [x])) toast('Wiederhergestellt: ' + x.e.name + ' · ' + dayLabel(x.day)); render(); break;
+    }
     case 'print': window.print(); break;
     case 'protoGo': { const v = $('#pv').value, w = $("#pbis").value; if (isDay(v) && isDay(w)) location.hash = `#/protokoll/${v <= w ? v : w}/${v <= w ? w : v}`; break; }
     case 'keySave': { const k = ($('#ckey').value || '').trim(); if (!/^[a-f0-9]{64}$/i.test(k)) { toast('Bitte den 64-stelligen GutEssen-Zugang eingeben, nicht den OpenAI-Schlüssel.'); break; } gutessenToken = k; lsSet('gutessenToken', k); $('#ckey').value = ''; toast('Auf diesem Gerät gespeichert'); render(); break; }
@@ -2691,8 +2742,8 @@ document.addEventListener('click', async e => {
     case 'delNo': delAsk = false; render(); break;
     case 'dayDelAsk': dayDelAsk = true; render(); break;
     case 'dayDelNo': dayDelAsk = false; render(); break;
-    case 'dayDelYes': { const es = dayEntries(r.d); es.forEach(x => commit({ t: 'del', p: who(), day: r.d, id: x.id }, true)); dayDelAsk = false; render(); toast(`${es.length} ${es.length === 1 ? 'Eintrag' : 'Einträge'} gelöscht`); break; }
-    case 'delYes': delAsk = false; commit({ t: 'del', p: who(), day: r.d, id }, true); toast('Gelöscht'); location.hash = dayHref(r.d); break;
+    case 'dayDelYes': { const es = dayEntries(r.d); dayDelAsk = false; deleteEntries(r.d, es.map(x => x.id), `${es.length} ${es.length === 1 ? 'Eintrag' : 'Einträge'} gelöscht`); break; }
+    case 'delYes': delAsk = false; deleteEntries(r.d, [id], 'Gelöscht', true); location.hash = dayHref(r.d); break;
     case 'fav': {
       const f = foodAny(id); if (!f) break; const on = !(view.foods[id] && view.foods[id].fav);
       commit({ t: 'fav', id, on, copy: foodCopy(f) }, true); b.textContent = on ? '★' : '☆'; b.classList.toggle('on', on);

@@ -407,3 +407,8 @@ button.star { font-size: 26px; color: #C29200; }
 .katchoice button[disabled] { opacity: .45; }
 .linkbtn { border: 0; background: none; color: var(--accent); font-size: 15px; font-weight: 600; min-height: 40px; padding: 0 6px; }
 .katnote .linkbtn { min-height: 0; font-size: inherit; padding: 0; }
+/* V61: Rückgängig nach dem Löschen, Zuletzt gelöscht */
+#toast.undo { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; }
+#toast .undobtn { background: #fff; color: #1C2421; border: 0; border-radius: 10px; font-size: 15px; font-weight: 700; padding: 8px 14px; min-height: 40px; }
+.trashrow { gap: 10px; }
+.trashrow .secondary.small { min-height: 40px; font-size: 14px; padding: 0 12px; flex: none; }

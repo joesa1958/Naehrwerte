@@ -49,6 +49,17 @@ const Journal = (() => {
       checkValues(f);
       requireValid(f.id===id && (!f.portions||Array.isArray(f.portions)),'Lebensmittel');
     }
+    // V61: „Zuletzt gelöscht“ je Person (optional, ältere Versionen übergehen das Feld)
+    if('trash' in doc){
+      requireValid(object(doc.trash),'Papierkorb');
+      for(const [id,list] of Object.entries(doc.trash)){
+        requireValid(identity(id)&&ids.has(id)&&Array.isArray(list)&&list.length<=50,'Papierkorb');
+        for(const x of list){
+          requireValid(object(x)&&validDay(x.day),'Papierkorb');
+          checkValues(x.e); requireValid(identity(x.e.id)&&typeof x.e.meal==='string','Papierkorb');
+        }
+      }
+    }
     const combos=new Map();
     for(const group of Object.values(doc.combos||{})){
       requireValid(object(group),'Gruppen');
@@ -86,7 +97,7 @@ const Journal = (() => {
       if(['add','set','del','weight','pause','addCombo'].includes(op.t))requireValid(validDay(op.day),'Auftragsdatum');
       if(op.moveTo!=null)requireValid(validDay(op.moveTo),'Zieldatum');
       if(op.t==='set')requireValid(object(op.patch)&&!Object.hasOwn(op.patch,'id'),'Bearbeitung');
-      if(op.t==='add')requireValid(identity(op.e?.id),'Buchung');
+      if(op.t==='add')requireValid(identity(op.e?.id)&&(op.i==null||Number.isInteger(op.i)),'Buchung');
       if(op.t==='addCombo')requireValid(Array.isArray(op.es)&&op.es.every(e=>identity(e?.id)),'Gruppenbuchung');
       if(op.p!=null)requireValid(data.base?.people.some(p=>p.id===op.p),'Auftragsprofil');
       if(op.t==='restore')validate(op.doc);
