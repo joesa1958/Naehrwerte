@@ -1,5 +1,5 @@
 'use strict';
-/* App-Anbindung an den Lebensmittelbestand, nur Testpfad. Synthetischer Bestand über simuliertes Dropbox. */
+/* App-Anbindung an den Lebensmittelbestand (V59: standardmäßig an, Testpfad per ?katalog=test). Synthetischer Bestand über simuliertes Dropbox. */
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto');
 const { build } = require('../tools/fooddb-build.cjs');
 const BASE = '/gutessen-daten-test/';
@@ -24,7 +24,8 @@ Object.assign(B, Object.fromEntries(Object.entries(A).filter(([k]) => k.includes
 
 require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, state, check, go, ev }) => {
   const d = await ev(() => dkey());
-  check('Ohne Testschalter unverändert', await ev(() => { searchText = 'pesto'; const h = addResults(dkey(), 'mittag'); searchText = ''; return [katalogAktiv(), h.includes('Markenprodukte (Open Food Facts)'), h.includes('Lebensmittelbestand')]; }), [false, true, false]);
+  await ev(() => katalogAktiv()); await p.waitForFunction(() => katState === 'unavailable');
+  check('Ohne Bestand in Dropbox wie V58', await ev(() => { searchText = 'pesto'; const h = addResults(dkey(), 'mittag'); searchText = ''; return [katalogAktiv(), h.includes('Markenprodukte (Open Food Facts)'), h.includes('Weitere Lebensmittel')]; }), [false, true, false]);
   const foodsBefore = await ev(() => JSON.stringify(view.foods));
   Object.assign(state.health, A);
   let offHits = 0;
@@ -97,9 +98,12 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
   await ev(() => katClient().open());
   await go('neu/' + d + '/mittag'); await p.fill('#q', 'haferdrink'); await p.waitForSelector('[data-act="katPick"]');
   check('Falscher Hash: Stand bleibt, Hinweis', [await ev(() => katClient().release), (await p.innerText('#results')).includes('Neue Ausgabe nicht übernommen')], ['2026-12-25.1', true]);
+  await ev(() => katClient().search('hafer')); // schon einmal gesucht
   await ev(() => { katDb = null; katRes = null; }); state.offline = true;
-  await go('neu/' + d + '/mittag'); await p.fill('#q', 'hafer'); await p.waitForTimeout(400);
-  check('Offline: verständliche Meldung', (await p.innerText('#results')).includes('Lebensmittelbestand nicht erreichbar'), true);
+  await go('neu/' + d + '/mittag'); await p.fill('#q', 'hafer'); await p.waitForFunction(() => katRes && katRes.q === 'hafer' && !katRes.busy && document.querySelector('[data-act="katPick"]'));
+  check('Offline: Start aus dem Gerätespeicher', [await ev(() => [katClient().release, katClient().offline]), (await p.innerText('#results')).includes('Ohne Verbindung: Stand 2026-12-25.1')], [['2026-12-25.1', true], true]);
+  await p.fill('#q', 'pesto'); await p.waitForFunction(() => katRes && katRes.q === 'pesto' && !katRes.busy);
+  check('Offline: nicht geladene Teile verständlich', (await p.innerText('#results')).includes('Ohne Verbindung sind nur schon gesuchte Teile'), true);
   state.offline = false;
 
   // Bestehende Lebensmittel unverändert, nur neue hinzugekommen
@@ -115,9 +119,35 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
   await p.fill('#q', 'oatly'); await p.waitForFunction(() => katRes && katRes.q === 'oatly' && !katRes.busy);
   check('Export-Ordner gefunden', await ev(() => [katRoot, katRes.list.map(f => f.name)]), ['/GutEssen-Testexport-2026-12-18.1/gutessen-daten-test/', ['Haferdrink Barista']]);
 
-  // Endgültiger Ort /gutessen-daten/ hat Vorrang, sobald dort ein Bestand liegt
+
+  // Betrieb: Bestand unter /gutessen-daten/, ohne Testschalter
   for (const [k, v] of Object.entries(A)) state.health['/gutessen-daten/' + k.slice(BASE.length)] = v;
-  await p.goto('https://gutessen.invalid/?katalog=test&neu=1#/neu/' + d + '/mittag'); await p.waitForFunction(() => typeof writer !== 'undefined' && writer);
-  await p.fill('#q', 'oatly'); await p.waitForFunction(() => katRes && katRes.q === 'oatly' && !katRes.busy);
-  check('Endgültiger Ort bevorzugt', await ev(() => [katRoot, katRes.list.map(f => f.name)]), ['/gutessen-daten/', ['Haferdrink Barista']]);
+  await p.goto('https://gutessen.invalid/?katalog=an#/neu/' + d + '/mittag'); await p.waitForFunction(() => typeof writer !== 'undefined' && writer);
+  check('Betrieb: standardmäßig an', await ev(() => [katMode(), localStorage.getItem('naehrwerte.katalog')]), ['an', null]);
+  await p.fill('#q', 'mandelmus'); await p.waitForFunction(() => katRes && katRes.q === 'mandelmus' && !katRes.busy);
+  check('Betrieb: eigener Ort, Abschnittstitel', [await ev(() => katClient().release), (await p.textContent('#results')).includes('Weitere Lebensmittel und Markenprodukte')], ['2026-12-18.1', true]);
+
+  // Fehlertolerante Suche
+  for (const [q, want] of [['mandlmus', 'Mandelmus'], ['madnelmus', 'Mandelmus'], ['hafedrink', 'Haferdrink Barista'], ['pseto rosso', 'Pesto Rosso']]) {
+    await ev(() => { delete view.foods['off-4006040001515']; }); // eigene Kopie würde den Bestandstreffer verdecken
+    await p.fill('#q', q); await p.waitForFunction(q => katRes && katRes.q === q && !katRes.busy, q);
+    check('Tippfehler „' + q + '“', await ev(() => [(katRes.list || []).map(f => f.name)[0], /Ähnliche Schreibweise/.test(katRes.hint)]), [want, true]);
+  }
+  // Wort ohne gemeinsamen Treffer: genauere Wörter bleiben, Hinweis
+  await p.fill('#q', 'haferdrink kakao'); await p.waitForFunction(() => katRes && katRes.q === 'haferdrink kakao' && !katRes.busy);
+  check('Teiltreffer mit Hinweis', await ev(() => [katRes.list.map(f => f.name), katRes.hint.includes('Ohne „kakao“')]), [['Haferdrink Barista'], true]);
+  // Name und Barcode führen zum selben Datensatz
+  await p.fill('#q', 'haferdrink oatly'); await p.waitForFunction(() => katRes && katRes.q === 'haferdrink oatly' && !katRes.busy);
+  check('Name und Barcode gleich', await ev(async () => [katRes.list[0].catalog.id, (await katClient().barcode('4000000000044'))[0].catalog.id]), ['off:4000000000044', 'off:4000000000044']);
+  // Marke allein findet Produkte
+  await p.fill('#q', 'testhof'); await p.waitForFunction(() => katRes && katRes.q === 'testhof' && !katRes.busy);
+  check('Suche nach Marke', await ev(() => katRes.list.map(f => f.name).sort()), ['Pesto Genovese', 'Pesto Rosso']);
+
+  // Einstellungen: Stand sichtbar, ausschalten → wie V58, einschalten
+  await go('einstellungen'); await p.waitForFunction(() => document.body.innerText.includes('Stand 2026-12-18.1'));
+  check('Einstellungen zeigen Stand', (await p.innerText('main')).includes('5 Lebensmittel'), true);
+  await p.click('[data-act="katOff"]');
+  check('Ausgeschaltet', await ev(() => { searchText = 'pesto'; const h = addResults(dkey(), 'mittag'); searchText = ''; return [katalogAktiv(), h.includes('Markenprodukte (Open Food Facts)')]; }), [false, true]);
+  await p.click('[data-act="katOn"]'); await p.waitForFunction(() => katState === 'ready');
+  check('Wieder eingeschaltet', await ev(() => katalogAktiv()), true);
 }).catch(e => { console.error(e); process.exitCode = 1; }).finally(() => fs.rmSync(dir, { recursive: true, force: true }));

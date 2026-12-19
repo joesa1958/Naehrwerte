@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 58;
+const APP_VERSION = 59;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1649,9 +1649,10 @@ ${conn ? `<div class="btnrow"><button class="secondary" data-act="refresh">Jetzt
           <input type="file" id="restoreInput" accept=".json,application/json" hidden>
           <div class="para">Sicherung umfasst beide Profile. Passwort getrennt aufbewahren. Alte JSON-Exporte sind ebenfalls lesbar.</div>
           <div class="btnrow"><button class="secondary" data-act="export">JSON exportieren (unverschlüsselt)</button></div></div></section>
+      ${typeof katalogSettings === 'function' ? katalogSettings() : ''}
       <section class="group"><div class="grouphead"><span class="grouptitle">Quellen</span></div>
         <div class="card"><div class="para">Lebensmittel: <b>Bundeslebensmittelschlüssel (BLS) 4.0</b>, Max Rubner-Institut, Lizenz CC BY 4.0 (DOI 10.25826/Data20251217-134202-0).<br>
-          Markenprodukte: <b>Open Food Facts</b> (openfoodfacts.org), Datenbank unter Open Database License (ODbL).<br>
+          Markenprodukte: <b>Open Food Facts</b> (openfoodfacts.org), Datenbank unter Open Database License (ODbL). Aufbereitet im Lebensmittelbestand von GutEssen Data.<br>
           Strichcode-Erkennung: ZXing (Apache-Lizenz 2.0).</div></div></section>
       <p class="hint center">${APP_NAME} · Version ${APP_VERSION}</p>
     </main></div>`;

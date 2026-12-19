@@ -45,4 +45,3 @@ window.testFetch=async(input,options={})=>{
  }
  return integrationFetch(input,options);
 };
-try{if(!localStorage.getItem('integration58.katalog'))localStorage.setItem('integration58.katalog','/gutessen-daten-test/');}catch(e){}

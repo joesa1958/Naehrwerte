@@ -1,6 +1,6 @@
 'use strict';
 /* GutEssen · Lesezugriff auf den erweiterten Lebensmittelbestand (Entwurf, Schnittstelle gutessen-fooddb v1)
-   Noch NICHT in index.html eingebunden. Keine Wirkung auf die laufende App.
+   Ab V59 über katalog.js eingebunden.
    Der Bestand liegt als unveränderliche, gzip-komprimierte JSON-Teildateien je Ausgabe in Dropbox:
      <root>current.json                     Zeiger auf die gültige Ausgabe (einzige veränderliche Datei)
      <root>releases/<R>/manifest.json       Beschreibung der Ausgabe
@@ -137,14 +137,46 @@
     return out;
   }
 
+  /* Fehlertoleranz. prefixDistance = kleinster Bearbeitungsabstand zwischen dem Suchwort und einem Anfang des Wortes
+     (Suchwörter sind Wortanfänge). Abbruch, sobald der Abstand max überschreitet. */
+  function prefixDistance(t, w, max) {
+    let prev = Array.from({ length: w.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= t.length; i++) {
+      const row = [i]; let low = i;
+      for (let j = 1; j <= w.length; j++) {
+        let v = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (t[i - 1] === w[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && t[i - 1] === w[j - 2] && t[i - 2] === w[j - 1]) v = Math.min(v, prev2[j - 2] + 1); // vertauschte Buchstaben
+        row.push(v); if (v < low) low = v;
+      }
+      if (low > max) return max + 1;
+      var prev2 = prev; prev = row;
+    }
+    return Math.min(...prev);
+  }
+  const maxTypos = t => t.length >= 8 ? 2 : t.length >= 4 ? 1 : 0;
+  /* Schreibvarianten für Fehler am Wortanfang (dort entscheidet sich der Teilindex): fehlender, vertauschter oder verdoppelter Buchstabe. */
+  function startVariants(t, upto = 5) {
+    const out = new Set();
+    for (let i = 0; i < Math.min(upto, t.length); i++) {
+      out.add(t.slice(0, i) + t.slice(i + 1));                                   // Buchstabe zu viel
+      if (i + 1 < t.length) out.add(t.slice(0, i) + t[i + 1] + t[i] + t.slice(i + 2)); // vertauscht
+      out.add(t.slice(0, i) + t[i] + t.slice(i));                                // Buchstabe fehlt (verdoppelt)
+      for (const c of 'aeiouhs') out.add(t.slice(0, i) + c + t.slice(i));         // häufig vergessene Buchstaben
+      for (const c of 'aeiou') if ('aeiou'.includes(t[i])) out.add(t.slice(0, i) + c + t.slice(i + 1)); // falscher Vokal
+    }
+    out.delete(t);
+    return [...out].filter(v => v.length >= MIN_PREFIX);
+  }
+
   /* Feinsortierung der geladenen Kandidaten: ganzes Wort vor Wortanfang vor Wortteil, Rang als Gleichstand. */
   function score(f, qTokens, rank) {
     const name = tokens(f.name), all = tokens([f.name, f.brand, f.maker].join(' '));
     let s = rank / 1e6;
     qTokens.forEach((t, i) => {
-      if (name.includes(t)) s -= 4; else if (name.some(w => w.startsWith(t))) s -= 3;
-      else if (all.includes(t)) s -= 2; else if (all.some(w => w.startsWith(t))) s -= 1;
-      if (i === 0 && name[0] && name[0].startsWith(t)) s -= 2;
+      const alt = Array.isArray(t) ? t : [t], has = ws => alt.some(a => ws.includes(a)), pre = ws => alt.some(a => ws.some(w => w.startsWith(a)));
+      if (has(name)) s -= 4; else if (pre(name)) s -= 3;
+      else if (has(all)) s -= 2; else if (pre(all)) s -= 1;
+      if (i === 0 && name[0] && alt.some(a => name[0].startsWith(a))) s -= 2;
     });
     if (f.n[0] == null) s += 3;
     return s;
@@ -161,7 +193,7 @@
      Eine neue Ausgabe wird erst nach geprüftem Manifest und geprüften Prüfsummen aktiv. Sonst bleibt die zuletzt geprüfte Ausgabe. */
   function create({ read, store = null, base = '/gutessen-daten/', maxMem = 64, keep = 2 } = {}) {
     const releases = new Map();          // geprüfte Ausgaben: id → { id, dir, manifest, shardKeys, sums, anchored }
-    let cur = null, opening = null, lastError = null;
+    let cur = null, opening = null, lastError = null, offline = false, checked = 0;
     const mem = new Map(), stats = { reads: 0, cacheHits: 0, repaired: 0, fallbacks: 0 };
 
     async function verifiedBytes(rel, relPath) {
@@ -170,7 +202,11 @@
       let raw = store ? asBytes(await store.get(path)) : null, fromStore = raw != null;
       if (fromStore) stats.cacheHits++;
       for (let attempt = 0; attempt < 2; attempt++) {
-        if (raw == null) { stats.reads++; raw = asBytes(await read(path)); fromStore = false; if (raw == null) throw new CatalogError('missing', 'Teil des Lebensmittelbestands fehlt: ' + relPath); }
+        if (raw == null) {
+          stats.reads++;
+          try { raw = asBytes(await read(path)); } catch (e) { throw Object.assign(new CatalogError('offline', 'Ohne Verbindung sind nur schon gesuchte Teile des Lebensmittelbestands verfügbar.'), { path }); }
+          fromStore = false; if (raw == null) throw new CatalogError('missing', 'Teil des Lebensmittelbestands fehlt: ' + relPath);
+        }
         if (!want || (raw.length === want.bytes && await sha256(raw) === want.sha256)) {
           if (!fromStore && store) await store.set(path, raw);
           return raw;
@@ -187,13 +223,13 @@
       mem.set(key, json); if (mem.size > maxMem) mem.delete(mem.keys().next().value);
       return json;
     }
-    async function load(pointer) {
+    async function load(pointer, readFn = read) {
       if (!pointer || pointer.format !== FORMAT) throw new CatalogError('pointer', 'Lebensmittelbestand nicht gefunden');
       if (!(pointer.formatVersion <= FORMAT_VERSION)) throw new CatalogError('format', 'Lebensmittelbestand hat ein neueres Format. Bitte App aktualisieren.');
       if (!RELEASE_RE.test(String(pointer.release)) || !/^[0-9a-f]{64}$/.test(String(pointer.manifestSha256))) throw new CatalogError('pointer', 'Zeiger auf den Lebensmittelbestand ist ungültig');
       const dir = base + 'releases/' + pointer.release + '/';
       stats.reads++;
-      const mb = asBytes(await read(dir + 'manifest.json'));
+      const mb = asBytes(await readFn(dir + 'manifest.json'));
       if (mb == null) throw new CatalogError('missing', 'Ausgabe ' + pointer.release + ' unvollständig');
       if (await sha256(mb) !== pointer.manifestSha256) throw new CatalogError('corrupt', 'Prüfsumme der Ausgabe ' + pointer.release + ' stimmt nicht');
       const m = JSON.parse(new TextDecoder().decode(mb));
@@ -203,6 +239,7 @@
       const cb = await verifiedBytes(rel, 'checksums.json.gz');
       if (m.checksumsSha256 && await sha256(cb) !== m.checksumsSha256) throw new CatalogError('corrupt', 'Prüfsummenliste der Ausgabe stimmt nicht');
       rel.sums = await bytesToJson(cb); rel.anchored = !!m.checksumsSha256;
+      if (store && readFn === read) await store.set(dir + 'manifest.json', mb); // für den Start ohne Netz
       return rel;
     }
     /* Liest den Zeiger neu. Fehler lassen die zuletzt geprüfte Ausgabe aktiv (lastError beschreibt den Grund). */
@@ -212,15 +249,22 @@
           stats.reads++;
           const pb = asBytes(await read(base + 'current.json'));
           const pointer = pb && JSON.parse(new TextDecoder().decode(pb));
-          if (cur && pointer && pointer.release === cur.id && pointer.manifestSha256 === cur.sha) { lastError = null; return cur.manifest; }
+          if (cur && pointer && pointer.release === cur.id && pointer.manifestSha256 === cur.sha) { lastError = null; offline = false; checked = Date.now(); return cur.manifest; }
           const rel = await load(pointer); rel.sha = pointer.manifestSha256;
-          releases.set(rel.id, rel); cur = rel; lastError = null;
+          releases.set(rel.id, rel); cur = rel; lastError = null; offline = false; checked = Date.now();
           const ids = [...releases.keys()]; while (ids.length > keep) releases.delete(ids.shift());
-          if (store && store.prune) await store.prune([...releases.values()].map(r => r.dir));
+          if (store) await store.set(base + 'current.json', pb); // zuletzt geprüfter Zeiger, nur für den Start ohne Netz
+          if (store && store.prune) await store.prune([...releases.values()].map(r => r.dir).concat(base + 'current.json'));
           return cur.manifest;
         } catch (e) {
           lastError = e;
           if (cur) return cur.manifest;
+          // Start ohne Netz: zuletzt geprüfte Ausgabe aus dem Gerätespeicher, mit derselben Prüfkette
+          if (store && !(e instanceof CatalogError && e.code !== 'offline')) try {
+            const pb = asBytes(await store.get(base + 'current.json')), pointer = pb && JSON.parse(new TextDecoder().decode(pb));
+            if (pointer) { const rel = await load(pointer, p => store.get(p)); rel.sha = pointer.manifestSha256;
+              releases.set(rel.id, rel); cur = rel; offline = true; return cur.manifest; }
+          } catch (e2) { /* kein brauchbarer Stand im Gerätespeicher */ }
           throw e instanceof CatalogError ? e : new CatalogError('offline', 'Lebensmittelbestand nicht erreichbar');
         } finally { opening = null; }
       })());
@@ -254,21 +298,58 @@
     }
     /* Mehrere Wörter: alle müssen passen (Wortanfang, auch Wortteile laut Index). Wörter unter 3 Zeichen filtern nur.
        Ergebnis: Liste mit total (alle Treffer im Index), shown, limited (nicht alle gezeigt), reason ('short' = kein Suchwort ab 3 Zeichen). */
-    async function search(q, { limit = 30, candidates = 60, maxBlocks = 4 } = {}) {
+    async function search(q, { limit = 30, candidates = 60, maxBlocks = 4, fuzzy = true, fuzzyShards = 8 } = {}) {
       const qt = tokens(q);
       const indexed = [...new Set(qt.filter(t => t.length >= MIN_PREFIX))].sort((a, b) => b.length - a.length);
       if (!indexed.length) return Object.assign([], { total: 0, shown: 0, limited: false, reason: qt.length ? 'short' : null });
       return withFallback(async rel => {
         const loaded = [];
-        const lists = await Promise.all(indexed.map(async t => {
-          const need = termShard(t, rel.shardKeys); if (!need) return [];
-          const shards = await Promise.all(need.keys.map(k => file(rel, 'terms/' + k + '.json.gz')));
-          loaded.push(...shards);
-          const parts = need.top && shards[0] && shards[0].top ? [undelta(shards[0].top)] : [];
-          for (const sh of shards) if (sh) sh.terms.forEach((term, i) => { if (term.startsWith(t)) parts.push(undelta(sh.post[i])); });
-          return parts.length ? union(parts) : [];
+        const fuzzyWords = new Set(), splitWords = [];
+        const shardsFor = async v => { const need = termShard(v, rel.shardKeys); if (!need) return { need: null, shards: [] };
+          const shards = await Promise.all(need.keys.map(k => file(rel, 'terms/' + k + '.json.gz'))); loaded.push(...shards); return { need, shards }; };
+        // Treffer eines Wortanfangs (ohne Fehlertoleranz); exact = nur ganze Wörter
+        const plain = async (v, exact = false) => {
+          const { need, shards } = await shardsFor(v);
+          const parts = !exact && need && need.top && shards[0] && shards[0].top ? [undelta(shards[0].top)] : [];
+          for (const sh of shards) if (sh) sh.terms.forEach((term, i) => { if (exact ? term === v : term.startsWith(v)) parts.push(undelta(sh.post[i])); });
+          return { list: parts.length ? union(parts) : [], need, shards };
+        };
+        const lists = [], alts = [];
+        await Promise.all(indexed.map(async (t, ti) => {
+          alts[ti] = [t];
+          let { list, need, shards } = await plain(t);
+          // ae/oe/ue wie ä/ö/ü („kaese“ findet „Käse“)
+          const uml = t.replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
+          if (uml !== t && uml.length >= MIN_PREFIX) { const u = await plain(uml); if (u.list.length) { list = union([list, u.list]); alts[ti].push(uml); } }
+          if (list.length >= 10 || !fuzzy) { lists[ti] = list; return; }
+          // Zusammengesetztes Wort, das im Bestand auch getrennt steht („tomatensuppe“ → „tomaten“ + „suppe“, „haferflocken“ → „Hafer Flocken“)
+          const before = loaded.length;
+          for (let i = t.length - MIN_PREFIX; i >= MIN_PREFIX && t.length >= 2 * MIN_PREFIX; i--) {
+            const left = t.slice(0, i), right = t.slice(i);
+            const l = await plain(left, true); if (!l.list.length) continue;
+            const r = await plain(right); const both = intersect(l.list, r.list);
+            if (both.length) { if (!list.length) splitWords.push(left + ' ' + right); list = union([list, both]); alts[ti].push(left, right); break; }
+            if (loaded.length - before > 12) break;
+          }
+          if (list.length) { lists[ti] = list; return; }
+          if (list.length || !maxTypos(t)) { lists[ti] = list; return; }
+          // Ähnliche Wörter (höchstens fuzzyShards weitere Teilindizes)
+          const keys = new Set(), d = maxTypos(t), parts = [];
+          const deepest = v => { let k = null; for (let l = MIN_PREFIX; l <= Math.min(v.length, 7); l++) if (rel.shardKeys.has(v.slice(0, l))) k = v.slice(0, l); return k; };
+          for (const v of [t, ...startVariants(t)]) { const k = deepest(v); if (k && !(need && need.keys.includes(k))) keys.add(k); if (keys.size >= fuzzyShards) break; }
+          const more = await Promise.all([...keys].map(k => file(rel, 'terms/' + k + '.json.gz')));
+          loaded.push(...more);
+          for (const sh of [...shards, ...more]) if (sh) sh.terms.forEach((term, i) => {
+            if (prefixDistance(t, term, d) <= d) { parts.push(undelta(sh.post[i])); fuzzyWords.add(term); if (Math.abs(term.length - t.length) <= d) alts[ti].push(term); } });
+          lists[ti] = parts.length ? union(parts) : [];
         }));
-        let hit = lists.sort((a, b) => a.length - b.length).reduce((a, b) => intersect(a, b));
+        const meet = idx => idx.map(i => lists[i]).sort((a, b) => a.length - b.length).reduce((a, b) => intersect(a, b));
+        let hit = meet(indexed.map((_, i) => i)), dropped = [];
+        // Kein gemeinsamer Treffer aller Wörter: ein Wort weglassen, die längeren (genaueren) Wörter bleiben
+        if (!hit.length && indexed.length > 1) for (let i = indexed.length - 1; i >= 0 && !hit.length; i--) {
+          const rest = meet(indexed.map((_, j) => j).filter(j => j !== i));
+          if (rest.length) { hit = rest; dropped = [indexed[i]]; }
+        }
         const total = hit.length; hit = hit.slice(0, candidates);
         const sums = new Map();
         for (const sh of loaded) if (sh && sh.sum) for (const r of hit) if (!sums.has(r) && sh.sum[r]) sums.set(r, sh.sum[r]);
@@ -279,9 +360,12 @@
           const row = recs[i].rows[r % bs]; if (row) sums.set(r, summaryOf(Object.fromEntries(rel.manifest.cols.map((c, j) => [c, row[j]])))); } });
         const foods = hit.filter(r => sums.has(r)).map(r => ({ f: bind(fromSummary(sums.get(r), r), rel), r }));
         const short = qt.filter(t => t.length < MIN_PREFIX);
+        // Bewertung mit den tatsächlich gefundenen Schreibweisen (Tippfehler, ae/ä, getrennte Wörter)
+        const scoreTokens = [...indexed.flatMap((t, i) => dropped.includes(t) ? [] : [alts[i]]), ...short.map(t => [t])];
         const list = foods.filter(({ f }) => short.every(t => tokens([f.name, f.brand].join(' ')).some(w => w.startsWith(t))))
-          .sort((a, b) => score(a.f, qt, a.r) - score(b.f, qt, b.r)).slice(0, limit).map(x => x.f);
-        return Object.assign(list, { total, shown: list.length, limited: total > list.length && !short.length, release: rel.id, reason: null });
+          .sort((a, b) => score(a.f, scoreTokens, a.r) - score(b.f, scoreTokens, b.r)).slice(0, limit).map(x => x.f);
+        return Object.assign(list, { total, shown: list.length, limited: total > list.length && !short.length, release: rel.id, reason: null,
+          fuzzy: fuzzyWords.size > 0, similar: [...fuzzyWords].sort((a, b) => a.length - b.length).slice(0, 5), split: splitWords, dropped });
       });
     }
     /* Vollständiger Datensatz zu einem Treffer. Immer aus der Ausgabe des Treffers; die stabile Katalog-ID muss übereinstimmen.
@@ -300,7 +384,8 @@
     }
     return { open, search, barcode, full, stats,
       get manifest() { return cur && cur.manifest; }, get release() { return cur && cur.id; },
-      get anchored() { return !!(cur && cur.anchored); }, get lastError() { return lastError; } };
+      get anchored() { return !!(cur && cur.anchored); }, get lastError() { return lastError; },
+      get offline() { return offline; }, get checked() { return checked; } };
   }
   /* Rückmeldung zur Suche (dezent, für die Trefferliste). */
   function searchHint(res) {
