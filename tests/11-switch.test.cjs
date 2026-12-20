@@ -8,7 +8,7 @@ require('./browser.cjs')('Programmwechsel',async({state,p,ev,ready,check,add,ent
  for(const id of ['alpha','beta'])state.health['/naehrwerte-health-'+id+'.txt']='Energie: 10 kcal\nGewicht: 70 kg';
  await p.waitForFunction(()=>Object.hasOwn(healthWarning,'beta'));
  await p.route('**/app.js*',r=>legacy?r.fulfill({contentType:'text/javascript',body:src}):r.fallback());
- await p.route('**/version.json*',r=>r.fulfill({json:{v:legacy?57.3:65}}));
+ await p.route('**/version.json*',r=>r.fulfill({json:{v:legacy?57.3:66}}));
  await p.route('**/nutrition.js*',r=>legacy?r.fulfill({contentType:'text/javascript',body:''}):r.fallback());
  const old=async()=>{
   legacy=true;await p.reload();

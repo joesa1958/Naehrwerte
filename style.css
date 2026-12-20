@@ -426,3 +426,15 @@ button.star { font-size: 26px; color: #C29200; }
 .katcheck.new, .katcheck.same { border-color: var(--accent); background: var(--accent-soft); }
 .katcheck.error { border-color: var(--danger); color: var(--danger); }
 .btnrow button:disabled { opacity: .6; }
+/* V66: Text einfügen */
+.txtbtn { margin: 0 0 12px; cursor: pointer; }
+.txtbox { padding-top: 4px; margin-bottom: 12px; }
+.txtbox textarea { font-size: 15px; min-height: 150px; }
+.txtbox .btnrow .smallbtn { color: var(--accent); }
+.txtstat { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--cardline); }
+.txtstat p { margin: 0 0 4px; }
+.txtstat ul { margin: 2px 0 0; padding-left: 18px; }
+.txtstat.warn { border: 1.5px solid var(--orange-ink); background: var(--orange-soft); }
+.txtstat.bad { color: var(--danger); }
+.txtchk input { border: 2px solid var(--orange-ink) !important; }
+.txtchk label { color: var(--orange-ink); }

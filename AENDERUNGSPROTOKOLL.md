@@ -1,3 +1,9 @@
+## 20.12.2026 · V66 Lebensmittel aus Text (in Prüfung, nicht veröffentlicht)
+
+„Neues Lebensmittel“ hat die Taste „Text einfügen“. Ein kopierter Nährwerttext (Packung, Webseite, ChatGPT/Claude) wird lokal ausgewertet (textimport.js, ohne KI) und in die bestehende Maske übernommen, nicht gespeichert. Nur Werte je 100 g/ml, Portionswerte werden nie übernommen, Unbekanntes bleibt leer, Widersprüche werden markiert, bestehende Energie- und Speicherprüfung gelten. Empfohlenes Format „GutEssen-Import 1“ in TEXTIMPORT_FORMAT.md. Test 25 neu (36 Prüfungen). Datenformat unverändert.
+
+---
+
 ## 19.12.2026 · V65 Einheitliche Darstellung
 
 Unvollständig-Hinweise und Sternchen entfallen in allen Ansichten (zentral in nutrientText/incomplete). Teilwerte zeigen die bekannte Summe, Unbekanntes bleibt „–“. Warnung „Kalorien unvollständig“ bleibt. Analyse › Flüssigkeit zeigt den Balken mit bekannten Anteilen. Rechnung, Farben, Quellenanzeige unverändert.

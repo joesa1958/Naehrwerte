@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 65;
+const APP_VERSION = 66;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -72,6 +72,7 @@ const I = {
   book: svg('<path d="M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'),
   pic: svg('<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M4 18l5-5 3 3 3-3 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'),
   camera: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/>'),
+  clip: svg('<rect x="5" y="4" width="14" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 11h7M8.5 15h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
   dish: svg('<path d="M3 15h18M5 15a7 7 0 0 1 14 0M12 8V6M9 19h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
   x: svg('<path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>', 16),
   copy: svg('<rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2"/>', 18),
@@ -1547,11 +1548,12 @@ function vFood(id, d, ml, ean) {
   if (!f) return vMissing('#/lebensmittel');
   const n = nOf(f), back = isNew && d ? '#/neu/' + d + '/' + ml : (foodBack || '#/lebensmittel');
   const val = i => isNew ? '' : editNumber(f.n[i]);
-  const fld = (nm, lb, i) => `<div><label for="f${nm}">${lb}</label><input id="f${nm}" name="${nm}" inputmode="decimal" value="${val(i)}"></div>`;
+  const tf = isNew && txtImp && txtImp.key === who() + location.hash && txtImp.res ? txtImp.res.flags : {};
+  const fld = (nm, lb, i) => `<div${tf[TextImport.KEYS[i]] ? ' class="txtchk"' : ''}><label for="f${nm}">${lb}</label><input id="f${nm}" name="${nm}" inputmode="decimal" value="${val(i)}"></div>`;
   return `<div class="screen">${miniBar(dkey())}
     <header class="top">${topBar(back)}<h1>${isNew ? 'Neues Lebensmittel' : 'Werte ändern'}</h1>${!isNew && f.src === 'bls' ? '<div class="sub">Aus dem BLS – deine Änderung gilt nur für euch</div>' : ''}</header>
     <main class="content">${isNew ? (gutessenToken ? `<div class="sub" style="margin:0 0 6px">Nährwerttabelle der Packung ablesen lassen:</div>${photoBtns('label', 'Foto machen', 'Aus Fotos wählen')}<div class="hint" id="labelstat" hidden></div>`
-      : `<p class="hint">Tipp: Mit einem GutEssen-Zugangsschlüssel in den <a href="#/einstellungen">Einstellungen</a> kann die App die Nährwerttabelle einer Packung vom Foto ablesen.</p>`) : ''}
+      : `<p class="hint">Tipp: Mit einem GutEssen-Zugangsschlüssel in den <a href="#/einstellungen">Einstellungen</a> kann die App die Nährwerttabelle einer Packung vom Foto ablesen.</p>`) + txtImportBox() : ''}
     <form class="card" id="foodform" data-act="foodSave">
       <div class="field"><label for="fn">Name</label><textarea id="fn" name="name" rows="2" autocomplete="off">${esc(f.name)}</textarea></div>
       <div class="field"><label for="fb">Marke (freiwillig)</label><input id="fb" name="brand" value="${esc(f.brand || '')}" autocomplete="off"></div>
@@ -1568,6 +1570,70 @@ function vFood(id, d, ml, ean) {
     </main>
     <div class="bottom"><button class="primary" data-act="foodSave" data-id="${esc(id)}" data-d="${d}" data-ml="${ml}">${isNew && d ? 'Speichern und eintragen' : 'Speichern'}</button></div>
   </div>`;
+}
+
+/* ---------- V66: Lebensmittel aus Text (lokal, ohne KI) ---------- */
+let txtImp = null; // { key, open, res, set: [Feld-IDs aus dem letzten Import] }
+const TXT_FIELDS = ['fkcal', 'fp', 'ff', 'fc', 'fsugar', 'ffiber', 'fsalt', 'fwater']; // Reihenfolge wie n[]
+const TXT_PROMPT = `Gib die Nährwerte für das folgende Lebensmittel genau in diesem Format aus, ohne weitere Erklärungen.
+Nur Werte angeben, die auf der Verpackung oder in einer verlässlichen Quelle stehen. Fehlende Werte als „unbekannt“ angeben, nicht schätzen.
+Werte immer je 100 g (feste Lebensmittel) bzw. je 100 ml (Getränke), nie je Portion. Dezimalkomma verwenden.
+
+GutEssen-Import 1
+Name: …
+Marke: … (oder unbekannt)
+Bezug: 100 g (oder 100 ml)
+Energie: … kcal
+Fett: … g
+Kohlenhydrate: … g
+davon Zucker: … g
+Ballaststoffe: … g
+Eiweiß: … g
+Salz: … g
+Wasser: … g
+Portion: Bezeichnung = … g (nur wenn angegeben, eine Zeile je Einheit)
+
+Lebensmittel: `;
+function txtImportBox() {
+  const t = txtImp && txtImp.key === who() + location.hash ? txtImp : null;
+  if (!t || !t.open) return `<button type="button" class="dashed txtbtn" data-act="txtOpen">${I.clip} Text einfügen</button>${t && t.res ? txtStatus(t.res) : ''}`;
+  return `<section class="card txtbox"><div class="field"><label for="ftxt">Nährwerttext hier einfügen (z. B. von der Packung, einer Webseite, ChatGPT oder Claude)</label>
+    <textarea id="ftxt" rows="8" autocomplete="off" placeholder="z. B.&#10;Nährwerte je 100 g&#10;Energie 377 kcal&#10;Fett 6,8 g …"></textarea></div>
+    <div class="btnrow">${navigator.clipboard && navigator.clipboard.readText ? `<button type="button" class="secondary" data-act="txtPaste">${I.clip} Aus Zwischenablage</button>` : ''}<button type="button" class="secondary" data-act="txtApply">Übernehmen</button></div>
+    <div class="btnrow"><button type="button" class="smallbtn" data-act="txtPrompt">Vorlage für ChatGPT/Claude kopieren</button><button type="button" class="smallbtn" data-act="txtClose">Schließen</button></div>
+    ${t.res ? txtStatus(t.res) : ''}</section>`;
+}
+function txtStatus(r) {
+  if (!r.recognized) return '<div class="hint txtstat bad" role="status">Keine Nährwertangaben erkannt. Es wurde nichts übernommen.</div>';
+  const L = TextImport.LABEL, KK = TextImport.KEYS;
+  const took = [r.nameSure || r.name ? 'Name' : '', r.brand ? 'Marke' : '', r.basisOk ? 'je 100 ' + r.unit : ''].filter(Boolean)
+    .concat(KK.filter((k, i) => r.n[i] != null).map(k => L[k]), r.portions.length ? [r.portions.length === 1 ? '1 Einheit' : r.portions.length + ' Einheiten'] : []);
+  const unk = r.basisOk ? KK.filter((k, i) => r.n[i] == null && !r.flags[k]).map(k => L[k]) : [];
+  const chk = Object.entries(r.flags).map(([k, m]) => `<li><b>${esc(L[k])}:</b> ${esc(m)}</li>`).concat(r.notes.map(m => `<li>${esc(m)}</li>`));
+  return `<div class="hint txtstat${chk.length ? ' warn' : ''}" role="status">${took.length ? `<p>Übernommen: ${esc(took.join(', '))}. Noch nicht gespeichert – bitte prüfen und dann speichern.</p>` : '<p>Keine Werte übernommen.</p>'}
+    ${unk.length ? `<p>Nicht im Text, bleibt unbekannt: ${esc(unk.join(', '))}.</p>` : ''}${chk.length ? `<p><b>Bitte prüfen:</b></p><ul>${chk.join('')}</ul>` : ''}</div>`;
+}
+/* Ergebnis in die bestehende Maske schreiben. Nichts wird gespeichert. Ohne erkannte Angaben bleibt alles unverändert. */
+function txtApply(text) {
+  const r = TextImport.parse(text), key = who() + location.hash;
+  const prev = txtImp && txtImp.key === key ? txtImp.set || [] : [], prevPo = txtImp && txtImp.key === key ? txtImp.po || [] : [];
+  txtImp = { key, open: !r.recognized, res: r, set: [], po: r.recognized ? [] : prevPo };
+  if (!r.recognized) { render(); return r; }
+  const put = (id, v) => { const el = $('#' + id); if (el) { el.value = v; txtImp.set.push(id); } };
+  if (r.name && (r.nameSure || !$('#fn').value.trim())) put('fn', r.name);
+  if (r.brand) put('fb', r.brand);
+  if (r.basisOk) {
+    prev.filter(id => TXT_FIELDS.includes(id)).forEach(id => { const el = $('#' + id); if (el) el.value = ''; }); // Werte des vorigen Imports nicht stehen lassen
+    const form = $('#foodform'); form.querySelectorAll('[data-act="funit"]').forEach(b => b.classList.toggle('on', b.dataset.unit === r.unit)); form.querySelector('input[name="unit"]').value = r.unit;
+    TextImport.KEYS.forEach((k, i) => { if (r.n[i] != null) put(TXT_FIELDS[i], editNumber(r.n[i])); else if (r.got[k] || r.flags[k]) put(TXT_FIELDS[i], ''); });
+  }
+  { // Einheiten ergänzen; Zeilen aus dem vorigen Import werden ersetzt, eigene Zeilen bleiben
+    const po = $('#fpo'), keep = po.value.split('\n').map(l => l.trim()).filter(l => l && !prevPo.includes(l)), have = parsePortions(keep.join('\n')).map(p => norm(p.n));
+    const add = r.portions.filter(p => !have.includes(norm(p.n))).map(p => p.n + ' ' + editNumber(p.g));
+    txtImp.po = add; po.value = keep.concat(add).join('\n');
+  }
+  render(); foodKcalHint();
+  return r;
 }
 
 /* ---------- Verlauf ---------- */
@@ -2807,6 +2873,11 @@ document.addEventListener('click', async e => {
     case 'funit': { const f = $('#foodform'); f.querySelector('[name="unit"]').value = b.dataset.unit; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); profPreview(); break; }
     case 'pset': { const f = $('#profform'); f.querySelector(`[name="${b.dataset.k}"]`).value = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); profPreview(); break; }
     case 'foodSave': saveFood(b); break;
+    case 'txtOpen': txtImp = { ...(txtImp && txtImp.key === who() + location.hash ? txtImp : { set: [] }), key: who() + location.hash, open: true }; render(); { const ta = $('#ftxt'); if (ta) { ta.value = txtImp.text || ''; ta.focus(); } } break;
+    case 'txtClose': if (txtImp) { txtImp.text = ($('#ftxt') || {}).value || ''; txtImp.open = false; } render(); break;
+    case 'txtApply': { const ta = $('#ftxt'), v = ta ? ta.value : ''; if (!v.trim()) { toast('Bitte zuerst einen Text einfügen'); break; } const res = txtApply(v); txtImp.text = v; toast(!res.recognized ? 'Keine Nährwerte erkannt' : Object.keys(res.flags).length || res.notes.length ? 'Übernommen – bitte Hinweise prüfen' : 'Übernommen – bitte prüfen'); break; }
+    case 'txtPaste': try { const v = await navigator.clipboard.readText(), ta = $('#ftxt'); if (ta) { ta.value = v; ta.focus(); } if (!v.trim()) toast('Zwischenablage ist leer'); } catch (err) { toast('Bitte lange ins Feld tippen und „Einfügen“ wählen'); } break;
+    case 'txtPrompt': try { await navigator.clipboard.writeText(TXT_PROMPT); toast('Vorlage kopiert – in ChatGPT oder Claude einfügen und Lebensmittel ergänzen'); } catch (err) { toast('Kopieren nicht möglich'); } break;
     case 'foodDel': foodDel = true; render(); break;
     case 'foodDelNo': foodDel = false; render(); break;
     case 'foodDelYes': foodDel = false; commit({ t: 'delFood', id }, true); toast('Entfernt'); location.hash = '#/lebensmittel'; break;

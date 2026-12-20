@@ -5,7 +5,7 @@ module.exports=function build(dest){
  fs.mkdirSync(path.join(dest,'lib'),{recursive:true});
  const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
  const write=(p,s)=>fs.writeFileSync(path.join(dest,p),s);
- for(const p of ['bls.json','style.css','version.json','journal.js','nutrition.js','logo.svg','lib/zxing.min.js','lib/zxing.LICENSE'])write(p,read(p));
+ for(const p of ['bls.json','style.css','version.json','journal.js','nutrition.js','textimport.js','logo.svg','lib/zxing.min.js','lib/zxing.LICENSE'])write(p,read(p));
  let app=read('app.js').replace("const LS = 'naehrwerte.'","const LS = 'test58.'")
  .replace(/const DROPBOX_APP_KEY = .*;/,"const DROPBOX_APP_KEY = '';")
  .replaceAll('https://content.dropboxapi.com','https://files.invalid')

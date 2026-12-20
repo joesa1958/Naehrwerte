@@ -1,3 +1,9 @@
+## Stand am 20.12.2026 (V66 in Prüfung)
+
+**V65 bleibt produktiv.** V66 „Lebensmittel aus Text importieren“ ist im Zweig `claude/project-thread-1ihrqp` fertig und getestet, nicht veröffentlicht. Bericht: [PRUEFBERICHT_V66.md](PRUEFBERICHT_V66.md), Format: [TEXTIMPORT_FORMAT.md](TEXTIMPORT_FORMAT.md).
+
+---
+
 ## Stand am 19.12.2026, spätnachts (V65)
 
 **V65 ist produktiv** (Vorabfreigabe der Projektleitung 19.12.2026). Alle Ansichten ohne Unvollständig-Hinweise und Sternchen, Kalorienwarnung bleibt. Bericht: [PRUEFBERICHT_V65.md](PRUEFBERICHT_V65.md). Rückweg: Zweig `referenz-v64-108d413` (V64).
