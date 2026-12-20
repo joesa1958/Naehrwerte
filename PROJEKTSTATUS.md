@@ -1,3 +1,9 @@
+## Stand am 20.12.2026 (V66)
+
+**V66 ist produktiv** (Freigabe der Projektleitung 20.12.2026 nach iPhone-Test). Neu: „Text einfügen“ in „Neues Lebensmittel“. Datenformat unverändert. Rückweg: Zweig `referenz-v65-f014319` (V65). Bericht: [PRUEFBERICHT_V66.md](PRUEFBERICHT_V66.md), Format: [TEXTIMPORT_FORMAT.md](TEXTIMPORT_FORMAT.md).
+
+---
+
 ## Stand am 19.12.2026, spätnachts (V65)
 
 **V65 ist produktiv** (Vorabfreigabe der Projektleitung 19.12.2026). Alle Ansichten ohne Unvollständig-Hinweise und Sternchen, Kalorienwarnung bleibt. Bericht: [PRUEFBERICHT_V65.md](PRUEFBERICHT_V65.md). Rückweg: Zweig `referenz-v64-108d413` (V64).
