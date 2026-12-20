@@ -1,4 +1,4 @@
-## 20.12.2026 · V66 Lebensmittel aus Text (in Prüfung, nicht veröffentlicht)
+## 20.12.2026 · V66 Lebensmittel aus Text (Produktivfreigabe 20.12.2026)
 
 „Neues Lebensmittel“ hat die Taste „Text einfügen“. Ein kopierter Nährwerttext (Packung, Webseite, ChatGPT/Claude) wird lokal ausgewertet (textimport.js, ohne KI) und in die bestehende Maske übernommen, nicht gespeichert. Nur Werte je 100 g/ml, Portionswerte werden nie übernommen, Unbekanntes bleibt leer, Widersprüche werden markiert, bestehende Energie- und Speicherprüfung gelten. Empfohlenes Format „GutEssen-Import 1“ in TEXTIMPORT_FORMAT.md. Test 25 neu (36 Prüfungen). Datenformat unverändert.
 

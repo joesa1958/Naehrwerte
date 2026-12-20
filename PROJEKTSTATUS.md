@@ -1,6 +1,6 @@
-## Stand am 20.12.2026 (V66 in Prüfung)
+## Stand am 20.12.2026 (V66)
 
-**V65 bleibt produktiv.** V66 „Lebensmittel aus Text importieren“ ist im Zweig `claude/project-thread-1ihrqp` fertig und getestet, nicht veröffentlicht. Bericht: [PRUEFBERICHT_V66.md](PRUEFBERICHT_V66.md), Format: [TEXTIMPORT_FORMAT.md](TEXTIMPORT_FORMAT.md).
+**V66 ist produktiv** (Freigabe der Projektleitung 20.12.2026 nach iPhone-Test). Neu: „Text einfügen“ in „Neues Lebensmittel“. Datenformat unverändert. Rückweg: Zweig `referenz-v65-f014319` (V65). Bericht: [PRUEFBERICHT_V66.md](PRUEFBERICHT_V66.md), Format: [TEXTIMPORT_FORMAT.md](TEXTIMPORT_FORMAT.md).
 
 ---
 

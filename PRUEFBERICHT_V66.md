@@ -2,6 +2,10 @@
 
 20.12.2026 · Zweig `claude/project-thread-1ihrqp` · Ausgang: V65 produktiv auf main `f014319` · Rückweg: main bleibt V65, bei späterer Veröffentlichung Zweig `referenz-v65-f014319`
 
+## Freigabe
+
+Am 20.12.2026 hat die Projektleitung V66 nach dem iPhone-Test freigegeben („Test bestanden – Freigabe“). V66 steht ohne `pruefung/` auf main. Rückweg-Zweig `referenz-v65-f014319` ist angelegt. Keine Datenumstellung.
+
 ## Ergebnis und Empfehlung
 
 **Freigabe von V66 empfohlen, sobald der kurze iPhone-Test (Abschnitt 6) ohne Befund ist.** Alle automatischen Prüfungen sind grün (Chromium), darunter die neue Gruppe „Text einfügen“ mit 36 Prüfungen. Nicht veröffentlicht, main unverändert auf V65. Datenformat unverändert (keine neuen Felder in naehrwerte.json), keine Datenumstellung.
