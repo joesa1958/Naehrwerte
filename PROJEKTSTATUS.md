@@ -1,3 +1,9 @@
+## Stand am 21.12.2026 (V69)
+
+**V69 ist produktiv** (Vorabfreigabe der Projektleitung 21.12.2026). Verbindliches Farbkonzept: feste Themenfarben für Symbole und Kürzel, Balken grün/orange/rot nach 80 %/100 %, Flüssigkeit blau. Beschreibung: [FARBKONZEPT.md](FARBKONZEPT.md). Rückweg: Zweig `referenz-v68-39027f6` (V68). Bericht: [PRUEFBERICHT_V69.md](PRUEFBERICHT_V69.md).
+
+---
+
 ## Stand am 21.12.2026 (V68)
 
 **V68 ist produktiv** (Vorabfreigabe der Projektleitung 21.12.2026). Teilweise fehlende Angaben färben Balken und Symbole nicht mehr grau; reguläre Farblogik, Flüssigkeit blau. Nur Optik. Rückweg: Zweig `referenz-v67-5fb1a69` (V67). Bericht: [PRUEFBERICHT_V68.md](PRUEFBERICHT_V68.md).

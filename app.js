@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 68;
+const APP_VERSION = 69;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -126,23 +126,29 @@ const NUTS = [
 const nut = k => NUTS.find(x => x.k === k);
 const ANALYSE_ORDER = ['kcal', 'f', 'c', 'sugar', 'fiber', 'p', 'salt', 'fluid']; // wie auf der Nährwerttabelle
 const HOME_ORDER = ANALYSE_ORDER; // Startseite ebenfalls klassisch
-/* Ampel für Obergrenzen: bis 80 % grün, bis 90 gelb, bis 100 orange, bis 115 rot, darüber dunkelrot */
-const AMPEL = [[80, 'ok', '#6FB26A'], [90, 'warn', '#E5C04B'], [100, 'near', '#F0A35E'], [115, 'over', '#E0675A'], [Infinity, 'way', '#9E2419']];
-const AMPEL_STD = [80, 90, 100, 115];
-function ampelOf() { const p = person(), a = p && p.profile && p.profile.amp; return Array.isArray(a) && a.length === 4 ? a : AMPEL_STD; }
-/* V67: Flüssigkeit immer blau (Blau der Getränketasten/Flüssigkeitsbilanz), unabhängig von Zielerreichung und Vollständigkeit */
-const FLUID_BLUE = '#8EC5E8';
-/* V68: teilweise fehlende Angaben färben nicht mehr grau – reguläre Farblogik auf die bekannte Summe. Nur ganz unbekannte Werte („–“, Balken leer) bleiben neutral. */
-const unknownAll = (s, k) => !!(s.missing?.[k] && !s.known?.[k]);
-const fillColor = (s, k, g) => k !== 'fluid' && unknownAll(s, k) ? 'var(--muted)' : barColor(k, s[k], g[k]);
-function barColor(k, val, goal) {
-  if (k === 'fluid') return FLUID_BLUE;
-  const n = nut(k), pct = goal > 0 ? val / goal * 100 : 0;
-  if (n.kind === 'max') { const t = ampelOf(); return AMPEL[[0, 1, 2, 3].find(i => pct <= t[i]) ?? 4][2]; }
-  if (n.kind === 'min') return pct >= 100 ? '#6FB26A' : '#A9B7B0';
-  return '#A9B7B0';
+/* V69: Verbindliches Farbkonzept, zentral hier (Beschreibung: FARBKONZEPT.md).
+   1. Feste Themenfarben für Symbol und Kürzel jedes Nährwerts – unabhängig von Ziel und Vollständigkeit.
+      Referenzwerte hier; angezeigt über CSS-Variablen --n-<k> (style.css, im hellen Modus kontrastangepasst).
+   2. Bewertungsfarbe des gefüllten Balkens, getrennt davon:
+      Obergrenzen (kcal, Fett, KH, Zucker, Salz): ≤ 80 % grün, ≤ 100 % orange, darüber rot.
+      Mindestziele (Eiweiß, Ballaststoffe): < 80 % rot, < 100 % orange, ab 100 % grün. Flüssigkeit immer blau. */
+const NUT_COLOR = { kcal: '#EF914B', f: '#F5D98C', c: '#EAD64D', sugar: '#F5F5F5', fiber: '#AD7950', p: '#DB8984', salt: '#9CA3AF', fluid: '#75BCE8' };
+const RATE_COLOR = { green: '#6FB26A', orange: '#F0A35E', red: '#E0675A' };
+const RATING = { kcal: 'max', f: 'max', c: 'max', sugar: 'max', salt: 'max', fiber: 'min', p: 'min', fluid: 'fluid' };
+const FLUID_BLUE = NUT_COLOR.fluid;
+function rateLevel(k, val, goal) {
+  const pct = goal > 0 ? Math.round(val * 100 / goal * 1e6) / 1e6 : 0; // gerundet, damit genau 80 % / 100 % sicher greifen
+  if (RATING[k] === 'max') return pct <= 80 ? 'green' : pct <= 100 ? 'orange' : 'red';
+  if (RATING[k] === 'min') return pct < 80 ? 'red' : pct < 100 ? 'orange' : 'green';
+  return 'fluid';
 }
-const textColor = c => c === FLUID_BLUE ? 'var(--blue-ink)' : c === '#9E2419' ? '#9E2419' : c === '#E0675A' ? '#B3362A' : c === '#F0A35E' ? '#A65208' : c === '#E5C04B' ? '#7A5C00' : c === '#6FB26A' ? '#2B6413' : '#5E6863';
+function barColor(k, val, goal) { const l = rateLevel(k, val, goal); return l === 'fluid' ? FLUID_BLUE : RATE_COLOR[l]; }
+/* Teilweise fehlende Angaben: Bewertung der bekannten Summe. Ganz unbekannt: „–“ und leerer Balken (Breite 0). */
+const unknownAll = (s, k) => !!(s.missing?.[k] && !s.known?.[k]);
+const fillColor = (s, k, g) => k !== 'fluid' && unknownAll(s, k) ? 'transparent' : barColor(k, s[k], g[k]);
+/* Wertetext in Bewertungsfarbe (dunkler, lesbar) */
+const textColor = c => c === FLUID_BLUE ? 'var(--n-fluid)' : c === RATE_COLOR.red ? '#B3362A' : c === RATE_COLOR.orange ? '#A65208' : c === RATE_COLOR.green ? '#2B6413' : '#5E6863';
+const nutClass = k => 'nc nc-' + k;
 
 /* Eingebaute Portionen: Stichwort im Namen → Einheiten mit Gramm (die erste ist die Standard-Einheit) */
 const PORTIONEN = [
@@ -1071,7 +1077,7 @@ function topBar(backHref, right = '') {
   return `<div class="bar">${left}<div class="icons">${right}</div></div>`;
 }
 const foot = () => `<a class="foot" href="#/einstellungen" data-status></a>`;
-const nIcon = (k, s = 16) => k === 'fluid' ? svg(NI.fluid, s).replace('<svg ', '<svg class="fluidic" ') : svg(NI[nut(k).icon], s); // V67: Tropfen immer blau
+const nIcon = (k, s = 16) => svg(NI[nut(k).icon], s).replace('<svg ', `<svg class="${nutClass(k)}" `); // V69: Symbol immer in der Themenfarbe
 const mealStyle = m => `--mbg:${FARBEN[m.c][0]};--mfg:${FARBEN[m.c][1]}`;
 /* Balken: Spur = 125 % des Solls, Strich bei 100 % */
 const SCALE = 1.25;
@@ -1096,7 +1102,7 @@ function homeCard(d) {
   const rows = HOME_ORDER.map((k, i) => {
     const v = s[k], c = fillColor(s, k, g), big = k === 'kcal';
     return `<div class="hrow${big ? ' big' : ''}" role="img" aria-label="${nut(k).name} ${plainText(s,k,k==='fluid'?fmtG:r0)} von ${k === 'fluid' ? fmtG(g[k]) : r0(g[k])} ${nut(k).unit}">
-      <span class="nic" style="color:${textColor(c)}">${nIcon(k)}</span>
+      <span class="nic">${nIcon(k)}</span>
       <span class="track${i === 0 ? ' first' : ''}${i === HOME_ORDER.length - 1 ? ' last' : ''}"><span style="width:${pctW(v, g[k])}%;background:${c}"></span><i style="left:${100 / SCALE}%"></i>${big ? `<em>${fmtK(v)} / ${fmtK(g.kcal)}</em>` : ''}</span></div>`;
   }).join('');
   const rest = g.kcal - s.kcal;
@@ -1225,8 +1231,8 @@ function vAnalyse(d) {
   const rows = ANALYSE_ORDER.map(k => {
     const n = nut(k), v = s[k], c = fillColor(s, k, g);
     const val = nutrientText(s,k,['fluid','salt'].includes(k)?fmtG:fmtK), gl = k === 'fluid' ? fmtG(g[k]) : fmtK(g[k]);
-    return `<button type="button" class="arow analyse-toggle${selected===k?' on':''}" data-act="analysePick" data-id="${k}" aria-expanded="${selected===k}" aria-label="${n.name} ${val} von ${gl} ${n.unit}, Quellen ${selected===k?'schließen':'anzeigen'}"><span class="nic" style="color:${textColor(c)}">${nIcon(k)}</span>
-      <span class="ab" style="color:${textColor(c)}">${n.sub ? '↳ ' : ''}${n.ab}</span>
+    return `<button type="button" class="arow analyse-toggle${selected===k?' on':''}" data-act="analysePick" data-id="${k}" aria-expanded="${selected===k}" aria-label="${n.name} ${val} von ${gl} ${n.unit}, Quellen ${selected===k?'schließen':'anzeigen'}"><span class="nic">${nIcon(k)}</span>
+      <span class="ab ${nutClass(k)}">${n.sub ? '↳ ' : ''}${n.ab}</span>
       <span class="track"><span style="width:${pctW(v, g[k])}%;background:${c}"></span><i style="left:${100 / SCALE}%"></i></span>
       <span class="aval"><b>${val}</b>/${gl}</span></button>`;
   }).join('');
@@ -1444,7 +1450,7 @@ function previewRowsVals(d, add, skipId) {
   return incomplete(combined)+['kcal', 'f', 'c', 'sugar', 'fiber', 'p', 'salt'].map(k => {
     const b = base[k], a = b + add[k], cb = barColor(k, b, go[k]), ca = barColor(k, a, go[k]);
     const wb = pctW(b, go[k]), wa = Math.max(0, pctW(a, go[k]) - wb), fmt = k === 'salt' ? fmtG : fmtK;
-    return `<div class="prow"><span class="nic" style="color:${textColor(ca)}">${nIcon(k, 14)}</span><span class="track"><span style="width:${wb}%;background:${cb}"></span><span style="width:${wa}%;background:${ca};opacity:.85"></span><i style="left:${100 / SCALE}%"></i></span>
+    return `<div class="prow"><span class="nic">${nIcon(k, 14)}</span><span class="track"><span style="width:${wb}%;background:${cb}"></span><span style="width:${wa}%;background:${ca};opacity:.85"></span><i style="left:${100 / SCALE}%"></i></span>
       <span class="pval">${nutrientText(base,k,fmt)} → <b style="color:${textColor(ca)}">${nutrientText({...combined,[k]:a},k,fmt)}</b></span></div>`;
   }).join('');
 }
@@ -1733,7 +1739,7 @@ function vEdit() {
         </div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Anzeige</span></div>
         <div class="card">
-          <div class="field"><label>Ampel für kcal, Fett, Zucker, Salz: bis wie viel % vom Soll grün, gelb, orange, rot (darüber dunkelrot)</label><div class="four">${(pr.amp || AMPEL_STD).map((v, i) => `<input name="amp${i}" inputmode="numeric" aria-label="Grenze ${i + 1} in Prozent" value="${esc(v)}" style="border-left:6px solid ${AMPEL[i][2]}">`).join('')}</div></div>
+          <div class="field"><label>Balkenfarben (fest): kcal, Fett, KH, Zucker, Salz bis 80 % grün, bis 100 % orange, darüber rot · Eiweiß, Ballaststoffe unter 80 % rot, bis unter 100 % orange, ab 100 % grün · Flüssigkeit blau</label></div>
           <div class="field"><label for="pdr">Trink-Tasten in ml (mit Komma getrennt, z. B. 150, 200, 250)</label><input id="pdr" name="drinks" inputmode="decimal" value="${esc((pr.drinks || DRINK_SIZES).join(', '))}"></div>
         </div></section>
       <button class="primary">Speichern</button>
@@ -3015,10 +3021,8 @@ document.addEventListener('submit', async e => {
       if (!Number.isFinite(value) || value <= 0) { toast('Individuelles Ziel prüfen oder das Feld für Automatik leeren'); return; }
       custom[k] = value;
     }
-    const amp = [0, 1, 2, 3].map(i => Math.round(num(v['amp' + i])));
-    if (!amp.every((x, i) => x > 0 && (i === 0 || x > amp[i - 1]))) { toast('Ampel-Grenzen bitte aufsteigend eintragen, z. B. 80, 90, 100, 115'); return; }
     const drinks = String(v.drinks || '').split(/[,; ]+/).map(x => Math.round(num(x))).filter(x => x >= 20 && x <= 2000).slice(0, 8);
-    commit({ t: 'profile', p: p.id, profile: { amp, drinks: drinks.length ? drinks : DRINK_SIZES, sex: v.sex, born: num(v.born), cm: num(v.cm), kg, pal: num(v.pal), deficit: Math.min(40, Math.max(0, num(v.deficit))), targetKg: num(v.targetKg) }, custom }, true);
+    commit({ t: 'profile', p: p.id, profile: { drinks: drinks.length ? drinks : DRINK_SIZES, sex: v.sex, born: num(v.born), cm: num(v.cm), kg, pal: num(v.pal), deficit: Math.min(40, Math.max(0, num(v.deficit))), targetKg: num(v.targetKg) }, custom }, true);
     if (Math.abs(kg - goalsOf(p).kg) >= 0.05 || !(view.weight[p.id] || {})[dkey()]) commit({ t: 'weight', p: p.id, day: dkey(), kg }, true);
     toast(`Gespeichert: Tagesziel ${fmtK(goalsOf().kcal)} kcal`); location.hash = '#/'; return;
   }

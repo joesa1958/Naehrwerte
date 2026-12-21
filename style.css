@@ -3,6 +3,8 @@
   --line: #E3DED3; --line2: #EEEAE2; --cardline: #E8E3D9; --track: #EEEAE2;
   --accent: #2F7A4F; --accent-dark: #1F5A38; --accent-soft: #DDEFE3; --sel: #F0F7F2;
   --danger: #C2412D; --blue-soft: #E1ECFB; --blue-ink: #134E99; --orange-soft: #FDEBDB; --orange-ink: #A65208;
+  /* V69 Farbkonzept (FARBKONZEPT.md): Themenfarben der Nährwerte, im hellen Modus kontrastangepasst */
+  --n-kcal: #E5803A; --n-f: #D9B44E; --n-c: #C4AE22; --n-sugar: #F5F5F5; --n-fiber: #AD7950; --n-p: #D27B76; --n-salt: #8C94A1; --n-fluid: #4FA8DE;
   --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: light dark;
 }
@@ -12,6 +14,7 @@
     --line: #2E3531; --line2: #2A302D; --cardline: #303834; --track: #343B37;
     --accent: #6CC08E; --accent-dark: #8ED3AA; --accent-soft: #24392D; --sel: #26302A;
     --danger: #F08070; --blue-soft: #1F2D40; --blue-ink: #A9C8F2; --orange-soft: #3A2A1C; --orange-ink: #F2B37A;
+    --n-kcal: #EF914B; --n-f: #F5D98C; --n-c: #EAD64D; --n-sugar: #F5F5F5; --n-fiber: #AD7950; --n-p: #DB8984; --n-salt: #9CA3AF; --n-fluid: #75BCE8;
   }
   .mealcard { --mbg: #262C29 !important; }
   .mealcard .mname, .mealcard .msum, .mealcard .mempty, .mealcard .mplus, .mealpick .witem { filter: brightness(1.8) saturate(.8); }
@@ -62,7 +65,10 @@ a.daytitle { color: inherit; text-decoration: none; align-items: center; }
 @media (prefers-color-scheme: dark) { .track > i { background: rgba(255,255,255,.35); } }
 .track.thin { height: 6px; border-radius: 3px; flex: none; }
 .nic { flex: none; display: grid; place-items: center; width: 18px; }
-.fluidic { color: var(--blue-ink); }
+.nc-kcal { color: var(--n-kcal) !important; } .nc-f { color: var(--n-f) !important; } .nc-c { color: var(--n-c) !important; } .nc-sugar { color: var(--n-sugar) !important; }
+.nc-fiber { color: var(--n-fiber) !important; } .nc-p { color: var(--n-p) !important; } .nc-salt { color: var(--n-salt) !important; } .nc-fluid { color: var(--n-fluid) !important; }
+/* Weißer Zucker im hellen Modus: weiß auf kleiner Schieferfläche, damit er lesbar bleibt */
+@media (prefers-color-scheme: light) { svg.nc-sugar { background: #6B7380; border-radius: 4px; padding: 1px; box-sizing: border-box; } .ab.nc-sugar { background: #6B7380; border-radius: 4px; padding: 0 4px; justify-self: start; } }
 .homecard { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--cardline); border-radius: 18px; padding: 12px 12px 10px 10px; text-decoration: none; color: inherit; }
 .homecard:active { background: var(--sel); }
 .hrow { display: flex; align-items: center; gap: 8px; height: 16px; }

@@ -10,7 +10,7 @@ require('./browser.cjs')('Tagesübersicht kompakt',async({p,go,ev,check,entry,st
   const box=document.createElement('div'); box.innerHTML=h; const txt=box.textContent;
   const water=box.querySelector('.hwater').textContent;
   const colors=[...box.querySelectorAll('.hrow .track > span')].map(x=>x.getAttribute('style'));
-  const expectColors=HOME_ORDER.map(k=>{const c=s.missing[k]&&!s.known[k]&&k!=='fluid'?'var(--muted)':barColor(k,s[k],goalsOf()[k]);return `width:${pctW(s[k],goalsOf()[k])}%;background:${c}`});
+  const expectColors=HOME_ORDER.map(k=>{const c=s.missing[k]&&!s.known[k]&&k!=='fluid'?'transparent':barColor(k,s[k],goalsOf()[k]);return `width:${pctW(s[k],goalsOf()[k])}%;background:${c}`});
   return {txt,water,colors,expectColors,missing:{...s.missing},known:{...s.known},sugar:s.sugar,fluidRaw:s.fluid,
    analyse:vAnalyse(d).includes('Unvollständig'),star:nutrientText(s,'sugar',fmtK),
    aria:[...box.querySelectorAll('.hrow')].map(x=>x.getAttribute('aria-label'))};
