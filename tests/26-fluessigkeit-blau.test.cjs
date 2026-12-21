@@ -39,7 +39,7 @@ require('./browser.cjs')('Flüssigkeit blau',async({p,go,ev,check,entry})=>{
  check('Analyse: Balken blau, Kürzel in Themenfarbe',[r.anaBar,r.anaAb],[rgb,null]);
  check('Ziel erreicht: weiterhin blau',[r.fullPct,r.fullBar],[true,rgb]);
  check('barColor Flüssigkeit immer blau',r.colors,[blue,blue,blue,blue]);
- check('Andere Werte nach V69-Bewertung',r.others,['transparent','#6FB26A','#E0675A','#E0675A']);
+ check('Andere Werte nach V70-Bewertung',r.others,['transparent','#6FB26A','#E4CB51','#E0675A']);
  check('Balkenbreite unverändert',r.width[1],r.width[0]);
  // Echte Darstellung hell und dunkel: Tropfen in Blau der Getränketasten
  for(const scheme of ['light','dark']){

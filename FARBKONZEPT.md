@@ -1,6 +1,6 @@
-# GutEssen · Farbkonzept (verbindlich seit V69, 21.12.2026)
+# GutEssen · Farbkonzept (verbindlich seit V69, Bewertung seit V70, 21.12.2026)
 
-Festgelegt von der Projektleitung. Zentral hinterlegt in `app.js` (`NUT_COLOR`, `RATE_COLOR`, `RATING`, `rateLevel`, `barColor`) und `style.css` (Variablen `--n-<k>`, Klassen `.nc-<k>`). Keine Ansicht darf eigene Farben dafür festlegen.
+Festgelegt von der Projektleitung. Zentral hinterlegt in `app.js` (`NUT_COLOR`, `RATE_COLOR`, `RATE_RULES`, `rateLevel`, `barColor`, `rateRulesText` für die Einstellungen) und `style.css` (Variablen `--n-<k>`, Klassen `.nc-<k>`). Keine Ansicht darf eigene Farben dafür festlegen.
 
 ## 1. Themenfarben für Symbol und Kürzel
 
@@ -17,15 +17,19 @@ Immer gleich, unabhängig von Zielerreichung und Vollständigkeit. Symbol und K�
 | Salz | Grau | #9CA3AF | #8C94A1 |
 | Flüssigkeit | Blau | #75BCE8 | #4FA8DE |
 
-## 2. Bewertungsfarben der Balken
+## 2. Bewertungsfarben der Balken (V70)
 
-Getrennt von den Themenfarben. Der ganze gefüllte Balken trägt die Bewertungsfarbe (grün #6FB26A, orange #F0A35E, rot #E0675A).
+Getrennt von den Themenfarben. Der ganze gefüllte Balken trägt eine einheitliche Bewertungsfarbe: grün #6FB26A, gelb #E4CB51, orange #F0A35E, rot #E0675A. Die Grenzen dienen der alltagstauglichen Orientierung und sind keine medizinischen Grenzwerte.
 
-- Kalorien, Fett, Kohlenhydrate, Zucker, Salz: bis einschließlich 80 % grün, über 80 % bis einschließlich 100 % orange, über 100 % rot.
-- Eiweiß, Ballaststoffe: unter 80 % rot, ab 80 % bis unter 100 % orange, ab 100 % grün.
-- Flüssigkeit: immer blau (#75BCE8).
+| Nährwert | Grün | Gelb | Orange | Rot |
+|---|---|---|---|---|
+| Kalorien, Fett, Kohlenhydrate | bis einschließlich 100 % | – | über 100 % bis einschließlich 105 % | über 105 % |
+| Zucker | unter 70 % | – | ab 70 % bis einschließlich 100 % | über 100 % |
+| Salz | bis einschließlich 80 % | – | über 80 % bis einschließlich 100 % | über 100 % |
+| Eiweiß, Ballaststoffe | ab 80 % (auch über dem Ziel) | ab 50 % bis unter 80 % | unter 50 % | nie |
+| Flüssigkeit | immer blau #75BCE8 | | | |
 
-Prozent = Wert / persönliches Ziel, auf 6 Nachkommastellen gerundet, damit genau 80 % und 100 % sicher greifen. Die früher einstellbaren Ampelgrenzen gelten nicht mehr; bereits gespeicherte Werte bleiben in der Datei unverändert.
+Prozent = Wert / persönliches Ziel, auf 6 Nachkommastellen gerundet, damit genaue Grenzwerte sicher greifen. Die Einstellungen zeigen den Regeltext, erzeugt aus denselben Regeln. Die früher einstellbaren Ampelgrenzen gelten nicht mehr; bereits gespeicherte Werte bleiben in der Datei unverändert.
 
 ## 3. Unvollständige Angaben
 

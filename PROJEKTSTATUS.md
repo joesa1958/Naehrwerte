@@ -1,3 +1,9 @@
+## Stand am 21.12.2026 (V70)
+
+**V70 ist produktiv** (Vorabfreigabe der Projektleitung 21.12.2026). Differenzierte Bewertung der Balken je Nährwertgruppe (kcal/Fett/KH 100/105 %, Zucker 70/100 %, Salz 80/100 %, Eiweiß/Ballaststoffe 50/80 % mit Gelb, nie rot), Flüssigkeit blau. Beschreibung: [FARBKONZEPT.md](FARBKONZEPT.md). Rückweg: Zweig `referenz-v69-2455eea` (V69). Bericht: [PRUEFBERICHT_V70.md](PRUEFBERICHT_V70.md).
+
+---
+
 ## Stand am 21.12.2026 (V69)
 
 **V69 ist produktiv** (Vorabfreigabe der Projektleitung 21.12.2026). Verbindliches Farbkonzept: feste Themenfarben für Symbole und Kürzel, Balken grün/orange/rot nach 80 %/100 %, Flüssigkeit blau. Beschreibung: [FARBKONZEPT.md](FARBKONZEPT.md). Rückweg: Zweig `referenz-v68-39027f6` (V68). Bericht: [PRUEFBERICHT_V69.md](PRUEFBERICHT_V69.md).

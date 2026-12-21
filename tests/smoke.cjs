@@ -111,8 +111,8 @@ async function mockNetwork(page, { connected = true } = {}) {
       h, deNum: deNum('82.301'), deNum2: deNum('1.234,5 kcal'),
       appleSugar: entryVals(apple).sugar, appleAll: entryVals(apple).sugarAll, juiceSugar: entryVals(juice).sugar, juiceFluid: entryVals(juice).fluid,
       ing1g: ingGrams(ing1, salt), ing2g: ingGrams(ing2, salt),
-      ampel: [79, 80, 85, 100, 101, 130].map(x => barColor('kcal', x, 100)),
-      minColor: [barColor('fiber', 20, 30), barColor('fiber', 24, 30), barColor('fiber', 30, 30)],
+      ampel: [79, 100, 101, 105, 106, 130].map(x => barColor('kcal', x, 100)),
+      minColor: [barColor('fiber', 10, 30), barColor('fiber', 20, 30), barColor('fiber', 24, 30), barColor('fiber', 60, 30)],
       day: sumVals(dayEntries(dkey(), 'alpha')),
       forecast: forecast(p)
     };
@@ -134,8 +134,8 @@ async function mockNetwork(page, { connected = true } = {}) {
   ok('Getränk in ml zählt als Flüssigkeit', near(calc.juiceFluid, 0.1, 0.001));
   ok('Rezeptmenge „1/2 TL Salz“ = 2,5 g', near(calc.ing1g, 2.5, 0.01), calc.ing1g + ' g');
   ok('Rezeptmenge „1 1/2 TL“ = 7,5 g', near(calc.ing2g, 7.5, 0.01), calc.ing2g + ' g');
-  ok('V69 Obergrenze: bis 80 % grün, bis 100 % orange, darüber rot', JSON.stringify(calc.ampel) === JSON.stringify(['#6FB26A', '#6FB26A', '#F0A35E', '#F0A35E', '#E0675A', '#E0675A']), calc.ampel.join(','));
-  ok('V69 Mindestziel: unter 80 % rot, ab 80 % orange, ab 100 % grün', calc.minColor.join() === '#E0675A,#F0A35E,#6FB26A', calc.minColor.join());
+  ok('V70 kcal: bis 100 % grün, bis 105 % orange, darüber rot', JSON.stringify(calc.ampel) === JSON.stringify(['#6FB26A', '#6FB26A', '#F0A35E', '#F0A35E', '#E0675A', '#E0675A']), calc.ampel.join(','));
+  ok('V70 Mindestziel: unter 50 % orange, bis unter 80 % gelb, ab 80 % grün', calc.minColor.join() === '#F0A35E,#E4CB51,#6FB26A,#6FB26A', calc.minColor.join());
   // Tagessumme Test A (Beispieldaten) – unabhängig nachgerechnet
   const expected = (() => { let k = 0; for (const e of exampleDoc.log.alpha[dkey(today)]) k += e.g == null ? e.n[0] : e.n[0] * e.g / 100; return k; })();
   ok('Tagessumme kcal stimmt mit unabhängiger Rechnung überein', near(calc.day.kcal, expected, 0.5), Math.round(calc.day.kcal) + ' kcal');

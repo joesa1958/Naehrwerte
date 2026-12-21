@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 69;
+const APP_VERSION = 70;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -126,28 +126,40 @@ const NUTS = [
 const nut = k => NUTS.find(x => x.k === k);
 const ANALYSE_ORDER = ['kcal', 'f', 'c', 'sugar', 'fiber', 'p', 'salt', 'fluid']; // wie auf der Nährwerttabelle
 const HOME_ORDER = ANALYSE_ORDER; // Startseite ebenfalls klassisch
-/* V69: Verbindliches Farbkonzept, zentral hier (Beschreibung: FARBKONZEPT.md).
-   1. Feste Themenfarben für Symbol und Kürzel jedes Nährwerts – unabhängig von Ziel und Vollständigkeit.
+/* Verbindliches Farbkonzept, zentral hier (Beschreibung: FARBKONZEPT.md).
+   1. V69: Feste Themenfarben für Symbol und Kürzel jedes Nährwerts – unabhängig von Ziel und Vollständigkeit.
       Referenzwerte hier; angezeigt über CSS-Variablen --n-<k> (style.css, im hellen Modus kontrastangepasst).
-   2. Bewertungsfarbe des gefüllten Balkens, getrennt davon:
-      Obergrenzen (kcal, Fett, KH, Zucker, Salz): ≤ 80 % grün, ≤ 100 % orange, darüber rot.
-      Mindestziele (Eiweiß, Ballaststoffe): < 80 % rot, < 100 % orange, ab 100 % grün. Flüssigkeit immer blau. */
+   2. V70: Bewertungsfarbe des gefüllten Balkens, getrennt davon, je Nährwertgruppe (RATE_RULES).
+      Orientierung für den Alltag, keine medizinischen Grenzwerte. */
 const NUT_COLOR = { kcal: '#EF914B', f: '#F5D98C', c: '#EAD64D', sugar: '#F5F5F5', fiber: '#AD7950', p: '#DB8984', salt: '#9CA3AF', fluid: '#75BCE8' };
-const RATE_COLOR = { green: '#6FB26A', orange: '#F0A35E', red: '#E0675A' };
-const RATING = { kcal: 'max', f: 'max', c: 'max', sugar: 'max', salt: 'max', fiber: 'min', p: 'min', fluid: 'fluid' };
+const RATE_COLOR = { green: '#6FB26A', yellow: '#E4CB51', orange: '#F0A35E', red: '#E0675A' };
+const RATE_NAME = { green: 'grün', yellow: 'gelb', orange: 'orange', red: 'rot' };
+/* Regeln: der Reihe nach, erste passende gilt. ['<=', 100, 'green'] = bis einschließlich 100 %, ['<', 70, …] = unter 70 %, [null, null, …] = sonst. */
+const RATE_RULES = {
+  energie: { keys: ['kcal', 'f', 'c'], label: 'kcal, Fett, KH', rules: [['<=', 100, 'green'], ['<=', 105, 'orange'], [null, null, 'red']] },
+  zucker: { keys: ['sugar'], label: 'Zucker', rules: [['<', 70, 'green'], ['<=', 100, 'orange'], [null, null, 'red']] },
+  salz: { keys: ['salt'], label: 'Salz', rules: [['<=', 80, 'green'], ['<=', 100, 'orange'], [null, null, 'red']] },
+  mindest: { keys: ['p', 'fiber'], label: 'Eiweiß, Ballaststoffe', rules: [['<', 50, 'orange'], ['<', 80, 'yellow'], [null, null, 'green']] }
+};
 const FLUID_BLUE = NUT_COLOR.fluid;
+const rateGroup = k => Object.values(RATE_RULES).find(x => x.keys.includes(k));
 function rateLevel(k, val, goal) {
-  const pct = goal > 0 ? Math.round(val * 100 / goal * 1e6) / 1e6 : 0; // gerundet, damit genau 80 % / 100 % sicher greifen
-  if (RATING[k] === 'max') return pct <= 80 ? 'green' : pct <= 100 ? 'orange' : 'red';
-  if (RATING[k] === 'min') return pct < 80 ? 'red' : pct < 100 ? 'orange' : 'green';
-  return 'fluid';
+  const grp = rateGroup(k); if (!grp) return 'fluid';
+  const pct = goal > 0 ? Math.round(val * 100 / goal * 1e6) / 1e6 : 0; // gerundet, damit genaue Grenzwerte sicher greifen
+  return grp.rules.find(([op, lim]) => op === null || (op === '<=' ? pct <= lim : pct < lim))[2];
 }
 function barColor(k, val, goal) { const l = rateLevel(k, val, goal); return l === 'fluid' ? FLUID_BLUE : RATE_COLOR[l]; }
+/* Regeltext für die Einstellungen – aus denselben Regeln erzeugt */
+function rateRulesText() {
+  const part = rules => rules.map(([op, lim, c], i) => op === null ? (rules[i - 1][0] === '<' ? 'ab ' + rules[i - 1][1] + ' % ' : 'darüber ') + RATE_NAME[c]
+    : (op === '<' ? (i ? 'bis unter ' : 'unter ') : 'bis ') + lim + ' % ' + RATE_NAME[c]).join(', ');
+  return Object.values(RATE_RULES).map(g => g.label + ': ' + part(g.rules)).join(' · ') + ' · Flüssigkeit: immer blau';
+}
 /* Teilweise fehlende Angaben: Bewertung der bekannten Summe. Ganz unbekannt: „–“ und leerer Balken (Breite 0). */
 const unknownAll = (s, k) => !!(s.missing?.[k] && !s.known?.[k]);
 const fillColor = (s, k, g) => k !== 'fluid' && unknownAll(s, k) ? 'transparent' : barColor(k, s[k], g[k]);
 /* Wertetext in Bewertungsfarbe (dunkler, lesbar) */
-const textColor = c => c === FLUID_BLUE ? 'var(--n-fluid)' : c === RATE_COLOR.red ? '#B3362A' : c === RATE_COLOR.orange ? '#A65208' : c === RATE_COLOR.green ? '#2B6413' : '#5E6863';
+const textColor = c => c === FLUID_BLUE ? 'var(--n-fluid)' : c === RATE_COLOR.yellow ? '#7A5C00' : c === RATE_COLOR.red ? '#B3362A' : c === RATE_COLOR.orange ? '#A65208' : c === RATE_COLOR.green ? '#2B6413' : '#5E6863';
 const nutClass = k => 'nc nc-' + k;
 
 /* Eingebaute Portionen: Stichwort im Namen → Einheiten mit Gramm (die erste ist die Standard-Einheit) */
@@ -1739,7 +1751,7 @@ function vEdit() {
         </div></section>
       <section class="group"><div class="grouphead"><span class="grouptitle">Anzeige</span></div>
         <div class="card">
-          <div class="field"><label>Balkenfarben (fest): kcal, Fett, KH, Zucker, Salz bis 80 % grün, bis 100 % orange, darüber rot · Eiweiß, Ballaststoffe unter 80 % rot, bis unter 100 % orange, ab 100 % grün · Flüssigkeit blau</label></div>
+          <div class="field"><label>Balkenfarben (fest, Orientierung für den Alltag, keine medizinischen Grenzwerte): ${esc(rateRulesText())}</label></div>
           <div class="field"><label for="pdr">Trink-Tasten in ml (mit Komma getrennt, z. B. 150, 200, 250)</label><input id="pdr" name="drinks" inputmode="decimal" value="${esc((pr.drinks || DRINK_SIZES).join(', '))}"></div>
         </div></section>
       <button class="primary">Speichern</button>

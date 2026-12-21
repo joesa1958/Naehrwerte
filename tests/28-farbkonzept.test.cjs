@@ -1,4 +1,4 @@
-// V69: Verbindliches Farbkonzept (FARBKONZEPT.md). Feste Themenfarben für Symbol und Kürzel, getrennte Bewertungsfarben der Balken.
+// V69/V70: Verbindliches Farbkonzept (FARBKONZEPT.md). Feste Themenfarben für Symbol und Kürzel, getrennte Bewertungsfarben der Balken.
 // Grenzen genau bei 80 % und 100 %; vollständige, teilweise fehlende und ganz unbekannte Angaben; hell und dunkel. Nur synthetische Werte.
 require('./browser.cjs')('Farbkonzept',async({p,go,ev,check,state})=>{
  const REF={kcal:'#EF914B',f:'#F5D98C',c:'#EAD64D',sugar:'#F5F5F5',fiber:'#AD7950',p:'#DB8984',salt:'#9CA3AF',fluid:'#75BCE8'};
@@ -6,19 +6,24 @@ require('./browser.cjs')('Farbkonzept',async({p,go,ev,check,state})=>{
  const G='#6FB26A',O='#F0A35E',R='#E0675A',B='#75BCE8';
  const rgb=h=>`rgb(${parseInt(h.slice(1,3),16)}, ${parseInt(h.slice(3,5),16)}, ${parseInt(h.slice(5,7),16)})`;
  check('Referenzfarben zentral hinterlegt',await ev(()=>NUT_COLOR),REF);
- // 1. Bewertungsgrenzen – Obergrenzen
- const b=await ev(()=>{const out={};const g=goalsOf();
-  for(const k of ['kcal','f','c','sugar','salt']){const z=g[k];out[k]=[0,0.5,0.799,0.8,0.801,0.9,0.999,1,1.001,1.5].map(x=>barColor(k,z*x,z));}
-  for(const k of ['p','fiber']){const z=g[k];out[k]=[0,0.5,0.799,0.8,0.801,0.999,1,1.001,2].map(x=>barColor(k,z*x,z));}
-  out.fluid=[0,0.5,0.8,1,2].map(x=>barColor('fluid',g.fluid*x,g.fluid));
-  out.exact=[barColor('kcal',80,100),barColor('kcal',100,100),barColor('sugar',40,50),barColor('sugar',50,50),barColor('salt',4.8,6),barColor('salt',6,6),barColor('f',53.6,67),barColor('f',67,67),barColor('c',174.4,218)];
-  out.exactMin=[barColor('p',79.99,100),barColor('p',80,100),barColor('p',99.99,100),barColor('p',100,100),barColor('fiber',24,30),barColor('fiber',30,30)];
-  return out;});
- for(const k of ['kcal','f','c','sugar','salt'])check(`${k}: ≤80 grün, ≤100 orange, >100 rot`,b[k],[G,G,G,G,O,O,O,O,R,R]);
- for(const k of ['p','fiber'])check(`${k}: <80 rot, <100 orange, ≥100 grün`,b[k],[R,R,R,O,O,O,G,G,G]);
- check('Flüssigkeit immer blau',b.fluid,[B,B,B,B,B]);
- check('Genau 80 % und 100 % bei Obergrenzen',b.exact,[G,O,G,O,G,O,G,O,G]);
- check('Genau 80 % und 100 % bei Mindestzielen',b.exactMin,[R,O,O,G,O,G]);
+ // 1. V70: Bewertungsgrenzen – je Grenze knapp unterhalb, genau auf, knapp oberhalb (in % des persönlichen Ziels)
+ const Y='#E4CB51';
+ const pts=[0,25,49.99,50,50.01,69.99,70,70.01,79.99,80,80.01,99.99,100,100.01,104.99,105,105.01,150,250];
+ const b=await ev(pts=>{const g=goalsOf(),out={};
+  for(const k of ['kcal','f','c','sugar','salt','p','fiber','fluid'])out[k]=pts.map(x=>barColor(k,g[k]*x/100,g[k]));
+  out.exactRaw=[barColor('kcal',100,100),barColor('kcal',105,100),barColor('f',67,67),barColor('f',70.35,67),barColor('c',218,218),barColor('c',228.9,218),
+   barColor('sugar',35,50),barColor('sugar',50,50),barColor('salt',4.8,6),barColor('salt',6,6),barColor('p',68,136),barColor('p',108.8,136),barColor('fiber',15,30),barColor('fiber',24,30)];
+  out.rules=JSON.parse(JSON.stringify(RATE_RULES));out.text=rateRulesText();return out;},pts);
+ const col=(k,f)=>pts.map(f);
+ const energy=x=>x<=100?G:x<=105?O:R, sugar=x=>x<70?G:x<=100?O:R, salt=x=>x<=80?G:x<=100?O:R, min=x=>x<50?O:x<80?Y:G;
+ for(const k of ['kcal','f','c'])check(`${k}: ≤100 grün, ≤105 orange, >105 rot`,b[k],pts.map(energy));
+ check('Zucker: <70 grün, ≤100 orange, >100 rot',b.sugar,pts.map(sugar));
+ check('Salz: ≤80 grün, ≤100 orange, >100 rot',b.salt,pts.map(salt));
+ for(const k of ['p','fiber'])check(`${k}: <50 orange, <80 gelb, ab 80 grün (nie rot)`,[b[k],b[k].includes(R)],[pts.map(min),false]);
+ check('Flüssigkeit immer blau',b.fluid,pts.map(()=>B));
+ check('Exakte Grenzwerte mit krummen Zielen',b.exactRaw,[G,O,G,O,G,O,O,O,G,O,Y,G,Y,G]);
+ check('Gelb = Referenz #E4CB51',await ev(()=>RATE_COLOR.yellow),Y);
+ check('Regeltext aus zentralen Regeln',b.text,'kcal, Fett, KH: bis 100 % grün, bis 105 % orange, darüber rot · Zucker: unter 70 % grün, bis 100 % orange, darüber rot · Salz: bis 80 % grün, bis 100 % orange, darüber rot · Eiweiß, Ballaststoffe: unter 50 % orange, bis unter 80 % gelb, ab 80 % grün · Flüssigkeit: immer blau');
  // 2./3. Darstellung: vollständig, teilweise, ganz unbekannt
  const d='2024-06-15';
  const cases={
@@ -47,7 +52,7 @@ require('./browser.cjs')('Farbkonzept',async({p,go,ev,check,state})=>{
   });
   check(`${name}: kein Grau, keine Sternchen`,[r.home.some(x=>x.bar.includes('muted')||x.bar===rgb('#A9B7B0')),r.text.includes('*'),r.atext.includes('*'),r.atext.includes('nur bekannte Anteile')],[false,false,false,false]);
   if(name==='teil'){
-   check('teil: Bewertung der vorhandenen Mengen (Zucker rot, Ballaststoffe grün, Eiweiß grün)',[r.exp.sugar,r.exp.fiber,r.exp.p],[R,G,G]);
+   check('teil: Bewertung der vorhandenen Mengen (Zucker rot, Ballaststoffe grün, Eiweiß grün, kcal rot)',[r.exp.sugar,r.exp.fiber,r.exp.p,r.exp.kcal],[R,G,G,R]);
    check('teil: Warnung „Kalorien unvollständig“ bleibt',[r.text.includes('Kalorien unvollständig'),r.atext.includes('Kalorien unvollständig')],[true,true]);
   }
   if(name==='leer')check('leer: Zucker, Fett, KH, Eiweiß ganz unbekannt',['sugar','f','c','p'].map(k=>r.unk[k]),[true,true,true,true]);
@@ -73,7 +78,7 @@ require('./browser.cjs')('Farbkonzept',async({p,go,ev,check,state})=>{
    const si=3, bg=c[si].svgBg;
    check(`${scheme} · ${view_}: Zucker weiß, im hellen Modus auf dunkler Fläche`,scheme==='light'?bg!=='rgba(0, 0, 0, 0)':bg==='rgba(0, 0, 0, 0)',true);
   }
-  await p.screenshot({path:require('node:path').join(require('node:os').tmpdir(),`v69-farbkonzept-${scheme}.png`)});
+  await p.screenshot({path:require('node:path').join(require('node:os').tmpdir(),`v70-farbkonzept-${scheme}.png`)});
  }
  await p.emulateMedia({colorScheme:'light'});
  // Einstellungen: feste Regel sichtbar, Speichern lässt gespeicherte Ampelwerte unberührt
@@ -81,7 +86,7 @@ require('./browser.cjs')('Farbkonzept',async({p,go,ev,check,state})=>{
  check('Vorher gespeicherte Ampelwerte vorhanden',await ev(()=>person().profile.amp),[70,85,100,120]);
  await go('bearbeiten');
  const txt=await p.locator('#profform').innerText();
- check('Einstellungen zeigen feste Balkenregel',[txt.includes('bis 80 % grün'),await p.locator('input[name=amp0]').count()],[true,0]);
+ check('Einstellungen zeigen feste Balkenregel',[txt.includes('bis 105 % orange')&&txt.includes('bis unter 80 % gelb')&&txt.includes('keine medizinischen Grenzwerte'),await p.locator('input[name=amp0]').count()],[true,0]);
  await p.locator('#profform button.primary').click();await p.waitForTimeout(150);
  check('Speichern klappt, alte Ampelwerte bleiben unverändert',await ev(()=>person().profile.amp),[70,85,100,120]);
 }).catch(e=>{console.error(e);process.exitCode=1});
