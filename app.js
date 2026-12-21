@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 66;
+const APP_VERSION = 67;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -130,13 +130,17 @@ const HOME_ORDER = ANALYSE_ORDER; // Startseite ebenfalls klassisch
 const AMPEL = [[80, 'ok', '#6FB26A'], [90, 'warn', '#E5C04B'], [100, 'near', '#F0A35E'], [115, 'over', '#E0675A'], [Infinity, 'way', '#9E2419']];
 const AMPEL_STD = [80, 90, 100, 115];
 function ampelOf() { const p = person(), a = p && p.profile && p.profile.amp; return Array.isArray(a) && a.length === 4 ? a : AMPEL_STD; }
+/* V67: Flüssigkeit immer blau (Blau der Getränketasten/Flüssigkeitsbilanz), unabhängig von Zielerreichung und Vollständigkeit */
+const FLUID_BLUE = '#8EC5E8';
+const fillColor = (s, k, g) => k !== 'fluid' && s.missing[k] ? 'var(--muted)' : barColor(k, s[k], g[k]);
 function barColor(k, val, goal) {
+  if (k === 'fluid') return FLUID_BLUE;
   const n = nut(k), pct = goal > 0 ? val / goal * 100 : 0;
   if (n.kind === 'max') { const t = ampelOf(); return AMPEL[[0, 1, 2, 3].find(i => pct <= t[i]) ?? 4][2]; }
-  if (n.kind === 'min') return pct >= 100 ? '#6FB26A' : k === 'fluid' ? '#8EC5E8' : '#A9B7B0';
+  if (n.kind === 'min') return pct >= 100 ? '#6FB26A' : '#A9B7B0';
   return '#A9B7B0';
 }
-const textColor = c => c === '#9E2419' ? '#9E2419' : c === '#E0675A' ? '#B3362A' : c === '#F0A35E' ? '#A65208' : c === '#E5C04B' ? '#7A5C00' : c === '#6FB26A' ? '#2B6413' : '#5E6863';
+const textColor = c => c === FLUID_BLUE ? 'var(--blue-ink)' : c === '#9E2419' ? '#9E2419' : c === '#E0675A' ? '#B3362A' : c === '#F0A35E' ? '#A65208' : c === '#E5C04B' ? '#7A5C00' : c === '#6FB26A' ? '#2B6413' : '#5E6863';
 
 /* Eingebaute Portionen: Stichwort im Namen → Einheiten mit Gramm (die erste ist die Standard-Einheit) */
 const PORTIONEN = [
@@ -1065,7 +1069,7 @@ function topBar(backHref, right = '') {
   return `<div class="bar">${left}<div class="icons">${right}</div></div>`;
 }
 const foot = () => `<a class="foot" href="#/einstellungen" data-status></a>`;
-const nIcon = (k, s = 16) => svg(NI[nut(k).icon], s);
+const nIcon = (k, s = 16) => k === 'fluid' ? svg(NI.fluid, s).replace('<svg ', '<svg class="fluidic" ') : svg(NI[nut(k).icon], s); // V67: Tropfen immer blau
 const mealStyle = m => `--mbg:${FARBEN[m.c][0]};--mfg:${FARBEN[m.c][1]}`;
 /* Balken: Spur = 125 % des Solls, Strich bei 100 % */
 const SCALE = 1.25;
@@ -1088,7 +1092,7 @@ const plainText = (v, k, format) => v.missing?.[k] && !v.known?.[k] ? '–' : fo
 function homeCard(d) {
   const g = goalsOf(), s = dayVals(d), act = activeToday(who(), d);
   const rows = HOME_ORDER.map((k, i) => {
-    const v = s[k], c = s.missing[k]?'var(--muted)':barColor(k, v, g[k]), big = k === 'kcal';
+    const v = s[k], c = fillColor(s, k, g), big = k === 'kcal';
     return `<div class="hrow${big ? ' big' : ''}" role="img" aria-label="${nut(k).name} ${plainText(s,k,k==='fluid'?fmtG:r0)} von ${k === 'fluid' ? fmtG(g[k]) : r0(g[k])} ${nut(k).unit}">
       <span class="nic" style="color:${textColor(c)}">${nIcon(k)}</span>
       <span class="track${i === 0 ? ' first' : ''}${i === HOME_ORDER.length - 1 ? ' last' : ''}"><span style="width:${pctW(v, g[k])}%;background:${c}"></span><i style="left:${100 / SCALE}%"></i>${big ? `<em>${fmtK(v)} / ${fmtK(g.kcal)}</em>` : ''}</span></div>`;
@@ -1217,7 +1221,7 @@ function vAnalyse(d) {
   const g = goalsOf(), all = dayEntries(d), s = sumVals(all), act = activeToday(who(), d);
   const context=who()+'/'+d, selected=analysePick.context===context?analysePick.key:'';
   const rows = ANALYSE_ORDER.map(k => {
-    const n = nut(k), v = s[k], c = s.missing[k]?'var(--muted)':barColor(k, v, g[k]);
+    const n = nut(k), v = s[k], c = fillColor(s, k, g);
     const val = nutrientText(s,k,['fluid','salt'].includes(k)?fmtG:fmtK), gl = k === 'fluid' ? fmtG(g[k]) : fmtK(g[k]);
     return `<button type="button" class="arow analyse-toggle${selected===k?' on':''}" data-act="analysePick" data-id="${k}" aria-expanded="${selected===k}" aria-label="${n.name} ${val} von ${gl} ${n.unit}, Quellen ${selected===k?'schließen':'anzeigen'}"><span class="nic" style="color:${textColor(c)}">${nIcon(k)}</span>
       <span class="ab" style="color:${textColor(c)}">${n.sub ? '↳ ' : ''}${n.ab}</span>
@@ -2467,7 +2471,7 @@ function vReport(mon) {
     rows.push({ d, s });
   }
   const summary=coverage(rows.filter(r=>r.s).map(r=>r.s));
-  const cell = (k, v, meta) => { const c = meta.missing[k]?'transparent':barColor(k, v, g[k]); return `<td><i class="dot" style="background:${c}"></i>${nutrientText({...meta,[k]:v},k,k==='fluid'||k==='salt'?fmtG:fmtK)}</td>`; };
+  const cell = (k, v, meta) => { const c = meta.missing[k]&&k!=='fluid'?'transparent':barColor(k, v, g[k]); return `<td><i class="dot" style="background:${c}"></i>${nutrientText({...meta,[k]:v},k,k==='fluid'||k==='salt'?fmtG:fmtK)}</td>`; };
   const title = dparse(mon + '-01').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
   return `<div class="screen report"><header class="top noprint">${topBar('#/verlauf')}<div class="daynav"><a class="iconbtn" href="#/bericht/${prev}" aria-label="Monat davor">${I.back}</a><div class="daytitle"><h1>Bericht</h1><span>${esc(title)}</span></div>${mon < now ? `<a class="iconbtn" href="#/bericht/${next}" aria-label="Monat danach">${I.fwd}</a>` : '<span class="iconbtn"></span>'}</div></header>
     <main class="content">

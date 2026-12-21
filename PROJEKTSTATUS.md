@@ -1,3 +1,9 @@
+## Stand am 21.12.2026 (V67)
+
+**V67 ist produktiv** (Vorabfreigabe der Projektleitung 21.12.2026). Flüssigkeitsbalken und Tropfen wieder durchgehend blau, hell und dunkel. Nur Optik, Datenformat unverändert. Rückweg: Zweig `referenz-v66-5af5d7a` (V66). Bericht: [PRUEFBERICHT_V67.md](PRUEFBERICHT_V67.md).
+
+---
+
 ## Stand am 20.12.2026 (V66)
 
 **V66 ist produktiv** (Freigabe der Projektleitung 20.12.2026 nach iPhone-Test). Neu: „Text einfügen“ in „Neues Lebensmittel“. Datenformat unverändert. Rückweg: Zweig `referenz-v65-f014319` (V65). Bericht: [PRUEFBERICHT_V66.md](PRUEFBERICHT_V66.md), Format: [TEXTIMPORT_FORMAT.md](TEXTIMPORT_FORMAT.md).

@@ -10,7 +10,7 @@ require('./browser.cjs')('Tagesübersicht kompakt',async({p,go,ev,check,entry,st
   const box=document.createElement('div'); box.innerHTML=h; const txt=box.textContent;
   const water=box.querySelector('.hwater').textContent;
   const colors=[...box.querySelectorAll('.hrow .track > span')].map(x=>x.getAttribute('style'));
-  const expectColors=HOME_ORDER.map(k=>{const c=s.missing[k]?'var(--muted)':barColor(k,s[k],goalsOf()[k]);return `width:${pctW(s[k],goalsOf()[k])}%;background:${c}`});
+  const expectColors=HOME_ORDER.map(k=>{const c=s.missing[k]&&k!=='fluid'?'var(--muted)':barColor(k,s[k],goalsOf()[k]);return `width:${pctW(s[k],goalsOf()[k])}%;background:${c}`});
   return {txt,water,colors,expectColors,missing:{...s.missing},known:{...s.known},sugar:s.sugar,fluidRaw:s.fluid,
    analyse:vAnalyse(d).includes('Unvollständig'),star:nutrientText(s,'sugar',fmtK),
    aria:[...box.querySelectorAll('.hrow')].map(x=>x.getAttribute('aria-label'))};
@@ -19,7 +19,7 @@ require('./browser.cjs')('Tagesübersicht kompakt',async({p,go,ev,check,entry,st
  check('Keine Sternchen in der Übersicht',[r.txt.includes('*'),r.aria.some(x=>x.includes('*'))],[false,false]);
  check('Flüssigkeitsbilanz ohne Sternchen, bekannte Anteile als Zahl',r.water,'0,3 l getrunken + 0,08 l aus Essen = 0,38 / '+r.water.split(' / ')[1]);
  check('Fehlende Werte bleiben intern fehlend',[r.missing.sugar,r.known.sugar,r.missing.fluid,r.known.fluid],[true,true,true,true]);
- check('Balkenfarben wie bisher (fehlend grau)',r.colors,r.expectColors);
+ check('Balkenfarben wie bisher (fehlend grau, Flüssigkeit seit V67 immer blau)',r.colors,r.expectColors);
  check('V65: auch Analyse ohne Hinweis und Sternchen',[r.analyse,r.star],[false,'4']);
  // Ganz unbekannt: „–“, nie 0
  const u=await ev(d=>{const e={id:'u',meal:'mittag',name:'Probe leer',unit:'g',g:100,n:[50,null,null,null,null,null,null,null]};view.log.alpha={[d]:[e]};const box=document.createElement('div');box.innerHTML=homeCard(d);return [box.querySelector('.hwater').textContent.includes('+ – l aus Essen = –'),[...box.querySelectorAll('.hrow')].find(x=>x.getAttribute('aria-label').startsWith('davon Zucker')).getAttribute('aria-label').startsWith('davon Zucker – von')]},d);
