@@ -1,3 +1,9 @@
+## Stand am 21.12.2026 (V68)
+
+**V68 ist produktiv** (Vorabfreigabe der Projektleitung 21.12.2026). Teilweise fehlende Angaben färben Balken und Symbole nicht mehr grau; reguläre Farblogik, Flüssigkeit blau. Nur Optik. Rückweg: Zweig `referenz-v67-5fb1a69` (V67). Bericht: [PRUEFBERICHT_V68.md](PRUEFBERICHT_V68.md).
+
+---
+
 ## Stand am 21.12.2026 (V67)
 
 **V67 ist produktiv** (Vorabfreigabe der Projektleitung 21.12.2026). Flüssigkeitsbalken und Tropfen wieder durchgehend blau, hell und dunkel. Nur Optik, Datenformat unverändert. Rückweg: Zweig `referenz-v66-5af5d7a` (V66). Bericht: [PRUEFBERICHT_V67.md](PRUEFBERICHT_V67.md).

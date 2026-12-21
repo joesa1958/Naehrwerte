@@ -28,7 +28,7 @@ require('./browser.cjs')('Flüssigkeit blau',async({p,go,ev,check,entry})=>{
    fullPct:s2.fluid>=g.fluid,
    fullBar:homeFull.querySelector('.track > span').style.background,
    colors:[barColor('fluid',0,2),barColor('fluid',1,2),barColor('fluid',5,2),fillColor({missing:{fluid:true},fluid:1},'fluid',{fluid:2})],
-   others:[fillColor({missing:{sugar:true},sugar:1},'sugar',{sugar:50}),barColor('fiber',31,30),barColor('fiber',20,30),barColor('kcal',110,100)],
+   others:[fillColor({missing:{sugar:true},known:{},sugar:0},'sugar',{sugar:50}),barColor('fiber',31,30),barColor('fiber',20,30),barColor('kcal',110,100)],
    width:[Math.round(pctW(s.fluid,g.fluid)*1000),Math.round(parseFloat(home.querySelector('.track > span').style.width)*1000)]
   };
  },{d,a,w,blue});

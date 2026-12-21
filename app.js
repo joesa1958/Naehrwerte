@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 67;
+const APP_VERSION = 68;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -132,7 +132,9 @@ const AMPEL_STD = [80, 90, 100, 115];
 function ampelOf() { const p = person(), a = p && p.profile && p.profile.amp; return Array.isArray(a) && a.length === 4 ? a : AMPEL_STD; }
 /* V67: Flüssigkeit immer blau (Blau der Getränketasten/Flüssigkeitsbilanz), unabhängig von Zielerreichung und Vollständigkeit */
 const FLUID_BLUE = '#8EC5E8';
-const fillColor = (s, k, g) => k !== 'fluid' && s.missing[k] ? 'var(--muted)' : barColor(k, s[k], g[k]);
+/* V68: teilweise fehlende Angaben färben nicht mehr grau – reguläre Farblogik auf die bekannte Summe. Nur ganz unbekannte Werte („–“, Balken leer) bleiben neutral. */
+const unknownAll = (s, k) => !!(s.missing?.[k] && !s.known?.[k]);
+const fillColor = (s, k, g) => k !== 'fluid' && unknownAll(s, k) ? 'var(--muted)' : barColor(k, s[k], g[k]);
 function barColor(k, val, goal) {
   if (k === 'fluid') return FLUID_BLUE;
   const n = nut(k), pct = goal > 0 ? val / goal * 100 : 0;
@@ -2471,7 +2473,7 @@ function vReport(mon) {
     rows.push({ d, s });
   }
   const summary=coverage(rows.filter(r=>r.s).map(r=>r.s));
-  const cell = (k, v, meta) => { const c = meta.missing[k]&&k!=='fluid'?'transparent':barColor(k, v, g[k]); return `<td><i class="dot" style="background:${c}"></i>${nutrientText({...meta,[k]:v},k,k==='fluid'||k==='salt'?fmtG:fmtK)}</td>`; };
+  const cell = (k, v, meta) => { const c = k!=='fluid'&&unknownAll(meta,k)?'transparent':barColor(k, v, g[k]); return `<td><i class="dot" style="background:${c}"></i>${nutrientText({...meta,[k]:v},k,k==='fluid'||k==='salt'?fmtG:fmtK)}</td>`; };
   const title = dparse(mon + '-01').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
   return `<div class="screen report"><header class="top noprint">${topBar('#/verlauf')}<div class="daynav"><a class="iconbtn" href="#/bericht/${prev}" aria-label="Monat davor">${I.back}</a><div class="daytitle"><h1>Bericht</h1><span>${esc(title)}</span></div>${mon < now ? `<a class="iconbtn" href="#/bericht/${next}" aria-label="Monat danach">${I.fwd}</a>` : '<span class="iconbtn"></span>'}</div></header>
     <main class="content">
