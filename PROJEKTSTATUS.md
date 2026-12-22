@@ -1,6 +1,6 @@
 ## Stand am 22.12.2026 (V71, Entwicklung – nicht produktiv)
 
-Sammelimport aus Textdatei oder mehreren strukturierten Textblöcken für „Unsere Lebensmittel“. Vorschau und einmalige Bestätigung, unbekannte Werte und Portionen erhalten, vorhandene Einträge nicht überschreiben. Produktivstand bleibt V70. Datenformat v2 unverändert; normale Lebensmitteleinträge im atomaren Journal, zusätzliche anlegende Semantik für V71. Browser- und Geräteabnahme noch offen. [PRUEFBERICHT_V71.md](PRUEFBERICHT_V71.md), [TEXTIMPORT_FORMAT.md](TEXTIMPORT_FORMAT.md).
+Sammelimport aus Textdatei oder mehreren strukturierten Textblöcken für „Unsere Lebensmittel“. Vorschau und einmalige Bestätigung, unbekannte Werte und Portionen erhalten, vorhandene Einträge nicht überschreiben. Produktivstand bleibt V70. Datenformat v2 unverändert; normale Lebensmitteleinträge im atomaren Journal, zusätzliche anlegende Semantik für V71. Unabhängige Prüfung am 22.12.2026: Fehler behoben, 30 Testgruppen unter WebKit und Chromium bestanden; iPhone-Abnahme und Freigabe noch offen. [PRUEFBERICHT_V71.md](PRUEFBERICHT_V71.md), [TEXTIMPORT_FORMAT.md](TEXTIMPORT_FORMAT.md).
 
 ---
 
