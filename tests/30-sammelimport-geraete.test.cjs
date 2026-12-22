@@ -48,7 +48,7 @@ require('./browser.cjs')('Sammelimport Geräte',async({p,ev,check,state,go,devic
  check('Ohne Netz nach Neustart unverändert',[await B.ev(()=>store.pending.length),table(await snap(B))],[27,expected]);
 
  // 3. Gerät A speichert, Antwort geht verloren; danach Umbenennung und Favorit
- state.drop=true;await p.locator('[data-act=batchSave]').dblclick();await p.waitForURL('**/#/lebensmittel');
+ state.drop=true;await ev(()=>{const b=document.querySelector('[data-act=batchSave]');b.click();b.click()});await p.waitForURL('**/#/lebensmittel');
  await syncNow(A);check('Verlorene Antwort: beim nächsten Abgleich fertig',await syncNow(A),['ok',0,false]);
  check('216 Nährwerte, Einheiten, Marken, Portionen, Schätzkennzeichen exakt',table(state.doc),expected);
  check('Alles Übrige unverändert',rest(state.doc),before);
@@ -61,7 +61,7 @@ require('./browser.cjs')('Sammelimport Geräte',async({p,ev,check,state,go,devic
  check('Keine Dubletten, Umbenennung, Wert und Favorit bleiben',[imported(state.doc).length,state.doc.foods[ids[0]].name,state.doc.foods[ids[0]].n[0],state.doc.foods[ids[0]].fav],[27,'Umbenannt',99,true]);
  check('Beide Geräte gleich',(await syncNow(A),await snap(A)),await snap(B));
  await typed(B,text);
- check('Erneuter Import nach Umbenennung: alle vorhanden, Hinweis auf neuen Namen',[await B.p.locator('#batchPreview').innerText().then(s=>[s.includes('27 erkannt · 0 neu · 27 übersprungen'),s.includes('jetzt „Umbenannt“')]),await B.p.locator('[data-act=batchSave]').isDisabled()],[[true,true],true]);
+ check('Erneuter Import nach Umbenennung: alle vorhanden, Hinweis auf neuen Namen',[await B.p.locator('#batchPreview').innerText().then(s=>[s.includes('27 erkannt · 0 neu · 27 übersprungen'),s.includes('als „Umbenannt“')]),await B.p.locator('[data-act=batchSave]').isDisabled()],[[true,true],true]);
 
  // 5. Stand ändert sich zwischen Vorschau und Bestätigung
  const one=n=>text.split('\n\n----------------\n\n')[10].replace(/Name: .*/,'Name: '+n);
@@ -90,11 +90,63 @@ require('./browser.cjs')('Sammelimport Geräte',async({p,ev,check,state,go,devic
  check('Tagebuch und Sammelimport zusammen abgeglichen',await syncNow(C),['ok',0,false]);
  check('Eintrag und Lebensmittel in Dropbox',[state.doc.log.alpha['2024-03-04'].length,state.doc.log.alpha['2024-03-05'].length,Object.values(state.doc.foods).filter(f=>f.name.startsWith('Nach Wechsel')).length],[1,1,1]);
 
- // 8. Obergrenze: 250 Lebensmittel
+ // 8. Pflichtprüfung 1: Gerät A importiert und bucht sofort, Gerät B hat dasselbe Lebensmittel parallel angelegt.
+ //    Varianten: Angaben gleich/abweichend, Reihenfolge des Abgleichs, verlorene Antwort, Neustart.
+ const book=(x,id,day)=>x.p.goto(`https://gutessen.invalid/#/menge/${day}/mittag/${encodeURIComponent(id)}`).then(()=>x.p.locator('[data-act=addEntry]').last().click());
+ const named=(d,n)=>Object.values(d.foods).filter(f=>f.name.startsWith(n));
+ const logs=(day)=>state.doc.log.alpha[day]||[];
+ for(const [i,v] of [{same:true,first:'B'},{same:false,first:'B'},{same:true,first:'A'},{same:false,first:'A'},{same:true,first:'A',drop:true,restart:true},{same:false,first:'B',drop:true}].entries()){
+  const n='Parallel '+i,day='2024-04-0'+(i+1),t=`Variante ${i+1} (${v.same?'gleiche':'andere'} Werte, ${v.first} zuerst${v.restart?', Neustart':''}${v.drop?', Antwort verloren':''})`;
+  await syncNow(A);await syncNow(B);
+  const f=want[10],mine={id:'f-hand'+i,name:n,brand:f.brand,ean:'',unit:f.unit,n:v.same?f.n:[f.n[0]+1,...f.n.slice(1)],portions:v.same?f.portions:[],src:'eigen',corrected:true};
+  // beide ohne Abgleich bearbeiten
+  for(const x of [A,B])await x.ev(()=>{window.realSchedule=scheduleSync;scheduleSync=()=>{}});
+  await typed(A,one(n));await save(A);const idA=await ev(n=>Object.values(view.foods).find(f=>f.name.startsWith(n)).id,n);
+  await book(A,idA,day);
+  await ev(({id,i})=>{commit({t:'fav',id,on:true});const f=view.foods[id];commit({t:'combo',combo:{id:'c-par'+i,name:'Mahlzeit',items:[{food:id,name:f.name,g:50,u:'g',q:1,unit:f.unit,n:f.n}]}})},{id:idA,i});
+  await B.ev(f=>commit({t:'food',f}),mine);await book(B,mine.id,day);
+  if(v.restart)await p.reload().then(()=>p.waitForFunction(()=>typeof writer!=='undefined'&&writer&&!syncing&&store.status!=='idle'));
+  const [x,y]=v.first==='B'?[B,A]:[A,B];
+  check(t+': erstes Gerät',await syncNow(x),['ok',0,false]);
+  if(v.drop){state.drop=true;await syncNow(y);check(t+': Antwort ging verloren, Buchung liegt schon in Dropbox',[state.drop,(state.doc.log.alpha[day]||[]).length],[false,2]);}
+  check(t+': zweites Gerät ohne Sperre',await syncNow(y),['ok',0,false]);
+  await syncNow(A);await syncNow(B);
+  for(const x of [A,B])await x.ev(()=>{if(window.realSchedule)scheduleSync=window.realSchedule});
+  const es=logs(day),fs=named(state.doc,n),keepBoth=!v.same&&v.first==='A';
+  check(t+': beide Buchungen mit eigenen Werten und Schätzkennzeichen',[es.length,es.filter(e=>e.name.includes('(Schätzwert)')).length,es.map(e=>e.n[0]).sort((a,b)=>a-b)],[2,want[10].ca?1:0,[f.n[0],mine.n[0]].sort((a,b)=>a-b)]);
+  check(t+(keepBoth?': abweichende Handeingabe bleibt erhalten':': kein Duplikat'),fs.length,keepBoth?2:1);
+  check(t+': Buchungen, Favorit und Mahlzeit zeigen auf vorhandenes Lebensmittel',[es.every(e=>fs.some(f=>f.id===e.food)),fs.some(f=>f.fav),fs.some(f=>f.id===state.doc.combos.alle['c-par'+i].items[0].food)],[true,true,true]);
+  if(v.first==='B'){const {used,last,lastG,lastU,byMeal,fav,...rest}=fs[0];check(t+': Lebensmittel von Gerät B unverändert',rest,mine);}
+  check(t+': Geräte gleich',await snap(A),await snap(B));
+  delete state.doc.log.alpha[day];delete state.doc.combos.alle['c-par'+i];state.rev++;
+ }
+
+ // 9. Pflichtprüfung 2: gleiches Lebensmittel mit und ohne „(Schätzwert)“
+ await syncNow(A);const est=t=>t,exact=t=>t.replaceAll('ca. ','');
+ const prev=async t=>{await typed(A,t);const s=await p.locator('#batchPreview').innerText();const off=await p.locator('[data-act=batchSave]').isDisabled();return [s.match(/(\d+) erkannt · (\d+) neu · (\d+) übersprungen/).slice(1).map(Number),off,s]};
+ let r9=await prev(est(one('Doppelt')));check('Erstimport geschätzt',r9.slice(0,2),[[1,1,0],false]);await save(A);await syncNow(A);
+ r9=await prev(exact(one('Doppelt')));check('Ohne Zusatz erneut: vorhanden, Name wird genannt',[...r9.slice(0,2),r9[2].includes('als „Doppelt (Schätzwert)“')],[[1,0,1],true,true]);
+ r9=await prev(exact(one('Exakt')));await save(A);await syncNow(A);
+ r9=await prev(est(one('Exakt')));check('Mit Zusatz nach exaktem: vorhanden, Name wird genannt',[...r9.slice(0,2),r9[2].includes('als „Exakt“')],[[1,0,1],true,true]);
+ r9=await prev(exact(one('Paar'))+'\n\n'+est(one('Paar')));check('Beide in einer Datei: einmal, mit Hinweis',[...r9.slice(0,2),r9[2].includes('mit und ohne Schätzkennzeichnung')],[[2,1,1],false,true]);await save(A);await syncNow(A);
+ check('Schätzkennzeichnung bleibt erhalten',[named(state.doc,'Doppelt').map(f=>f.name),named(state.doc,'Paar').map(f=>f.name),named(state.doc,'Exakt').map(f=>f.name)],[['Doppelt (Schätzwert)'],['Paar (Schätzwert)'],['Exakt']]);
+ r9=await prev(exact(one('Streit'))+'\n\n'+est(one('Streit')).replace(/Energie: .*/,'Energie: ca. 90 kcal'));check('Beide in einer Datei mit anderen Werten: Import gesperrt',r9[1],true);
+
+ // 10. Abgleich zeichnet die Seite neu, während die Dateiauswahl offen ist (auf dem iPhone üblich): Datei darf nicht verloren gehen
+ await open(A);await p.locator('#batchText').fill('');
+ for(const again of [false,true]){
+  const [chooser]=await Promise.all([p.waitForEvent('filechooser'),p.locator('#batchFile').click()]);
+  await ev(()=>{document.activeElement.blur();render();render()});
+  await chooser.setFiles({name:'wahl.txt',mimeType:'text/plain',buffer:Buffer.from(one('Dateiwahl'))});await p.waitForTimeout(400);
+  check('Dateiauswahl übersteht Neuzeichnen'+(again?', dieselbe Datei erneut':''),await p.locator('#batchPreview').innerText().then(s=>s.includes('1 erkannt · 1 neu')));
+  await p.locator('#batchText').fill('');
+ }
+
+ // 11. Obergrenze: 250 Lebensmittel
  await syncNow(A);const n0=Object.keys(state.doc.foods).length;
  await open(A);
  await p.locator('#batchFile').setInputFiles({name:'250.txt',mimeType:'text/plain',buffer:Buffer.from(Array.from({length:250},(_,i)=>one('Menge '+i)).join('\n'))});
- await p.waitForFunction(()=>document.querySelector('#batchPreview')?.textContent.includes('250 erkannt · 250 neu'));await save(A);
+ await p.getByText('250 erkannt · 250 neu').waitFor();await save(A);
  check('250 Lebensmittel abgeglichen',[await syncNow(A),Object.keys(state.doc.foods).length-n0],[['ok',0,false],250]);
  const end=JSON.parse(JSON.stringify(state.doc));delete end.log.alpha['2024-03-04'];delete end.log.alpha['2024-03-05'];
  check('Bestandsdaten am Ende unverändert (Tagebücher, Profile, Mahlzeiten, Gewicht)',rest(end),before);

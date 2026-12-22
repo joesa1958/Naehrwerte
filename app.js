@@ -418,8 +418,7 @@ function applyOp(doc, op) {
     case 'food': {
       // V71: Sammelimport ist ausschließlich anlegend; Wiederholungen und gleichzeitige
       // Anlage auf einem anderen Gerät dürfen vorhandene Datensätze nicht überschreiben.
-      if(op.insertOnly && (Object.hasOwn(doc.foods,op.f.id) ||
-        Object.values(doc.foods).some(f=>TextImport.batchKey(f)===TextImport.batchKey(op.f)))) break;
+      if(op.insertOnly && TextImport.batchFind(doc.foods,op.f)) break;
       const old = doc.foods[op.f.id] || {};
       doc.foods[op.f.id] = { ...old, ...clone(op.f) };
       ['used', 'last', 'lastG', 'lastU', 'byMeal', 'fav'].forEach(k => { if (old[k] != null) doc.foods[op.f.id][k] = old[k]; });
@@ -674,6 +673,37 @@ async function dbxUpload(doc, rev) {
 let syncTimer = null, syncing = null, syncAgain = false;
 const typing = () => !!document.querySelector('input:focus,textarea:focus,select:focus');
 function scheduleSync() { if (!connected()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(), 900); }
+/* V71: Hat ein anderes Gerät dasselbe Lebensmittel parallel angelegt, gilt dessen Datensatz. Noch offene
+   Buchungen, Mahlzeiten, Zuordnungen und Favoriten zum eigenen Import zeigen danach auf ihn. Name und
+   Nährwerte der Buchung selbst (einschließlich „(Schätzwert)“) bleiben, wie sie eingetragen wurden. */
+function adoptFoods(base,remote,ops){
+  const to=new Map(),gone=new Set();
+  for(const op of ops)if(op.t==='food'&&op.insertOnly){
+    const f=TextImport.batchFind(remote.foods,op.f);
+    if(f&&f.id!==op.f.id)to.set(op.f.id,f.id);
+  }
+  // Umgekehrte Reihenfolge: hier von Hand neu angelegt, inzwischen auf dem anderen Gerät importiert. Nur bei
+  // gleichen Angaben zusammenführen; abweichende Handeingaben bleiben als eigenes Lebensmittel erhalten.
+  const own=new Map();
+  for(const op of ops)if(op.t==='food'&&!op.insertOnly&&!base.foods[op.f.id]&&!remote.foods[op.f.id])own.set(op.f.id,op.f);
+  for(const [id,f] of own){
+    if(to.has(id)||ops.some(o=>o.t==='delFood'&&o.id===id||o.t==='food'&&o.insertOnly&&o.f.id===id))continue;
+    const x=Object.values(remote.foods).find(x=>x.id.startsWith('f-batch-')&&!base.foods[x.id]&&!x.hidden&&TextImport.batchKey(x)===TextImport.batchKey(f));
+    const has=p=>(x.portions||[]).some(q=>q.n===p.n&&q.g===p.g);
+    if(x&&x.unit===f.unit&&JSON.stringify(x.n)===JSON.stringify(f.n)&&(f.portions||[]).every(has)&&(!f.ean||f.ean===x.ean)){to.set(id,x.id);gone.add(id);}
+  }
+  if(!to.size)return ops;
+  const swap=x=>x&&to.has(x.food)?{...x,food:to.get(x.food)}:x;
+  return ops.filter(op=>!(op.t==='food'&&gone.has(op.f.id))).map(op=>{
+    if(op.t==='add'&&to.has(op.e.food)){const {copy,...rest}=op;return {...rest,e:swap(op.e)};}
+    if(op.t==='addCombo')return {...op,es:op.es.map(swap)};
+    if(op.t==='set'&&to.has(op.patch.food))return {...op,patch:swap(op.patch)};
+    if(op.t==='combo'&&op.combo.items)return {...op,combo:{...op.combo,items:op.combo.items.map(swap)}};
+    if(op.t==='ingMap')return swap(op);
+    if(op.t==='fav'&&to.has(op.id)){const {copy,...rest}=op;return {...rest,id:to.get(op.id),adopted:true};}
+    return op;
+  });
+}
 /* Bedingter Abgleich. Beide Kopien werden in derselben Reihenfolge fortgeschrieben. */
 function reconcile(base,remote,ops){
   const before=clone(base),after=clone(remote);
@@ -722,6 +752,8 @@ function reconcile(base,remote,ops){
       // Ein bereits vorhandenes gleichnamiges Lebensmittel hat Vorrang, auch wenn
       // das andere Gerät einen abweichenden Stand gespeichert oder es umbenannt hat. Nie überschreiben.
       applyOp(after,op);
+    }else if(t==='fav' && op.adopted){
+      check(!!after.foods[id]);applyOp(after,op);
     }else{
       check(t!=='restore' && equal(target(before,op),target(after,op)));
       applyOp(after,op);
@@ -777,11 +809,12 @@ async function sync(manual){
             store.base=latest;store.rev=remote.rev;store.pending.splice(0,ops.length);
           }else{
             try{
-              const merged=reconcile(store.base,latest,store.pending);
+              const pending=adoptFoods(store.base,latest,store.pending);
+              const merged=reconcile(store.base,latest,pending);
               // Wiederholte Buchungen dürfen weder Nutzungszähler noch Inhalte verdoppeln.
-              const replay=clone(latest);store.pending.forEach(o=>applyOp(replay,o));
+              const replay=clone(latest);pending.forEach(o=>applyOp(replay,o));
               if(JSON.stringify(merged)!==JSON.stringify(replay))throw Error('Konflikt bei Wiederholung.');
-              store.base=latest;store.rev=remote.rev;
+              store.base=latest;store.rev=remote.rev;store.pending=pending;
             }catch(err){store.blocked=true;throw err;}
           }
         }else{
@@ -1963,7 +1996,10 @@ function render() {
     : r.v === 'estimate' ? vEstimate(r.d, r.ml) : r.v === 'foto' ? vFoto(r.d, r.ml) : r.v === 'report' ? vReport(r.mon) : r.v === 'protocol' ? vProtocol(r.von, r.bis) : r.v === 'shortcuts' ? vShortcuts() : r.v === 'zutat' ? vZutat(r.d, r.ml)
     : r.v === 'history' ? vHistory(r.d) : r.v === 'analyse' ? vAnalyse(r.d) : r.v === 'edit' ? vEdit() : r.v === 'settings' ? vSettings() : vDay(r.d);
   const keep = key === lastRouteKey ? saveFields() : null, osw = key === lastRouteKey && document.querySelector('.swipe.open'), openSw = osw ? osw.dataset.id : '';
+  // V71: Dateifeld behalten. Sonst ginge die Auswahl verloren, wenn währenddessen abgeglichen und neu gezeichnet wird.
+  const picker = key === lastRouteKey && $('#batchFile');
   $('#app').innerHTML = html;
+  if (picker && $('#batchFile')) { picker.disabled = $('#batchFile').disabled; $('#batchFile').replaceWith(picker); }
   renderStatus(); initWheels();
   document.querySelectorAll('#app input:not([autocomplete]), #app textarea:not([autocomplete]), #app form:not([autocomplete])').forEach(el => el.setAttribute('autocomplete', 'off'));
   if (keep) restoreFields(keep);
@@ -3045,6 +3081,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   if(e.target.id==='batchFile'){
     const f=e.target.files?.[0], d=batchState(); if(!f)return;
+    e.target.value=''; // dieselbe Datei darf erneut gewählt werden
     d.preview=null; d.error=''; d.reading=true; render();
     const active=()=>route().v==='batchImport' && batchDraft===d && d.session===session && d.owner===store.owner;
     (async()=>{

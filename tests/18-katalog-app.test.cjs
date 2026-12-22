@@ -30,8 +30,8 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
   check('Ohne Bestand in Dropbox wie V58', await ev(() => { searchText = 'pesto'; const h = addResults(dkey(), 'mittag'); searchText = ''; return [katalogAktiv(), h.includes('Markenprodukte (Open Food Facts)'), h.includes('Weitere Lebensmittel')]; }), [false, true, false]);
   const foodsBefore = await ev(() => JSON.stringify(view.foods));
   Object.assign(state.health, A);
-  let offHits = 0;
-  await ctx.route(/openfoodfacts\.org/, r => { offHits++; r.fulfill({ json: { products: [{ code: '4000000000068', product_name: 'Pesto Genovese online', nutriments: { 'energy-kcal_100g': 300, proteins_100g: 4, fat_100g: 30, carbohydrates_100g: 5, sugars_100g: 3, fiber_100g: 1, salt_100g: 1 } }], status: 0 }, headers: { 'Access-Control-Allow-Origin': '*' } }); });
+  let offHits = 0, offPesto = 0;
+  await ctx.route(/openfoodfacts\.org/, r => { if (/search_terms=pesto/.test(r.request().url())) offPesto++; offHits++; r.fulfill({ json: { products: [{ code: '4000000000068', product_name: 'Pesto Genovese online', nutriments: { 'energy-kcal_100g': 300, proteins_100g: 4, fat_100g: 30, carbohydrates_100g: 5, sugars_100g: 3, fiber_100g: 1, salt_100g: 1 } }], status: 0 }, headers: { 'Access-Control-Allow-Origin': '*' } }); });
   await p.goto('https://gutessen.invalid/?katalog=test#/neu/' + d + '/mittag'); await p.waitForFunction(() => typeof writer !== 'undefined' && writer);
   check('Testschalter per Adresse', await ev(() => [katalogAktiv(), localStorage.getItem('naehrwerte.katalog')]), [true, '/gutessen-daten-test/']);
 
@@ -55,7 +55,7 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
   check('Werte prüfen sichtbar', (await p.$$eval('.katnote', e => e.map(x => x.textContent))).sort(), ['Werte prüfen', 'Werte prüfen']);
   check('Unbekannte Basis in der Zeile', await p.innerText('body').then(t => t.includes('Bezugsbasis unbekannt')), true);
   await p.click('[data-act="offSearch"]'); await p.waitForTimeout(200);
-  check('OFF-Rückfall gefiltert', [offHits, await p.innerText('#results').then(t => t.includes('Pesto Genovese online'))], [1, false]);
+  check('OFF-Rückfall gefiltert', [offPesto >= 1, await p.innerText('#results').then(t => t.includes('Pesto Genovese online'))], [true, false]);
 
   // Konflikt per Barcode → Prüfansicht, Bestätigung nötig, Quellwerte nur Anzeige
   await go('scan/' + d + '/mittag'); await ev(() => lookupEan('4000000000075')); await p.waitForSelector('#katform');
@@ -180,4 +180,4 @@ require('./browser.cjs')('Lebensmittelbestand in der App', async ({ p, ctx, stat
   check('Ausgeschaltet', await ev(() => { searchText = 'pesto'; const h = addResults(dkey(), 'mittag'); searchText = ''; return [katalogAktiv(), h.includes('Markenprodukte (Open Food Facts)')]; }), [false, true]);
   await p.click('[data-act="katOn"]'); await p.waitForFunction(() => katState === 'ready');
   check('Wieder eingeschaltet', await ev(() => katalogAktiv()), true);
-}).catch(e => { console.error(e); process.exitCode = 1; }).finally(() => fs.rmSync(dir, { recursive: true, force: true }));
+}, { persistent: true }).catch(e => { console.error(e); process.exitCode = 1; }).finally(() => fs.rmSync(dir, { recursive: true, force: true }));

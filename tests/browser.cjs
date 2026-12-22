@@ -3,8 +3,10 @@ const assert=require('node:assert/strict');
 const sample=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'data/naehrwerte.beispiel.json')));
 const entry=(id='test',kcal=100)=>({id,meal:'mittag',name:'Probe',unit:'g',g:100,n:[kcal,2,4,10,5,1,.04,70]});
 const add=(id='test',p='alpha',day='2024-01-02')=>({t:'add',day,p,e:entry(id)});
-module.exports=async function run(title,test,initial={}){
- const b=await require('./engine.cjs')(),ctx=await b.newContext({locale:'de-DE',timezoneId:'Europe/Berlin',viewport:{width:390,height:844}});
+module.exports=async function run(title,test,{persistent=false,...initial}={}){
+ // persistent: Profil auf der Platte wie bei der installierten App. WebKit verwirft im privaten Fenster den Cache-Speicher beim Neuladen.
+ const look={locale:'de-DE',timezoneId:'Europe/Berlin',viewport:{width:390,height:844}},profile=persistent&&fs.mkdtempSync(path.join(require('node:os').tmpdir(),'gutessen-profil-'));
+ const b=profile?null:await require('./engine.cjs')(),ctx=profile?await require('./engine.cjs').persistent(profile,look):await b.newContext(look);
  let count=0;
  try{
  const errors=[],state={doc:sample(),rev:1,puts:[],health:{},...initial};
@@ -48,7 +50,7 @@ module.exports=async function run(title,test,initial={}){
  await ctx.route('**/*',handler);await ctx.addInitScript(init,seed);
  // Zweites Gerät: eigener Speicher, gleiche simulierte Dropbox. files ersetzt einzelne App-Dateien (z. B. ältere Version).
  const device=async({files={},...own}={})=>{
-  const c=await b.newContext({locale:'de-DE',timezoneId:'Europe/Berlin',viewport:{width:390,height:844}}),net={offline:false};
+  const c=await b.newContext(look),net={offline:false};
   await c.route('**/*',r=>{const f=new URL(r.request().url()).pathname.slice(1);
    return net.offline&&!r.request().url().startsWith(url)?r.abort():files[f]?r.fulfill({contentType:'text/javascript',body:files[f]}):handler(r);});
   await c.addInitScript(init,{...seed,...own});
@@ -56,7 +58,8 @@ module.exports=async function run(title,test,initial={}){
   await q.goto(url);await q.waitForFunction(()=>typeof writer!=='undefined'&&writer&&!syncing&&store.status==='ok');
   return {p:q,net,ev:(fn,v)=>q.evaluate(fn,v)};
  };
- const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(5000);
+ // WebKit meldet eine absichtlich unterbrochene Verbindung zusätzlich als Seitenfehler; die App selbst fängt sie ab.
+ const p=await ctx.newPage();p.on('pageerror',e=>{if(!/due to access control checks\.$/.test(e.message))errors.push(e.message)});p.setDefaultTimeout(5000);
  const ev=(fn,v)=>p.evaluate(fn,v);
  const go=async h=>{await p.goto(url+'#/'+h);await p.waitForTimeout(70)};
  const ready=()=>p.waitForFunction(()=>typeof writer!=='undefined'&&writer&&!syncing&&['ok','err','offline'].includes(store.status));
@@ -65,5 +68,5 @@ module.exports=async function run(title,test,initial={}){
  await test({p,ctx,device,state,check,go,ev,ready,entry,add,sample,url});
  check('Keine Skriptfehler',errors,[]);
  console.log(title,count,'bestanden');
- }finally{await b.close()}
+ }finally{await (b||ctx).close();if(profile)fs.rmSync(profile,{recursive:true,force:true})}
 };

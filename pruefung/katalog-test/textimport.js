@@ -345,7 +345,16 @@
   }
 
   // V71: bewusst nur das eindeutig strukturierte Format für den Sammelimport.
-  const batchKey = f => JSON.stringify([f.name, f.brand || ''].map(x => String(x).normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('de-DE')));
+  // „Suppe“ und „Suppe (Schätzwert)“ sind dasselbe Lebensmittel: Der Zusatz zählt beim Vergleich nicht mit.
+  const ESTIMATE = /(?:\s*[([]\s*(?:ca\.?|geschätzt(?:e werte|er wert)?|schätzwerte?|schätzung)\s*[)\]]|\s*[,–-]\s*(?:geschätzt|schätzwerte?))$/;
+  const plain = x => String(x).normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('de-DE');
+  const batchKey = f => { const n = plain(f.name); return JSON.stringify([n.replace(ESTIMATE,'') || n, plain(f.brand || '')]); };
+  // Vorhandenes Lebensmittel zu einem Import: gleiche Kennung (auch nach Umbenennung), sonst gleicher Name; sichtbare zuerst.
+  function batchFind(foods, f) {
+    if (Object.hasOwn(foods,f.id)) return foods[f.id];
+    const key=batchKey(f), all=Object.values(foods).filter(x=>x && typeof x.name==='string' && batchKey(x)===key);
+    return all.find(x=>!x.hidden) || all[0] || null;
+  }
   const batchId = key => 'f-batch-' + Array.from(new TextEncoder().encode(key), b=>b.toString(16).padStart(2,'0')).join('');
   function parseBatch(text, foods = {}) {
     const out = { rows: [], errors: [], additions: [], skipped: 0 };
@@ -416,18 +425,23 @@
       const f={name,brand:r.brand||'',ean:'',unit:r.unit,n:r.n.slice(),portions:r.portions.map(p=>({n:p.n,g:p.g})),src:'eigen',corrected:true};
       const key=batchKey(f); f.id=batchId(key); row.name=name; row.food=f;
       const prior=seen.get(key);
-      if (prior && JSON.stringify(prior)!==JSON.stringify(f)) { row.errors.push('Doppelter Name mit abweichenden Angaben – bitte korrigieren.'); continue; }
+      const facts=x=>JSON.stringify([x.unit,x.n,x.portions]), same=(a,b)=>plain(a.name)===plain(b.name);
+      if (prior && facts(prior)!==facts(f)) { row.errors.push('Doppelter Name mit abweichenden Angaben – bitte korrigieren.'); continue; }
       // Gleiche Kennung = früher importiert und seitdem umbenannt: ebenfalls vorhanden, nie erneut anlegen.
       const old=existing.get(key) || (Object.hasOwn(foods,f.id) ? foods[f.id] : null);
       row.status=prior || old ? 'skip' : 'new';
-      if (old) row.info=[batchKey(old)!==key?'jetzt „'+old.name+'“':'',old.hidden?'ausgeblendet':''].filter(Boolean).join(', ');
-      seen.set(key,f);
+      if (old) row.info=[!same(old,f)?'als „'+old.name+'“':'',old.hidden?'ausgeblendet':''].filter(Boolean).join(', ');
+      else if (prior && !same(prior,f)) {
+        row.info='gleiches Lebensmittel mit und ohne Schätzkennzeichnung, Kennzeichnung bleibt';
+        if (approx || ESTIMATE.test(plain(f.name))) { prior.name=f.name; out.rows.find(r=>r.food===prior).name=f.name; }
+      }
+      if (!prior) seen.set(key,f);
       if (row.status==='new') out.additions.push(f); else out.skipped++;
     }
     out.errors.push(...out.rows.filter(r=>r.errors.length).map(r=>'Block '+r.index+' („'+r.name+'“): '+r.errors.join(' ')));
     return out;
   }
 
-  const api = { parse, parseBatch, batchKey, KEYS, LABEL };
+  const api = { parse, parseBatch, batchKey, batchFind, KEYS, LABEL };
   if (typeof module !== 'undefined') module.exports = api; else root.TextImport = api;
 })(typeof self !== 'undefined' ? self : this);

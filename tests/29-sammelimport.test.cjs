@@ -64,7 +64,7 @@ assert.deepEqual(reconcile(base,hidden,ops).foods[remoteFood.id],hidden.foods[re
 // Importiertes Lebensmittel inzwischen umbenannt: kein Konflikt, Name bleibt, nichts doppelt.
 const renamed=clone(base);renamed.foods[ops[0].f.id]={...ops[0].f,name:'Umbenannt'};
 const kept=reconcile(base,renamed,ops);assert.equal(kept.foods[ops[0].f.id].name,'Umbenannt');assert.equal(Object.keys(kept.foods).length,Object.keys(base.foods).length+27);
-const again=T.parseBatch(bulk,renamed.foods);assert.deepEqual([again.errors.length,again.additions.length,again.skipped,again.rows[0].info],[0,26,1,'jetzt „Umbenannt“']);
+const again=T.parseBatch(bulk,renamed.foods);assert.deepEqual([again.errors.length,again.additions.length,again.skipped,again.rows[0].info],[0,26,1,'als „Umbenannt“']);
 assert.equal(T.parseBatch(item(),{x:{...result.additions[0],name:'Testgericht (Schätzwert)',hidden:true}}).rows[0].info,'ausgeblendet');
 // Mehrdeutige Tausenderpunkte und unlesbare Umlaute nie still übernehmen; Zeichen aus der Zwischenablage vertragen.
 for(const bad of [item().replace('355 g','1.200 g'),item().replace('ca. 100 kcal','1.200 kcal'),item('K\uFFFDse')])assert.ok(checkBatch(bad).errors.length,bad);
