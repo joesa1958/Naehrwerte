@@ -1,3 +1,4 @@
 const {webkit,chromium}=require('playwright');
-module.exports=()=>process.env.BROWSER==='chromium'?
- chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--disable-gpu']}):webkit.launch();
+const useChromium=process.env.BROWSER==='chromium',options=useChromium?{executablePath:process.env.CHROMIUM_PATH||undefined,args:['--disable-gpu']}:{};
+module.exports=()=>(useChromium?chromium:webkit).launch(options);
+module.exports.persistent=(dir,context)=>(useChromium?chromium:webkit).launchPersistentContext(dir,{...options,...context});

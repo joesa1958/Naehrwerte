@@ -3,13 +3,15 @@ const assert=require('node:assert/strict');
 const sample=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'data/naehrwerte.beispiel.json')));
 const entry=(id='test',kcal=100)=>({id,meal:'mittag',name:'Probe',unit:'g',g:100,n:[kcal,2,4,10,5,1,.04,70]});
 const add=(id='test',p='alpha',day='2024-01-02')=>({t:'add',day,p,e:entry(id)});
-module.exports=async function run(title,test,initial={}){
- const b=await require('./engine.cjs')(),ctx=await b.newContext({locale:'de-DE',timezoneId:'Europe/Berlin',viewport:{width:390,height:844}});
+module.exports=async function run(title,test,{persistent=false,...initial}={}){
+ // persistent: Profil auf der Platte wie bei der installierten App. WebKit verwirft im privaten Fenster den Cache-Speicher beim Neuladen.
+ const look={locale:'de-DE',timezoneId:'Europe/Berlin',viewport:{width:390,height:844}},profile=persistent&&fs.mkdtempSync(path.join(require('node:os').tmpdir(),'gutessen-profil-'));
+ const b=profile?null:await require('./engine.cjs')(),ctx=profile?await require('./engine.cjs').persistent(profile,look):await b.newContext(look);
  let count=0;
  try{
  const errors=[],state={doc:sample(),rev:1,puts:[],health:{},...initial};
  const url='https://gutessen.invalid/';
- await ctx.route('**/*',async r=>{
+ const handler=async r=>{
   const request=r.request(),u=new URL(request.url()),a=JSON.parse(request.headers()['dropbox-api-arg']||'{}');
   const cors={'Access-Control-Allow-Origin':url.slice(0,-1),'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization,content-type,dropbox-api-arg'};
   if(request.method()==='OPTIONS')return r.fulfill({status:204,headers:cors});
@@ -36,22 +38,35 @@ module.exports=async function run(title,test,initial={}){
     if(state.drop){state.drop=false;return r.abort();}
   }
   return reply({rev:'r'+state.rev});
- });
- await ctx.addInitScript(seed=>{
+ };
+ const init=seed=>{
    if(!localStorage.getItem('seed')){
     localStorage.setItem('seed','1');
     for(const [k,v] of Object.entries(seed))localStorage.setItem('naehrwerte.'+k,JSON.stringify(v));
    }
    const real=window.fetch;window.fetch=async(u,o)=>{if(o?.body instanceof Blob)o.body=await o.body.text();return real(u,o)};
- },{refresh:'mock',who:'alpha',...initial.seed});
- const p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(5000);
+ };
+ const seed={refresh:'mock',who:'alpha',...initial.seed};
+ await ctx.route('**/*',handler);await ctx.addInitScript(init,seed);
+ // Zweites Gerät: eigener Speicher, gleiche simulierte Dropbox. files ersetzt einzelne App-Dateien (z. B. ältere Version).
+ const device=async({files={},...own}={})=>{
+  const c=await b.newContext(look),net={offline:false};
+  await c.route('**/*',r=>{const f=new URL(r.request().url()).pathname.slice(1);
+   return net.offline&&!r.request().url().startsWith(url)?r.abort():files[f]?r.fulfill({contentType:'text/javascript',body:files[f]}):handler(r);});
+  await c.addInitScript(init,{...seed,...own});
+  const q=await c.newPage();q.on('pageerror',e=>errors.push(e.message));q.setDefaultTimeout(5000);
+  await q.goto(url);await q.waitForFunction(()=>typeof writer!=='undefined'&&writer&&!syncing&&store.status==='ok');
+  return {p:q,net,ev:(fn,v)=>q.evaluate(fn,v)};
+ };
+ // WebKit meldet eine absichtlich unterbrochene Verbindung zusätzlich als Seitenfehler; die App selbst fängt sie ab.
+ const p=await ctx.newPage();p.on('pageerror',e=>{if(!/due to access control checks\.$/.test(e.message))errors.push(e.message)});p.setDefaultTimeout(5000);
  const ev=(fn,v)=>p.evaluate(fn,v);
  const go=async h=>{await p.goto(url+'#/'+h);await p.waitForTimeout(70)};
  const ready=()=>p.waitForFunction(()=>typeof writer!=='undefined'&&writer&&!syncing&&['ok','err','offline'].includes(store.status));
  const check=(name,v,expected=true)=>{assert.deepStrictEqual(v,expected,name+' · '+JSON.stringify(v));count++;console.log('OK',name)};
  await p.goto(url);await ready().catch(async e=>{console.log(errors,(await p.innerText('body')).slice(0,200),await ev(()=>[store.status,store.error]));throw e});
- await test({p,ctx,state,check,go,ev,ready,entry,add,sample,url});
+ await test({p,ctx,device,state,check,go,ev,ready,entry,add,sample,url});
  check('Keine Skriptfehler',errors,[]);
  console.log(title,count,'bestanden');
- }finally{await b.close()}
+ }finally{await (b||ctx).close();if(profile)fs.rmSync(profile,{recursive:true,force:true})}
 };

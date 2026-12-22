@@ -35,10 +35,10 @@ require('./browser.cjs')('Farbkonzept',async({p,go,ev,check,state})=>{
   const r=await ev(({d,es})=>{
    view.log.alpha={[d]:es};const g=goalsOf(),s=dayVals(d),box=document.createElement('div');
    box.innerHTML=homeCard(d);
-   const home=[...box.querySelectorAll('.hrow')].map(x=>({svg:x.querySelector('.nic svg').getAttribute('class'),nic:x.querySelector('.nic').getAttribute('style'),bar:x.querySelector('.track > span').style.background,w:x.querySelector('.track > span').style.width,label:x.getAttribute('aria-label')}));
+   const home=[...box.querySelectorAll('.hrow')].map(x=>({svg:x.querySelector('.nic svg').getAttribute('class'),nic:x.querySelector('.nic').getAttribute('style'),bar:x.querySelector('.track > span').style.backgroundColor,w:x.querySelector('.track > span').style.width,label:x.getAttribute('aria-label')}));
    const text=box.textContent;
    box.innerHTML=vAnalyse(d);
-   const ana=[...box.querySelectorAll('.arow')].map(x=>({k:x.dataset.id,svg:x.querySelector('.nic svg').getAttribute('class'),ab:x.querySelector('.ab').getAttribute('class'),abStyle:x.querySelector('.ab').getAttribute('style'),bar:x.querySelector('.track > span').style.background,w:x.querySelector('.track > span').style.width,val:x.querySelector('.aval b').textContent}));
+   const ana=[...box.querySelectorAll('.arow')].map(x=>({k:x.dataset.id,svg:x.querySelector('.nic svg').getAttribute('class'),ab:x.querySelector('.ab').getAttribute('class'),abStyle:x.querySelector('.ab').getAttribute('style'),bar:x.querySelector('.track > span').style.backgroundColor,w:x.querySelector('.track > span').style.width,val:x.querySelector('.aval b').textContent}));
    const atext=box.textContent;
    return {home,ana,text,atext,order:HOME_ORDER,unk:Object.fromEntries(HOME_ORDER.map(k=>[k,unknownAll(s,k)])),
     exp:Object.fromEntries(HOME_ORDER.map(k=>[k,barColor(k,s[k],g[k])])),w:Object.fromEntries(HOME_ORDER.map(k=>{const x=document.createElement('span');x.style.width=pctW(s[k],g[k])+'%';return [k,x.style.width]}))};
@@ -59,7 +59,7 @@ require('./browser.cjs')('Farbkonzept',async({p,go,ev,check,state})=>{
  }
  // Monatsbericht: Bewertungsfarbe im Punkt
  const m=await ev(d=>{view.log.alpha={[d]:[{id:'v',meal:'mittag',name:'Probe',unit:'g',g:100,n:[1000,50,30,100,60,15,2,200]}]};const box=document.createElement('div');box.innerHTML=vReport(d.slice(0,7));
-  const row=[...box.querySelectorAll('tr')].find(t=>t.querySelectorAll('.dot').length);return {dots:[...row.querySelectorAll('.dot')].map(x=>x.style.background),sugar:barColor('sugar',dayVals(d).sugar,goalsOf().sugar)}},d);
+  const row=[...box.querySelectorAll('tr')].find(t=>t.querySelectorAll('.dot').length);return {dots:[...row.querySelectorAll('.dot')].map(x=>x.style.backgroundColor),sugar:barColor('sugar',dayVals(d).sugar,goalsOf().sugar)}},d);
  check('Monatsbericht: Zuckerpunkt in Bewertungsfarbe',m.dots[3],rgb(m.sugar));
  check('Monatsbericht: Flüssigkeitspunkt blau',m.dots[7],rgb(B));
  // Tatsächliche Darstellung hell und dunkel: alle acht Zeilen

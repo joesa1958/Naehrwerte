@@ -344,6 +344,104 @@
     return res;
   }
 
-  const api = { parse, KEYS, LABEL };
+  // V71: bewusst nur das eindeutig strukturierte Format für den Sammelimport.
+  // „Suppe“ und „Suppe (Schätzwert)“ sind dasselbe Lebensmittel: Der Zusatz zählt beim Vergleich nicht mit.
+  const ESTIMATE = /(?:\s*[([]\s*(?:ca\.?|geschätzt(?:e werte|er wert)?|schätzwerte?|schätzung)\s*[)\]]|\s*[,–-]\s*(?:geschätzt|schätzwerte?))$/;
+  const plain = x => String(x).normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('de-DE');
+  const batchKey = f => { const n = plain(f.name); return JSON.stringify([n.replace(ESTIMATE,'') || n, plain(f.brand || '')]); };
+  // Vorhandenes Lebensmittel zu einem Import: gleiche Kennung (auch nach Umbenennung), sonst gleicher Name; sichtbare zuerst.
+  function batchFind(foods, f) {
+    if (Object.hasOwn(foods,f.id)) return foods[f.id];
+    const key=batchKey(f), all=Object.values(foods).filter(x=>x && typeof x.name==='string' && batchKey(x)===key);
+    return all.find(x=>!x.hidden) || all[0] || null;
+  }
+  const batchId = key => 'f-batch-' + Array.from(new TextEncoder().encode(key), b=>b.toString(16).padStart(2,'0')).join('');
+  function parseBatch(text, foods = {}) {
+    const out = { rows: [], errors: [], additions: [], skipped: 0 };
+    if (typeof text !== 'string' || text.length > 1000000) { out.errors.push('Textdatei zu groß (maximal 1 Million Zeichen).'); return out; }
+    // Beim Kopieren und Übertragen entstehen geschützte Leerzeichen, unsichtbare Zeichen und zerlegte Umlaute.
+    text = text.replace(/[\u200B\uFEFF]/g,'').replace(/[\u00A0\u202F]/g,' ').normalize('NFC');
+    if (text.includes('\uFFFD')) { out.errors.push('Umlaute oder Sonderzeichen sind nicht lesbar. Bitte die Datei als Text im Format UTF-8 speichern.'); return out; }
+    const blocks = text.split(/^\s*GutEssen-Import 1[ \t]*$/mi);
+    if (blocks.length < 2) { out.errors.push('Jeder Block benötigt die Kopfzeile „GutEssen-Import 1“.'); return out; }
+    if (/^\s*(?:Name|Marke|Bezug|Energie|Fett|Kohlenhydrate|Eiweiß|Salz|Wasser|Portion|Ballaststoffe|davon Zucker):/mi.test(blocks[0])) { out.errors.push('Ein Lebensmittel vor der ersten Kopfzeile – fehlende Kopfzeile ergänzen.'); return out; }
+    if (blocks.length > 251) { out.errors.push('Maximal 250 Lebensmittel auf einmal.'); return out; }
+    const existing = new Map();
+    for (const f of Object.values(foods)) if (f && typeof f.name==='string') { const k=batchKey(f); if (!existing.has(k) || existing.get(k).hidden) existing.set(k,f); }
+    const seen = new Map(), labels = { energie:'kcal', eiweiß:'p', fett:'f', kohlenhydrate:'c', 'davon zucker':'sugar', ballaststoffe:'fiber', salz:'salt', wasser:'water' };
+    const number = '(?:\\d+(?:[.,]\\d+)?|[.,]\\d+)';
+    const valueRE = new RegExp('^(?:ca\\.\\s*)?'+number+'\\s*(kcal|g|mg)$','i');
+    const thousands = /(?:^|\s)[1-9]\d{0,2}\.\d{3}\s*(?:kcal|g|ml)$/i; // „1.200 g“: 1200 oder 1,2?
+    const portionRE = new RegExp('^(.+?)\\s*=\\s*('+number+')\\s*(g|ml)$','i');
+    for (let i=1;i<blocks.length;i++) {
+      const row = { index:i, name:'Block '+i, errors:[], notes:[], status:'error' };
+      out.rows.push(row);
+      const fields = new Map(), portions = new Set(), body = [];
+      let approx=false;
+      for (const raw of blocks[i].split(/\r?\n/)) {
+        const line=raw.trim();
+        if (!line || /^-{3,}$/.test(line) || /^\d{1,3}\s+·\s+.+$/.test(line)) continue;
+        const m=line.match(/^([^:]+):\s*(.*)$/);
+        if (!m) { row.errors.push('Unbekannte Zeile: '+line.slice(0,100)); continue; }
+        const label=m[1].trim().toLocaleLowerCase('de-DE'), value=m[2].trim();
+        if (label==='portion') {
+          const p=value.match(portionRE);
+          if (thousands.test(value)) row.errors.push('Zahl nicht eindeutig (Tausenderpunkt?), bitte ohne Punkt schreiben: '+value);
+          if (!p || !(Number(p[2].replace(',','.'))>0) || !Number.isFinite(Number(p[2].replace(',','.')))) row.errors.push('Ungültige Portionsangabe: '+value);
+          else {
+            const key=p[1].normalize('NFKC').trim().toLocaleLowerCase('de-DE');
+            if (portions.has(key)) row.errors.push('Portionsname mehrfach angegeben: '+p[1]);
+            portions.add(key);
+          }
+        } else {
+          if (!['name','marke','bezug'].includes(label) && !Object.hasOwn(labels,label)) { row.errors.push('Unbekanntes Feld: '+label); continue; }
+          if (fields.has(label)) row.errors.push('Feld mehrfach angegeben: '+label);
+          fields.set(label,value);
+          if (Object.hasOwn(labels,label)) {
+            const v=value.match(valueRE);
+            if (!/^unbekannt$/i.test(value) && (!v || (label==='energie' ? v[1].toLowerCase()!=='kcal' : !['g', ...(label==='salz'?['mg']:[])].includes(v[1].toLowerCase())))) row.errors.push('Ungültige Angabe: '+line);
+            if (label==='energie' && thousands.test(value)) row.errors.push('Zahl nicht eindeutig (Tausenderpunkt?), bitte ohne Punkt schreiben: '+value);
+            if (/^ca\./i.test(value)) approx=true;
+          }
+        }
+        body.push(line);
+      }
+      const r=parse(body.join('\n'));
+      row.name=r.name || row.name;
+      if (!r.nameSure || !r.name || r.name.length>250 || (r.brand||'').length>250) row.errors.push('Eindeutiger Name erforderlich (Name/Marke höchstens 250 Zeichen).');
+      if (!/^100\s*(g|ml)$/i.test(fields.get('bezug')||'') || !r.basisOk) row.errors.push('Bezug 100 g oder 100 ml erforderlich.');
+      if (!fields.has('energie') || !Number.isFinite(r.n[0])) row.errors.push('Explizite Energieangabe in kcal erforderlich.');
+      for (const label of Object.keys(labels)) if (fields.has(label) && !r.got[labels[label]]) row.errors.push('Wert nicht eindeutig erkannt: '+label);
+      for (const msg of Object.values(r.flags)) row.errors.push(msg);
+      for (const msg of r.notes) {
+        if (/als ungefährer Wert|bleibt unbekannt/.test(msg)) row.notes.push(msg);
+        else row.errors.push(msg);
+      }
+      if (r.portions.length!==portions.size) row.errors.push('Nicht alle Portionen erkannt.');
+      if (r.n.some((v,i)=>v!==null&&(!Number.isFinite(v)||v<0||v>(i===0?900:100)))) row.errors.push('Nährwerte außerhalb des zulässigen Bereichs.');
+      if (row.errors.length) continue;
+      let name=r.name;
+      if (approx && !/schätz|geschätzt|ungefähr|ca\./i.test(name)) name+=' (Schätzwert)';
+      const f={name,brand:r.brand||'',ean:'',unit:r.unit,n:r.n.slice(),portions:r.portions.map(p=>({n:p.n,g:p.g})),src:'eigen',corrected:true};
+      const key=batchKey(f); f.id=batchId(key); row.name=name; row.food=f;
+      const prior=seen.get(key);
+      const facts=x=>JSON.stringify([x.unit,x.n,x.portions]), same=(a,b)=>plain(a.name)===plain(b.name);
+      if (prior && facts(prior)!==facts(f)) { row.errors.push('Doppelter Name mit abweichenden Angaben – bitte korrigieren.'); continue; }
+      // Gleiche Kennung = früher importiert und seitdem umbenannt: ebenfalls vorhanden, nie erneut anlegen.
+      const old=existing.get(key) || (Object.hasOwn(foods,f.id) ? foods[f.id] : null);
+      row.status=prior || old ? 'skip' : 'new';
+      if (old) row.info=[!same(old,f)?'als „'+old.name+'“':'',old.hidden?'ausgeblendet':''].filter(Boolean).join(', ');
+      else if (prior && !same(prior,f)) {
+        row.info='gleiches Lebensmittel mit und ohne Schätzkennzeichnung, Kennzeichnung bleibt';
+        if (approx || ESTIMATE.test(plain(f.name))) { prior.name=f.name; out.rows.find(r=>r.food===prior).name=f.name; }
+      }
+      if (!prior) seen.set(key,f);
+      if (row.status==='new') out.additions.push(f); else out.skipped++;
+    }
+    out.errors.push(...out.rows.filter(r=>r.errors.length).map(r=>'Block '+r.index+' („'+r.name+'“): '+r.errors.join(' ')));
+    return out;
+  }
+
+  const api = { parse, parseBatch, batchKey, batchFind, KEYS, LABEL };
   if (typeof module !== 'undefined') module.exports = api; else root.TextImport = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -445,3 +445,9 @@ button.star { font-size: 26px; color: #C29200; }
 .txtstat.bad { color: var(--danger); }
 .txtchk input { border: 2px solid var(--orange-ink) !important; }
 .txtchk label { color: var(--orange-ink); }
+
+/* V71: Sammelimport */
+[data-act="batchSave"]:disabled,[data-act="batchPreview"]:disabled { opacity:.45; }
+#batchPreview .listtext { min-width:0; overflow-wrap:anywhere; }
+#batchPreview .liststat { white-space:normal; }
+#batchText { margin-top:6px; }

@@ -35,7 +35,7 @@ require('./browser.cjs')('Farben einheitlich',async({p,go,ev,check,entry})=>{
  check('Ganz unbekannt bleibt „–“ mit leerem Balken',u,[true,'width:0%;background:transparent']);
  // Monatsbericht: Farbpunkt bei teilweise fehlenden Werten
  const m=await ev(d=>{view.log.alpha={[d]:[{id:'a',meal:'mittag',name:'Probe',unit:'g',g:100,n:[2000,null,null,80,70,null,null,null]}]};const box=document.createElement('div');box.innerHTML=vReport(d.slice(0,7));
-  const row=[...box.querySelectorAll('tr')].find(t=>t.querySelectorAll('.dot').length);return row?[...row.querySelectorAll('.dot')].map(x=>x.style.background):null},d);
+  const row=[...box.querySelectorAll('tr')].find(t=>t.querySelectorAll('.dot').length);return row?[...row.querySelectorAll('.dot')].map(x=>x.style.backgroundColor):null},d);
  check('Monatsbericht: Punkte bei bekannten/teilweisen Werten farbig, ganz unbekannt leer',m&&[0,2,3].every(i=>m[i]&&m[i]!=='transparent')&&m[1]==='transparent',true);
  // Hell und dunkel: Seite rendert, Balken farbig
  for(const scheme of ['light','dark']){

@@ -20,13 +20,13 @@ require('./browser.cjs')('Flüssigkeit blau',async({p,go,ev,check,entry})=>{
   const homeFull=[...box.querySelectorAll('.hrow')].pop();
   return {
    missing:s.missing.fluid,
-   homeBar:home.querySelector('.track > span').style.background,
+   homeBar:home.querySelector('.track > span').style.backgroundColor,
    homeIcon:home.querySelector('.nic').getAttribute('style'),
    homeSvg:home.querySelector('.nic svg').getAttribute('class'),
-   anaBar:ana.querySelector('.track > span').style.background,
+   anaBar:ana.querySelector('.track > span').style.backgroundColor,
    anaAb:ana.querySelector('.ab').getAttribute('style'),
    fullPct:s2.fluid>=g.fluid,
-   fullBar:homeFull.querySelector('.track > span').style.background,
+   fullBar:homeFull.querySelector('.track > span').style.backgroundColor,
    colors:[barColor('fluid',0,2),barColor('fluid',1,2),barColor('fluid',5,2),fillColor({missing:{fluid:true},fluid:1},'fluid',{fluid:2})],
    others:[fillColor({missing:{sugar:true},known:{},sugar:0},'sugar',{sugar:50}),barColor('fiber',31,30),barColor('fiber',20,30),barColor('kcal',110,100)],
    width:[Math.round(pctW(s.fluid,g.fluid)*1000),Math.round(parseFloat(home.querySelector('.track > span').style.width)*1000)]

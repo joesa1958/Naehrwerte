@@ -12,8 +12,10 @@ require('./browser.cjs')('Duplizieren',async({p,go,ev,check,state})=>{
  // Wischen wie auf dem iPhone: Touch-Ereignisse auf der Zeile
  const swipeOpen=id=>ev(async id=>{
   const s=document.querySelector(`.swipe[data-id="${CSS.escape(id)}"]`),row=s.lastElementChild,r=row.getBoundingClientRect(),y=r.top+r.height/2;
-  const t=(x)=>new Touch({identifier:1,target:row,clientX:x,clientY:y});
-  const fire=(type,x)=>row.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches:type==='touchend'?[]:[t(x)],changedTouches:[t(x)]}));
+  // WebKit auf dem Rechner kann Touch nicht selbst erzeugen: gleiche Angaben an ein einfaches Ereignis hängen
+  let real=true;try{new Touch({identifier:1,target:row})}catch{real=false}
+  const t=(x)=>real?new Touch({identifier:1,target:row,clientX:x,clientY:y}):{identifier:1,target:row,clientX:x,clientY:y};
+  const fire=(type,x)=>{const o={touches:type==='touchend'?[]:[t(x)],changedTouches:[t(x)]};return row.dispatchEvent(real?new TouchEvent(type,{bubbles:true,cancelable:true,...o}):Object.assign(new Event(type,{bubbles:true,cancelable:true}),o))};
   fire('touchstart',r.right-20);
   for(let i=1;i<=10;i++){fire('touchmove',r.right-20-i*25);await new Promise(f=>setTimeout(f,16));}
   fire('touchend',r.right-270);
