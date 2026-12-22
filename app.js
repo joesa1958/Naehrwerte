@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 70;
+const APP_VERSION = 71;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -416,6 +416,10 @@ function applyOp(doc, op) {
     case 'ingMap': doc.ingMap[op.key] = op.food; break;
     case 'del': { const day = (doc.log[op.p] || {})[op.day]; if (day) { const i = day.findIndex(x => x.id === op.id); if (i >= 0) trashPush(doc, op.p, { day: op.day, i, at: op.at, e: day.splice(i, 1)[0] }); if (!day.length) delete doc.log[op.p][op.day]; } break; }
     case 'food': {
+      // V71: Sammelimport ist ausschließlich anlegend; Wiederholungen und gleichzeitige
+      // Anlage auf einem anderen Gerät dürfen vorhandene Datensätze nicht überschreiben.
+      if(op.insertOnly && (Object.hasOwn(doc.foods,op.f.id) ||
+        Object.values(doc.foods).some(f=>TextImport.batchKey(f)===TextImport.batchKey(op.f)))) break;
       const old = doc.foods[op.f.id] || {};
       doc.foods[op.f.id] = { ...old, ...clone(op.f) };
       ['used', 'last', 'lastG', 'lastU', 'byMeal', 'fav'].forEach(k => { if (old[k] != null) doc.foods[op.f.id][k] = old[k]; });
@@ -585,7 +589,7 @@ function logout(expired=false){
   if(!expired && (syncing||memoryOnly||store.pending.length)){
     toast('Offene Änderungen zuerst sichern und abgleichen.');return false;
   }
-  session++; renewal=null; clearTimeout(syncTimer);
+  session++; renewal=null; batchDraft=null; clearTimeout(syncTimer);
   auth.refresh=null; auth.access=null;lsDel('refresh');store.status='off';
   forgetCaches();
   if(!expired){
@@ -713,6 +717,11 @@ function reconcile(base,remote,ops){
       if(t==='del'&&!b){applyOp(before,op);continue;}
       check(a&&a.day===day&&b&&equal(a,b));
       if(op.moveTo)check(!!before.pause[p]?.[op.moveTo]===!!after.pause[p]?.[op.moveTo]);
+      applyOp(after,op);
+    }else if(t==='food' && op.insertOnly){
+      // Ein bereits vorhandenes gleichnamiges Lebensmittel hat Vorrang, auch wenn
+      // das andere Gerät einen abweichenden Stand gespeichert hat. Nie überschreiben.
+      check(!after.foods[op.f.id] || TextImport.batchKey(after.foods[op.f.id])===TextImport.batchKey(op.f));
       applyOp(after,op);
     }else{
       check(t!=='restore' && equal(target(before,op),target(after,op)));
@@ -1065,7 +1074,7 @@ function route() {
     case 'eintrag': return { v: 'entry', d, id: h[2] };
     case 'duplikat': return { v: 'dup', d, id: h[2] };
     case 'gruppe': return { v: 'group', d, id: (h[2] || '').split('?')[0] };
-    case 'lebensmittel': return h[1] ? { v: 'food', id: h[1], d: isDay(h[2]) ? h[2] : '', ml: h[3] || '', ean: h[4] || '' } : { v: 'foods' };
+    case 'lebensmittel': return h[1]==='sammelimport' ? {v:'batchImport'} : h[1] ? { v: 'food', id: h[1], d: isDay(h[2]) ? h[2] : '', ml: h[3] || '', ean: h[4] || '' } : { v: 'foods' };
     case 'verlauf': return { v: 'history', d };
     case 'bearbeiten': return { v: 'edit' };
     case 'mahlzeit': return { v: 'combo', d, ml, id: h[3] || 'neu' };
@@ -1562,9 +1571,80 @@ function vFoods() {
     <header class="top">${topBar('#/bearbeiten')}<h1>Unsere Lebensmittel</h1><div class="sub">Eigene, gescannte und schon gegessene</div></header>
     <main class="content">
       <a class="dashed" href="#/lebensmittel/neu">${I.plus} Neues Lebensmittel anlegen</a>
+      <a class="dashed" href="#/lebensmittel/sammelimport">${I.plus} Mehrere Lebensmittel importieren</a>
       ${list.length ? `<div class="card">${list.map(f => `<a class="row food" href="#/lebensmittel/${encodeURIComponent(f.id)}"><span class="listtext"><span class="fname">${f.fav ? '<span class="star on">★</span> ' : ''}${esc(f.name)}${f.brand ? ` <span class="brand">${esc(f.brand)}</span>` : ''}</span><span class="liststat">${nutLine(f)}</span></span><span class="chev">${I.chev}</span></a>`).join('')}</div>`
         : '<div class="card"><div class="empty">Noch nichts. Alles, was du einträgst, landet automatisch hier.</div></div>'}
     </main></div>`;
+}
+// V71: Entwurf nur im Arbeitsspeicher; keine Änderung ohne ausdrückliche Bestätigung.
+let batchDraft=null;
+function batchState(){
+  if(!batchDraft || batchDraft.session!==session || batchDraft.owner!==store.owner)
+    batchDraft={session,owner:store.owner,text:'',preview:null,reading:false,error:''};
+  return batchDraft;
+}
+function batchPreviewHtml(d){
+  const res=d.preview;
+  if(!res) return '';
+  const rowHtml=res.rows.map(r=>{
+    const f=r.food, status=r.status==='new'?'Neu':r.status==='skip'?'Vorhanden / übersprungen':'Fehler';
+    return `<div class="row"><div class="listtext"><span class="fname">${esc(r.name)}</span><span class="liststat"><b>${status}</b>${f&&f.brand?' · '+esc(f.brand):''}</span>
+      ${f?`<span class="liststat">Je 100 ${esc(f.unit)}: ${TextImport.KEYS.map((k,i)=>esc(TextImport.LABEL[k])+': '+(f.n[i]===null?'unbekannt':editNumber(f.n[i])+(i===0?' kcal':' g'))).join(' · ')}</span>
+      ${f.portions.length?`<span class="liststat">${f.portions.map(p=>esc(p.n)+': '+editNumber(p.g)+' '+esc(f.unit)).join(' · ')}</span>`:''}`:''}
+      ${r.errors.length?`<span class="liststat txtstat bad">${esc(r.errors.join(' '))}</span>`:''}</div></div>`;
+  }).join('');
+  return `<div class="card"><div class="field" role="status"><b>${res.rows.length} erkannt · ${res.additions.length} neu · ${res.skipped} übersprungen</b>
+    ${res.errors.length?`<p class="hint txtstat bad">Kein Import möglich. Bitte alle Fehler korrigieren.</p>${!res.rows.length?`<p class="hint">${esc(res.errors.join(' '))}</p>`:''}`:'<p class="hint">Bitte Angaben prüfen. Vorhandene Lebensmittel werden nicht verändert. Unbekannte Werte bleiben unbekannt.</p>'}
+    </div>${rowHtml}</div>`;
+}
+function vBatchImport(){
+  const d=batchState(), n=d.preview?.additions.length||0;
+  return `<div class="screen">${miniBar(dkey())}
+    <header class="top">${topBar('#/lebensmittel')}<h1>Sammelimport</h1></header>
+    <main class="content">
+      <div class="card"><div class="field"><label for="batchFile">Textdatei auswählen (.txt)</label><input id="batchFile" type="file" accept=".txt,text/plain" ${d.reading?'disabled':''}>
+      <label for="batchText">Oder Importtext einfügen</label>
+      <textarea id="batchText" rows="8" maxlength="1000000" placeholder="GutEssen-Import 1&#10;Name: …&#10;Bezug: 100 g" ${d.reading?'disabled':''}>${esc(d.text)}</textarea>
+      <p class="hint">Je Lebensmittel ein Block mit „GutEssen-Import 1“. Bis zu 250 Lebensmittel auf einmal.</p>
+      ${d.error?`<p role="alert" class="hint txtstat bad">${esc(d.error)}</p>`:''}
+      <button class="secondary" data-act="batchPreview" ${d.reading?'disabled':''}>Vorschau prüfen</button>
+      </div></div>
+      <div id="batchPreview">${batchPreviewHtml(d)}</div>
+      <p class="hint">Die Lebensmittel werden gemeinsam für beide Profile gespeichert, nicht ins Tagebuch eingetragen.</p>
+      <button class="primary" data-act="batchSave" ${!n||d.preview.errors.length||d.reading?'disabled':''}>${n?n+' ':''}Lebensmittel importieren</button>
+      <a class="dashed" href="#/lebensmittel">Abbrechen</a>
+    </main></div>`;
+}
+function previewBatch(){
+  const d=batchState(); if(d.reading)return;
+  d.text=$('#batchText').value; d.error=''; d.preview=TextImport.parseBatch(d.text,view.foods);
+  render(); $('#batchPreview')?.scrollIntoView({block:'start'});
+}
+function saveBatch(){
+  const d=batchState();
+  if(!d.preview || d.reading || d.preview.errors.length || !d.preview.additions.length) return;
+  if(!connected() || !person() || !store.rev || store.blocked || store.missing || memoryOnly ||
+    store.pending.some(o=>o.t==='restore')) { toast('Bitte zuerst die Datensicherung und den Dropbox-Abgleich prüfen.'); return; }
+  // Ansicht kann sich seit der Vorschau (z.B. durch einen Abgleich) verändert haben.
+  const text=$('#batchText').value, latest=TextImport.parseBatch(text,view.foods);
+  if(text!==d.text || JSON.stringify(latest)!==JSON.stringify(d.preview)) {
+    d.text=text; d.preview=latest; render(); toast('Stand hat sich geändert – bitte Vorschau erneut prüfen.'); return;
+  }
+  const ops=latest.additions.map(f=>({t:'food',f,insertOnly:true,at:new Date().toISOString()}));
+  const next={...store,pending:store.pending.concat(ops)};
+  try{
+    const wanted=clone(view); ops.forEach(op=>applyOp(wanted,op)); Journal.validate(wanted);
+    // Ein atomarer Journalschreibvorgang: erst nach dessen Erfolg wird der Entwurf
+    // zur sichtbaren, synchronisierbaren Änderung. Bei Fehler keine Teilübernahme.
+    Journal.write(localStorage,LS,next);
+    store.pending=next.pending; view=wanted;
+  }catch(err){
+    toast('Import nicht gespeichert. Bitte lokalen Speicher prüfen.'); return;
+  }
+  offMem.clear(); offRes=null; batchDraft=null;
+  scheduleSync();
+  toast(ops.length+' Lebensmittel lokal gespeichert – Dropbox-Abgleich folgt.');
+  location.hash='#/lebensmittel';
 }
 let foodDel = false, foodBack = '';
 function vFood(id, d, ml, ean) {
@@ -1879,7 +1959,7 @@ function render() {
   if (r.v !== 'scan') stopScan();
   const html = !connected() ? vLogin() : !person() ? vWho()
     : r.v === 'add' ? vAdd(r.d, r.ml) : r.v === 'amount' ? vAmount(r.d, r.ml, r.food) : r.v === 'entry' ? entryView(r) : r.v === 'dup' ? dupView(r) : r.v === 'group' ? vGroup(r.d, r.id)
-    : r.v === 'quick' ? vQuick(r.d, r.ml) : r.v === 'scan' ? vScan(r.d, r.ml) : r.v === 'katalog' && typeof vKatalog === 'function' ? vKatalog(r) : r.v === 'foods' ? vFoods() : r.v === 'food' ? vFood(r.id, r.d, r.ml, r.ean)
+    : r.v === 'quick' ? vQuick(r.d, r.ml) : r.v === 'scan' ? vScan(r.d, r.ml) : r.v === 'katalog' && typeof vKatalog === 'function' ? vKatalog(r) : r.v === 'foods' ? vFoods() : r.v === 'batchImport' ? vBatchImport() : r.v === 'food' ? vFood(r.id, r.d, r.ml, r.ean)
     : r.v === 'combo' ? vCombo(r) : r.v === 'combos' ? vCombos() : r.v === 'rezepte' ? vRezepte(r.d, r.ml) : r.v === 'rezept' ? vRezept(r.d, r.ml, r.id)
     : r.v === 'estimate' ? vEstimate(r.d, r.ml) : r.v === 'foto' ? vFoto(r.d, r.ml) : r.v === 'report' ? vReport(r.mon) : r.v === 'protocol' ? vProtocol(r.von, r.bis) : r.v === 'shortcuts' ? vShortcuts() : r.v === 'zutat' ? vZutat(r.d, r.ml)
     : r.v === 'history' ? vHistory(r.d) : r.v === 'analyse' ? vAnalyse(r.d) : r.v === 'edit' ? vEdit() : r.v === 'settings' ? vSettings() : vDay(r.d);
@@ -2897,6 +2977,8 @@ document.addEventListener('click', async e => {
     case 'funit': { const f = $('#foodform'); f.querySelector('[name="unit"]').value = b.dataset.unit; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); profPreview(); break; }
     case 'pset': { const f = $('#profform'); f.querySelector(`[name="${b.dataset.k}"]`).value = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); profPreview(); break; }
     case 'foodSave': saveFood(b); break;
+    case 'batchPreview': if(r.v==='batchImport')previewBatch(); break;
+    case 'batchSave': if(r.v==='batchImport')saveBatch(); break;
     case 'txtOpen': txtImp = { ...(txtImp && txtImp.key === who() + location.hash ? txtImp : { set: [] }), key: who() + location.hash, open: true }; render(); { const ta = $('#ftxt'); if (ta) { ta.value = txtImp.text || ''; ta.focus(); } } break;
     case 'txtClose': if (txtImp) { txtImp.text = ($('#ftxt') || {}).value || ''; txtImp.open = false; } render(); break;
     case 'txtApply': { const ta = $('#ftxt'), v = ta ? ta.value : ''; if (!v.trim()) { toast('Bitte zuerst einen Text einfügen'); break; } const res = txtApply(v); txtImp.text = v; toast(!res.recognized ? 'Keine Nährwerte erkannt' : Object.keys(res.flags).length || res.notes.length ? 'Übernommen – bitte Hinweise prüfen' : 'Übernommen – bitte prüfen'); break; }
@@ -2920,6 +3002,10 @@ function refreshResults() { const r = route(), c = $('#results'); if (r.v === 'a
 let searchT = null;
 document.addEventListener('input', e => {
   const t = e.target;
+  if(t.id==='batchText'){
+    const d=batchState(); d.text=t.value; d.preview=null; d.error='';
+    $('#batchPreview').innerHTML=''; const b=$('[data-act="batchSave"]'); b.disabled=true; b.textContent='Lebensmittel importieren'; return;
+  }
   if(t.matches('.photoEntryN,.fotoN,.fg,.rzg,.cg,#finished,#rzeg,#rs,#rpg')){
     const invalid=Number.isNaN(decimal(t.value));
     t.setCustomValidity(invalid?'Bitte eine nicht negative Zahl eingeben':'');
@@ -2958,6 +3044,21 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('change', e => {
+  if(e.target.id==='batchFile'){
+    const f=e.target.files?.[0], d=batchState(); if(!f)return;
+    d.preview=null; d.error=''; d.reading=true; render();
+    const active=()=>route().v==='batchImport' && batchDraft===d && d.session===session && d.owner===store.owner;
+    (async()=>{
+      try{
+        if(f.size>1000000)throw Error('Textdatei zu groß (maximal 1 MB).');
+        const text=await f.text(); if(!active())return;
+        d.text=text; d.preview=null; d.reading=false;
+        // Altes Eingabefeld darf beim Rendern den geladenen Text nicht überschreiben.
+        const ta=$('#batchText'); if(ta)ta.value=text;
+        render(); previewBatch();
+      }catch(err){if(active()){d.reading=false;d.error=err.message;render();}}
+    })(); return;
+  }
   if(e.target.id==='restoreInput'){
     const file=e.target.files[0];e.target.value='';
     restoreFile(file).catch(err=>alert('Wiederherstellung gestoppt. Passwort und Datei prüfen. '+err.message));return;
@@ -3080,6 +3181,7 @@ window.addEventListener('hashchange', () => { analysePick={context:'',key:''}; l
   if (!['amount', 'entry', 'dup', 'quick', 'combo', 'estimate', 'foto'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id || (r.v === 'dup' && prev.d !== r.d)) { amt = null; amtMeal = null; amtDay = null; if (r.v !== 'food') dupNew = null; }
   if (r.v === 'dup' && dupKeep && dupKeep.key === r.d + '/' + r.id) { ({ amt, amtMeal, amtDay, dupNew } = dupKeep); dupKeep = null; }
   if (r.v !== 'food') foodDel = false;
+  if (r.v !== 'batchImport') batchDraft=null;
   if (r.v !== 'foto' && foto.key) foto = {busy:false,img:'',res:null,rows:null,err:''};
   if (r.v === 'foods' || r.v === 'amount' || r.v === 'entry' || r.v === 'dup') foodBack = location.hash;
   delAsk = false; dayDelAsk = false; scanBusy = false; likeY = null;

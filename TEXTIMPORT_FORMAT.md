@@ -65,3 +65,12 @@ Die Antwort kopieren und in „Text einfügen“ einsetzen.
 - Unmögliche Werte (über 100 g bzw. 900 kcal je 100), Zucker über Kohlenhydraten und eine deutliche Abweichung zwischen kcal und Nährstoffen (dieselbe Energieprüfung wie beim Lebensmittelbestand) werden markiert. Beim Speichern gilt weiter die bestehende Prüfung.
 
 Übernommene Werte stehen nur in der Eingabemaske. Gespeichert wird erst mit „Speichern“ bzw. „Speichern und eintragen“.
+
+
+## V71 (Entwicklung): Sammelimport
+
+Unter „Unsere Lebensmittel › Mehrere Lebensmittel importieren“ eine UTF-8-Textdatei auswählen oder mehrere Importblöcke einfügen. Vorschau prüfen und einmal bestätigen. Bis zu 250 Blöcke bzw. 1 MB Datei. Jeder Block **muss** die Kopfzeile `GutEssen-Import 1` haben; die übrigen Zeilen entsprechen dem obigen strukturierten Beispiel. Nummerierte Überschriften (z. B. „01 · Testgericht“) und Trennlinien aus Bindestrichen werden zwischen den Blöcken ignoriert. Einführungstext vor der ersten Kopfzeile ist erlaubt, nicht aber unmarkierte Nährwertfelder.
+
+Für den Sammelimport bewusst ausschließlich das strukturierte deutsche Format verwenden: Name, Bezug 100 g/ml, Energie in kcal sind Pflicht; die übrigen sieben Werte können als `unbekannt` angegeben oder ausgelassen werden. Marke optional. Portionen mit eindeutigem Namen und Gramm/ml, je eine pro Zeile. Zahlen mit Punkt oder Komma; `ca.` erlaubt, geschätzte Nährwerte erhalten, falls noch nicht erkennbar, den Namenszusatz „(Schätzwert)“. Andere Formate und unklare Angaben wie kJ allein, Spannen, widersprüchliche Werte oder reine Portionswerte im Einzelimport prüfen. Bei Fehlern wird kein Block gespeichert.
+
+Dubletten anhand von normalisiertem Namen und Marke werden übersprungen (einschließlich ausgeblendeter vorhandener Lebensmittel). Gleichnamige Blöcke mit abweichenden Angaben innerhalb derselben Datei blockieren den Import. Kein Überschreiben vorhandener Datensätze, keine Tagebucheinträge, keine Änderung an Profilen oder Mahlzeiten. Die normale Dropbox-Synchronisation folgt auf die lokale atomare Journal-Speicherung; bei paralleler gleichnamiger Anlage bleibt der bereits gespeicherte Datensatz erhalten. Quellen- und Allergenhinweise werden nicht als neue zusätzliche Lebensmittelfelder gespeichert; eine separate Dokumentation bleibt maßgeblich.
