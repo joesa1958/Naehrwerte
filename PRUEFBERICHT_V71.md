@@ -50,8 +50,7 @@ Kein Test wurde abgeschaltet. Gruppen 26 bis 28 lesen die Farbe jetzt eindeutig 
 
 ## Nicht geprüft
 
-- Echtes iPhone. WebKit unter Linux ist dieselbe Browsertechnik, aber nicht Safari auf dem iPhone.
-- Eure private Datei mit den 27 echten Lebensmitteln. Sie lag mir nicht vor. Wegen der strengeren Regeln bitte vorab in der Testversion prüfen.
+- **Zweites iPhone:** nicht durchgeführt, von der Projektleitung am 22.12.2026 ausgelassen. Der Abgleich zwischen zwei Geräten ist nur mit simulierten Geräten unter WebKit und Chromium geprüft.
 
 ## iPhone-Abnahme
 
@@ -64,6 +63,18 @@ Sie zeigt oben „V71 · TEST“. Im Test gingen Tagebuch-Zugriffe nur in den Dr
 3. Dieselbe Datei als Text einfügen: „0 neu · 27 übersprungen“.
 4. Auf dem zweiten iPhone abgleichen: Lebensmittel und Eintrag sind da, nichts doppelt.
 5. App schließen und neu öffnen: alles noch vorhanden.
+
+### Stand der Abnahme (22.12.2026, ein iPhone, Safari)
+
+| Schritt | Ergebnis |
+|---|---|
+| Import der privaten Datei mit 27 Gerichten | bestanden, in der Dropbox-Testdatei nachgesehen: 27 Gerichte, jedes einmal, mit Schätzkennzeichen und Portion, 5 Werte unbekannt |
+| Buchung mit Portion | bestanden, in der Testdatei gespeichert, frühere Testeinträge erhalten |
+| Erneuter Import | bestanden: „27 erkannt · 0 neu · 27 übersprungen“ |
+| Neustart | offen |
+| Zweites iPhone | nicht durchgeführt |
+
+Beim ersten Versuch sperrte die App den Import, weil der Testordner im verbundenen Dropbox-Konto fehlte. Nach Zurücksetzen und neuer Verbindung lief er. Der Hinweistext nennt den genauen Grund nicht; das ist eine mögliche spätere Verbesserung.
 
 ## Rückweg
 
