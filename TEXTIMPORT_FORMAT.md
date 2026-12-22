@@ -67,7 +67,7 @@ Die Antwort kopieren und in „Text einfügen“ einsetzen.
 Übernommene Werte stehen nur in der Eingabemaske. Gespeichert wird erst mit „Speichern“ bzw. „Speichern und eintragen“.
 
 
-## V71 (Entwicklung): Sammelimport
+## V71: Sammelimport
 
 Unter „Unsere Lebensmittel › Mehrere Lebensmittel importieren“ eine UTF-8-Textdatei auswählen oder mehrere Importblöcke einfügen. Vorschau prüfen und einmal bestätigen. Bis zu 250 Blöcke bzw. 1 MB Datei. Jeder Block **muss** die Kopfzeile `GutEssen-Import 1` haben; die übrigen Zeilen entsprechen dem obigen strukturierten Beispiel. Nummerierte Überschriften (z. B. „01 · Testgericht“) und Trennlinien aus Bindestrichen werden zwischen den Blöcken ignoriert. Einführungstext vor der ersten Kopfzeile ist erlaubt, nicht aber unmarkierte Nährwertfelder.
 

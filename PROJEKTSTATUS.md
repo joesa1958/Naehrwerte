@@ -1,12 +1,14 @@
-## Stand am 22.12.2026 (V71, Entwicklung – nicht produktiv)
+## Stand am 22.12.2026 (V71)
 
-Sammelimport aus Textdatei oder mehreren strukturierten Textblöcken für „Unsere Lebensmittel“. Vorschau und einmalige Bestätigung, unbekannte Werte und Portionen erhalten, vorhandene Einträge nicht überschreiben. Produktivstand bleibt V70. Datenformat v2 unverändert; normale Lebensmitteleinträge im atomaren Journal, zusätzliche anlegende Semantik für V71. Unabhängige Prüfung am 22.12.2026: Fehler behoben, 30 Testgruppen unter WebKit und Chromium bestanden; iPhone-Abnahme und Freigabe noch offen. [PRUEFBERICHT_V71.md](PRUEFBERICHT_V71.md), [TEXTIMPORT_FORMAT.md](TEXTIMPORT_FORMAT.md).
+**V71 ist produktiv** (Freigabe der Projektleitung 22.12.2026 nach Abnahme auf einem iPhone; zweites iPhone ausgelassen). Rückweg: Zweig `referenz-v70-16376fa` (V70).
+
+Sammelimport aus Textdatei oder mehreren strukturierten Textblöcken für „Unsere Lebensmittel“. Vorschau und einmalige Bestätigung, unbekannte Werte und Portionen erhalten, vorhandene Einträge nicht überschreiben. Datenformat v2 unverändert; normale Lebensmitteleinträge im atomaren Journal, zusätzliche anlegende Semantik für V71. Unabhängige Prüfung am 22.12.2026: Fehler behoben, 30 Testgruppen unter WebKit und Chromium bestanden. [PRUEFBERICHT_V71.md](PRUEFBERICHT_V71.md), [TEXTIMPORT_FORMAT.md](TEXTIMPORT_FORMAT.md).
 
 ---
 
 ## Stand am 21.12.2026 (V70)
 
-**V70 ist produktiv** (Vorabfreigabe der Projektleitung 21.12.2026). Differenzierte Bewertung der Balken je Nährwertgruppe (kcal/Fett/KH 100/105 %, Zucker 70/100 %, Salz 80/100 %, Eiweiß/Ballaststoffe 50/80 % mit Gelb, nie rot), Flüssigkeit blau. Beschreibung: [FARBKONZEPT.md](FARBKONZEPT.md). Rückweg: Zweig `referenz-v69-2455eea` (V69). Bericht: [PRUEFBERICHT_V70.md](PRUEFBERICHT_V70.md).
+**V70 war produktiv bis 22.12.2026** (Vorabfreigabe der Projektleitung 21.12.2026). Differenzierte Bewertung der Balken je Nährwertgruppe (kcal/Fett/KH 100/105 %, Zucker 70/100 %, Salz 80/100 %, Eiweiß/Ballaststoffe 50/80 % mit Gelb, nie rot), Flüssigkeit blau. Beschreibung: [FARBKONZEPT.md](FARBKONZEPT.md). Rückweg: Zweig `referenz-v69-2455eea` (V69). Bericht: [PRUEFBERICHT_V70.md](PRUEFBERICHT_V70.md).
 
 ---
 

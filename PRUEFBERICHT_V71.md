@@ -1,10 +1,10 @@
 # GutEssen V71 · Sammelimport – unabhängiger Prüfbericht
 
-22.12.2026 · Geprüft: `entwicklung-v71-sammelimport`, Commit `200fd2d` · Korrigierter Stand: Zweig `claude/project-thread-6uuihe`, App-Stand `f40cff8` · Produktiv bleibt V70 (`16376fa`)
+22.12.2026 · Geprüft: `entwicklung-v71-sammelimport`, Commit `200fd2d` · Korrigierter Stand: Zweig `claude/project-thread-6uuihe`, App-Stand `f40cff8` · Vorher produktiv: V70 (`16376fa`)
 
 ## Empfehlung
 
-**Technisch freigabefähig, sobald die iPhone-Abnahme bestanden ist.** Der ursprüngliche Stand `200fd2d` sollte nicht veröffentlicht werden: Er enthält die unten beschriebenen Fehler. Keine Veröffentlichung ohne ausdrückliche Freigabe der Projektleitung.
+**Freigegeben.** Die Projektleitung hat V71 am 22.12.2026 nach der iPhone-Abnahme ausdrücklich freigegeben. Veröffentlicht wird der korrigierte Stand, nicht der ursprüngliche `200fd2d` mit den unten beschriebenen Fehlern.
 
 ## Ergebnis der Testläufe
 
@@ -71,11 +71,11 @@ Sie zeigt oben „V71 · TEST“. Im Test gingen Tagebuch-Zugriffe nur in den Dr
 | Import der privaten Datei mit 27 Gerichten | bestanden, in der Dropbox-Testdatei nachgesehen: 27 Gerichte, jedes einmal, mit Schätzkennzeichen und Portion, 5 Werte unbekannt |
 | Buchung mit Portion | bestanden, in der Testdatei gespeichert, frühere Testeinträge erhalten |
 | Erneuter Import | bestanden: „27 erkannt · 0 neu · 27 übersprungen“ |
-| Neustart | offen |
+| Neustart | bestanden, von der Projektleitung bestätigt |
 | Zweites iPhone | nicht durchgeführt |
 
 Beim ersten Versuch sperrte die App den Import, weil der Testordner im verbundenen Dropbox-Konto fehlte. Nach Zurücksetzen und neuer Verbindung lief er. Der Hinweistext nennt den genauen Grund nicht; das ist eine mögliche spätere Verbesserung.
 
 ## Rückweg
 
-Bei Freigabe vorher den Zweig `referenz-v70-16376fa` anlegen.
+Zweig `referenz-v70-16376fa` (V70). Offene Sammelimporte vor einem Rückwechsel zuerst abgleichen.
