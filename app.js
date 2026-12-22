@@ -720,8 +720,7 @@ function reconcile(base,remote,ops){
       applyOp(after,op);
     }else if(t==='food' && op.insertOnly){
       // Ein bereits vorhandenes gleichnamiges Lebensmittel hat Vorrang, auch wenn
-      // das andere Gerät einen abweichenden Stand gespeichert hat. Nie überschreiben.
-      check(!after.foods[op.f.id] || TextImport.batchKey(after.foods[op.f.id])===TextImport.batchKey(op.f));
+      // das andere Gerät einen abweichenden Stand gespeichert oder es umbenannt hat. Nie überschreiben.
       applyOp(after,op);
     }else{
       check(t!=='restore' && equal(target(before,op),target(after,op)));
@@ -1588,10 +1587,10 @@ function batchPreviewHtml(d){
   if(!res) return '';
   const rowHtml=res.rows.map(r=>{
     const f=r.food, status=r.status==='new'?'Neu':r.status==='skip'?'Vorhanden / übersprungen':'Fehler';
-    return `<div class="row"><div class="listtext"><span class="fname">${esc(r.name)}</span><span class="liststat"><b>${status}</b>${f&&f.brand?' · '+esc(f.brand):''}</span>
+    return `<div class="row"><div class="listtext"><span class="fname">${esc(r.name)}</span><span class="liststat"><b>${status}</b>${r.info?' ('+esc(r.info)+')':''}${f&&f.brand?' · '+esc(f.brand):''}</span>
       ${f?`<span class="liststat">Je 100 ${esc(f.unit)}: ${TextImport.KEYS.map((k,i)=>esc(TextImport.LABEL[k])+': '+(f.n[i]===null?'unbekannt':editNumber(f.n[i])+(i===0?' kcal':' g'))).join(' · ')}</span>
       ${f.portions.length?`<span class="liststat">${f.portions.map(p=>esc(p.n)+': '+editNumber(p.g)+' '+esc(f.unit)).join(' · ')}</span>`:''}`:''}
-      ${r.errors.length?`<span class="liststat txtstat bad">${esc(r.errors.join(' '))}</span>`:''}</div></div>`;
+      ${r.errors.length?`<span class="liststat txtstat bad">${esc(r.errors.join(' · '))}</span>`:''}</div></div>`;
   }).join('');
   return `<div class="card"><div class="field" role="status"><b>${res.rows.length} erkannt · ${res.additions.length} neu · ${res.skipped} übersprungen</b>
     ${res.errors.length?`<p class="hint txtstat bad">Kein Import möglich. Bitte alle Fehler korrigieren.</p>${!res.rows.length?`<p class="hint">${esc(res.errors.join(' '))}</p>`:''}`:'<p class="hint">Bitte Angaben prüfen. Vorhandene Lebensmittel werden nicht verändert. Unbekannte Werte bleiben unbekannt.</p>'}
@@ -1604,7 +1603,7 @@ function vBatchImport(){
     <main class="content">
       <div class="card"><div class="field"><label for="batchFile">Textdatei auswählen (.txt)</label><input id="batchFile" type="file" accept=".txt,text/plain" ${d.reading?'disabled':''}>
       <label for="batchText">Oder Importtext einfügen</label>
-      <textarea id="batchText" rows="8" maxlength="1000000" placeholder="GutEssen-Import 1&#10;Name: …&#10;Bezug: 100 g" ${d.reading?'disabled':''}>${esc(d.text)}</textarea>
+      <textarea id="batchText" rows="8" placeholder="GutEssen-Import 1&#10;Name: …&#10;Bezug: 100 g" ${d.reading?'disabled':''}>${esc(d.text)}</textarea>
       <p class="hint">Je Lebensmittel ein Block mit „GutEssen-Import 1“. Bis zu 250 Lebensmittel auf einmal.</p>
       ${d.error?`<p role="alert" class="hint txtstat bad">${esc(d.error)}</p>`:''}
       <button class="secondary" data-act="batchPreview" ${d.reading?'disabled':''}>Vorschau prüfen</button>

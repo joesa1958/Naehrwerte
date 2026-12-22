@@ -350,14 +350,19 @@
   function parseBatch(text, foods = {}) {
     const out = { rows: [], errors: [], additions: [], skipped: 0 };
     if (typeof text !== 'string' || text.length > 1000000) { out.errors.push('Textdatei zu groß (maximal 1 Million Zeichen).'); return out; }
-    const blocks = text.replace(/^\uFEFF/,'').split(/^\s*GutEssen-Import 1[ \t]*$/mi);
+    // Beim Kopieren und Übertragen entstehen geschützte Leerzeichen, unsichtbare Zeichen und zerlegte Umlaute.
+    text = text.replace(/[\u200B\uFEFF]/g,'').replace(/[\u00A0\u202F]/g,' ').normalize('NFC');
+    if (text.includes('\uFFFD')) { out.errors.push('Umlaute oder Sonderzeichen sind nicht lesbar. Bitte die Datei als Text im Format UTF-8 speichern.'); return out; }
+    const blocks = text.split(/^\s*GutEssen-Import 1[ \t]*$/mi);
     if (blocks.length < 2) { out.errors.push('Jeder Block benötigt die Kopfzeile „GutEssen-Import 1“.'); return out; }
     if (/^\s*(?:Name|Marke|Bezug|Energie|Fett|Kohlenhydrate|Eiweiß|Salz|Wasser|Portion|Ballaststoffe|davon Zucker):/mi.test(blocks[0])) { out.errors.push('Ein Lebensmittel vor der ersten Kopfzeile – fehlende Kopfzeile ergänzen.'); return out; }
     if (blocks.length > 251) { out.errors.push('Maximal 250 Lebensmittel auf einmal.'); return out; }
-    const existing = new Map(Object.values(foods).filter(f=>f && typeof f.name==='string').map(f=>[batchKey(f),f]));
+    const existing = new Map();
+    for (const f of Object.values(foods)) if (f && typeof f.name==='string') { const k=batchKey(f); if (!existing.has(k) || existing.get(k).hidden) existing.set(k,f); }
     const seen = new Map(), labels = { energie:'kcal', eiweiß:'p', fett:'f', kohlenhydrate:'c', 'davon zucker':'sugar', ballaststoffe:'fiber', salz:'salt', wasser:'water' };
     const number = '(?:\\d+(?:[.,]\\d+)?|[.,]\\d+)';
     const valueRE = new RegExp('^(?:ca\\.\\s*)?'+number+'\\s*(kcal|g|mg)$','i');
+    const thousands = /(?:^|\s)[1-9]\d{0,2}\.\d{3}\s*(?:kcal|g|ml)$/i; // „1.200 g“: 1200 oder 1,2?
     const portionRE = new RegExp('^(.+?)\\s*=\\s*('+number+')\\s*(g|ml)$','i');
     for (let i=1;i<blocks.length;i++) {
       const row = { index:i, name:'Block '+i, errors:[], notes:[], status:'error' };
@@ -372,6 +377,7 @@
         const label=m[1].trim().toLocaleLowerCase('de-DE'), value=m[2].trim();
         if (label==='portion') {
           const p=value.match(portionRE);
+          if (thousands.test(value)) row.errors.push('Zahl nicht eindeutig (Tausenderpunkt?), bitte ohne Punkt schreiben: '+value);
           if (!p || !(Number(p[2].replace(',','.'))>0) || !Number.isFinite(Number(p[2].replace(',','.')))) row.errors.push('Ungültige Portionsangabe: '+value);
           else {
             const key=p[1].normalize('NFKC').trim().toLocaleLowerCase('de-DE');
@@ -385,6 +391,7 @@
           if (Object.hasOwn(labels,label)) {
             const v=value.match(valueRE);
             if (!/^unbekannt$/i.test(value) && (!v || (label==='energie' ? v[1].toLowerCase()!=='kcal' : !['g', ...(label==='salz'?['mg']:[])].includes(v[1].toLowerCase())))) row.errors.push('Ungültige Angabe: '+line);
+            if (label==='energie' && thousands.test(value)) row.errors.push('Zahl nicht eindeutig (Tausenderpunkt?), bitte ohne Punkt schreiben: '+value);
             if (/^ca\./i.test(value)) approx=true;
           }
         }
@@ -410,8 +417,10 @@
       const key=batchKey(f); f.id=batchId(key); row.name=name; row.food=f;
       const prior=seen.get(key);
       if (prior && JSON.stringify(prior)!==JSON.stringify(f)) { row.errors.push('Doppelter Name mit abweichenden Angaben – bitte korrigieren.'); continue; }
-      if (Object.hasOwn(foods,f.id) && batchKey(foods[f.id])!==key) { row.errors.push('Kennung bereits anderweitig belegt.'); continue; }
-      row.status=prior || existing.has(key) ? 'skip' : 'new';
+      // Gleiche Kennung = früher importiert und seitdem umbenannt: ebenfalls vorhanden, nie erneut anlegen.
+      const old=existing.get(key) || (Object.hasOwn(foods,f.id) ? foods[f.id] : null);
+      row.status=prior || old ? 'skip' : 'new';
+      if (old) row.info=[batchKey(old)!==key?'jetzt „'+old.name+'“':'',old.hidden?'ausgeblendet':''].filter(Boolean).join(', ');
       seen.set(key,f);
       if (row.status==='new') out.additions.push(f); else out.skipped++;
     }

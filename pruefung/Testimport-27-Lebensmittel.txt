@@ -1,0 +1,449 @@
+01 · Linsensuppe
+GutEssen-Import 1
+Name: Testimport Linsensuppe
+Bezug: 100 g
+Energie: ca. 42 kcal
+Fett: ca. 1 g
+Kohlenhydrate: ca. 6 g
+davon Zucker: ca. 2 g
+Ballaststoffe: ca. 0,5 g
+Eiweiß: ca. 2 g
+Salz: unbekannt
+Wasser: ca. 89 g
+Portion: Teller = 250 g
+Portion: Schälchen = 150 g
+
+----------------
+
+02 · Kartoffelsuppe
+GutEssen-Import 1
+Name: Testimport Kartoffelsuppe
+Marke: Testküche
+Bezug: 100 g
+Energie: ca. 68 kcal
+Fett: ca. 2,4 g
+Kohlenhydrate: ca. 7,7 g
+davon Zucker: ca. 2,6 g
+Ballaststoffe: ca. 1,1 g
+Eiweiß: ca. 3,3 g
+Salz: unbekannt
+Wasser: ca. 84 g
+Portion: Teller = 255 g
+
+----------------
+
+03 · Gemüseeintopf
+GutEssen-Import 1
+Name: Testimport Gemüseeintopf
+Bezug: 100 g
+Energie: 94 kcal
+Fett: 3,8 g
+Kohlenhydrate: 9,4 g
+davon Zucker: 3,1 g
+Ballaststoffe: 1,7 g
+Eiweiß: 4,6 g
+Salz: unbekannt
+Wasser: 79 g
+Portion: Teller = 260 g
+
+----------------
+
+04 · Nudelauflauf
+GutEssen-Import 1
+Name: Testimport Nudelauflauf
+Marke: Testküche
+Bezug: 100 g
+Energie: ca. 119 kcal
+Fett: ca. 5,2 g
+Kohlenhydrate: ca. 11,1 g
+davon Zucker: ca. 3,7 g
+Ballaststoffe: ca. 2,3 g
+Eiweiß: ca. 5,9 g
+Salz: unbekannt
+Wasser: ca. 74 g
+Portion: Teller = 265 g
+
+----------------
+
+05 · Reispfanne
+GutEssen-Import 1
+Name: Testimport Reispfanne
+Bezug: 100 g
+Energie: ca. 140 kcal
+Fett: ca. 6,6 g
+Kohlenhydrate: ca. 12,8 g
+davon Zucker: ca. 4,3 g
+Ballaststoffe: ca. 0,5 g
+Eiweiß: ca. 7,2 g
+Salz: unbekannt
+Wasser: ca. 71 g
+Portion: Teller = 270 g
+Portion: Schälchen = 150 g
+
+----------------
+
+06 · Hähnchencurry
+GutEssen-Import 1
+Name: Testimport Hähnchencurry
+Marke: Testküche
+Bezug: 100 g
+Energie: 103 kcal
+Fett: 1 g
+Kohlenhydrate: 14,5 g
+davon Zucker: 4,8 g
+Ballaststoffe: 1,1 g
+Eiweiß: 8,5 g
+Salz: 0,33 g
+Wasser: 73 g
+Portion: Teller = 275 g
+
+----------------
+
+07 · Fischfilet mit Kräutern
+GutEssen-Import 1
+Name: Testimport Fischfilet mit Kräutern
+Bezug: 100 g
+Energie: ca. 129 kcal
+Fett: ca. 2,4 g
+Kohlenhydrate: ca. 16,2 g
+davon Zucker: ca. 5,4 g
+Ballaststoffe: ca. 1,7 g
+Eiweiß: ca. 9,8 g
+Salz: ca. 0,35 g
+Wasser: ca. 68 g
+Portion: Teller = 280 g
+
+----------------
+
+08 · Rindergulasch
+GutEssen-Import 1
+Name: Testimport Rindergulasch
+Marke: Testküche
+Bezug: 100 g
+Energie: ca. 118 kcal
+Fett: ca. 3,8 g
+Kohlenhydrate: ca. 17,9 g
+davon Zucker: ca. 6 g
+Ballaststoffe: ca. 2,3 g
+Eiweiß: ca. 2 g
+Salz: ca. 0,38 g
+Wasser: ca. 72 g
+Portion: Teller = 285 g
+
+----------------
+
+09 · Gemüselasagne
+GutEssen-Import 1
+Name: Testimport Gemüselasagne
+Bezug: 100 g
+Energie: 139 kcal
+Fett: 5,2 g
+Kohlenhydrate: 19,6 g
+davon Zucker: 6,5 g
+Ballaststoffe: 0,5 g
+Eiweiß: 3,3 g
+Salz: 0,4 g
+Wasser: 69 g
+Portion: Teller = 290 g
+Portion: Schälchen = 150 g
+
+----------------
+
+10 · Kartoffelpüree
+GutEssen-Import 1
+Name: Testimport Kartoffelpüree
+Marke: Testküche
+Bezug: 100 g
+Energie: ca. 104 kcal
+Fett: ca. 6,6 g
+Kohlenhydrate: ca. 6 g
+davon Zucker: ca. 2 g
+Ballaststoffe: ca. 1,1 g
+Eiweiß: ca. 4,6 g
+Salz: ca. 0,43 g
+Wasser: ca. 80 g
+Portion: Teller = 295 g
+
+----------------
+
+11 · Rotkohl
+GutEssen-Import 1
+Name: Testimport Rotkohl
+Bezug: 100 g
+Energie: ca. 67 kcal
+Fett: ca. 1 g
+Kohlenhydrate: ca. 7,7 g
+davon Zucker: ca. 2,6 g
+Ballaststoffe: ca. 1,7 g
+Eiweiß: ca. 5,9 g
+Salz: ca. 0,45 g
+Wasser: ca. 82 g
+Portion: Teller = 300 g
+
+----------------
+
+12 · Apfelkompott
+GutEssen-Import 1
+Name: Testimport Apfelkompott
+Marke: Testküche
+Bezug: 100 g
+Energie: 93 kcal
+Fett: 2,4 g
+Kohlenhydrate: 9,4 g
+davon Zucker: 3,1 g
+Ballaststoffe: 2,3 g
+Eiweiß: 7,2 g
+Salz: 0,48 g
+Wasser: 77 g
+Portion: Teller = 305 g
+
+----------------
+
+13 · Quarkspeise
+GutEssen-Import 1
+Name: Testimport Quarkspeise
+Bezug: 100 g
+Energie: ca. 114 kcal
+Fett: ca. 3,8 g
+Kohlenhydrate: ca. 11,1 g
+davon Zucker: ca. 3,7 g
+Ballaststoffe: ca. 0,5 g
+Eiweiß: ca. 8,5 g
+Salz: ca. 0,5 g
+Wasser: ca. 74 g
+Portion: Teller = 310 g
+Portion: Schälchen = 150 g
+
+----------------
+
+14 · Milchreis
+GutEssen-Import 1
+Name: Testimport Milchreis
+Marke: Testküche
+Bezug: 100 g
+Energie: ca. 139 kcal
+Fett: ca. 5,2 g
+Kohlenhydrate: ca. 12,8 g
+davon Zucker: ca. 4,3 g
+Ballaststoffe: ca. 1,1 g
+Eiweiß: ca. 9,8 g
+Salz: ca. 0,53 g
+Wasser: ca. 69 g
+Portion: Teller = 315 g
+
+----------------
+
+15 · Grießbrei
+GutEssen-Import 1
+Name: Testimport Grießbrei
+Bezug: 100 g
+Energie: 129 kcal
+Fett: 6,6 g
+Kohlenhydrate: 14,5 g
+davon Zucker: 4,8 g
+Ballaststoffe: 1,7 g
+Eiweiß: 2 g
+Salz: 0,55 g
+Wasser: 73 g
+Portion: Teller = 320 g
+
+----------------
+
+16 · Haferbrei
+GutEssen-Import 1
+Name: Testimport Haferbrei
+Marke: Testküche
+Bezug: 100 g
+Energie: ca. 92 kcal
+Fett: ca. 1 g
+Kohlenhydrate: ca. 16,2 g
+davon Zucker: ca. 5,4 g
+Ballaststoffe: ca. 2,3 g
+Eiweiß: ca. 3,3 g
+Salz: ca. 0,57 g
+Wasser: ca. 75 g
+Portion: Teller = 325 g
+
+----------------
+
+17 · Bohnensalat
+GutEssen-Import 1
+Name: Testimport Bohnensalat
+Bezug: 100 g
+Energie: ca. 113 kcal
+Fett: ca. 2,4 g
+Kohlenhydrate: ca. 17,9 g
+davon Zucker: ca. 6 g
+Ballaststoffe: ca. 0,5 g
+Eiweiß: ca. 4,6 g
+Salz: ca. 0,6 g
+Wasser: ca. 73 g
+Portion: Teller = 330 g
+Portion: Schälchen = 150 g
+
+----------------
+
+18 · Nudelsalat
+GutEssen-Import 1
+Name: Testimport Nudelsalat
+Marke: Testküche
+Bezug: 100 g
+Energie: 138 kcal
+Fett: 3,8 g
+Kohlenhydrate: 19,6 g
+davon Zucker: 6,5 g
+Ballaststoffe: 1,1 g
+Eiweiß: 5,9 g
+Salz: 0,63 g
+Wasser: 68 g
+Portion: Teller = 335 g
+
+----------------
+
+19 · Kartoffelsalat
+GutEssen-Import 1
+Name: Testimport Kartoffelsalat
+Bezug: 100 g
+Energie: ca. 103 kcal
+Fett: ca. 5,2 g
+Kohlenhydrate: ca. 6 g
+davon Zucker: ca. 2 g
+Ballaststoffe: ca. 1,7 g
+Eiweiß: ca. 7,2 g
+Salz: ca. 0,65 g
+Wasser: ca. 78 g
+Portion: Teller = 340 g
+
+----------------
+
+20 · Couscoussalat
+GutEssen-Import 1
+Name: Testimport Couscoussalat
+Marke: Testküche
+Bezug: 100 g
+Energie: ca. 129 kcal
+Fett: ca. 6,6 g
+Kohlenhydrate: ca. 7,7 g
+davon Zucker: ca. 2,6 g
+Ballaststoffe: ca. 2,3 g
+Eiweiß: ca. 8,5 g
+Salz: ca. 0,68 g
+Wasser: ca. 73 g
+Portion: Teller = 345 g
+
+----------------
+
+21 · Kürbissuppe
+GutEssen-Import 1
+Name: Testimport Kürbissuppe
+Bezug: 100 g
+Energie: 87 kcal
+Fett: 1 g
+Kohlenhydrate: 9,4 g
+davon Zucker: 3,1 g
+Ballaststoffe: 0,5 g
+Eiweiß: 9,8 g
+Salz: 0,7 g
+Wasser: 77 g
+Portion: Teller = 350 g
+Portion: Schälchen = 150 g
+
+----------------
+
+22 · Käsespätzle
+GutEssen-Import 1
+Name: Testimport Käsespätzle
+Marke: Testküche
+Bezug: 100 g
+Energie: ca. 76 kcal
+Fett: ca. 2,4 g
+Kohlenhydrate: ca. 11,1 g
+davon Zucker: ca. 3,7 g
+Ballaststoffe: ca. 1,1 g
+Eiweiß: ca. 2 g
+Salz: ca. 0,73 g
+Wasser: ca. 81 g
+Portion: Teller = 355 g
+
+----------------
+
+23 · Pfannkuchen
+GutEssen-Import 1
+Name: Testimport Pfannkuchen
+Bezug: 100 g
+Energie: ca. 102 kcal
+Fett: ca. 3,8 g
+Kohlenhydrate: ca. 12,8 g
+davon Zucker: ca. 4,3 g
+Ballaststoffe: ca. 1,7 g
+Eiweiß: ca. 3,3 g
+Salz: ca. 0,75 g
+Wasser: ca. 76 g
+Portion: Teller = 360 g
+
+----------------
+
+24 · Rührei
+GutEssen-Import 1
+Name: Testimport Rührei
+Marke: Testküche
+Bezug: 100 g
+Energie: 128 kcal
+Fett: 5,2 g
+Kohlenhydrate: 14,5 g
+davon Zucker: 4,8 g
+Ballaststoffe: 2,3 g
+Eiweiß: 4,6 g
+Salz: 0,77 g
+Wasser: 71 g
+Portion: Teller = 365 g
+
+----------------
+
+25 · Tomatensoße
+GutEssen-Import 1
+Name: Testimport Tomatensoße
+Bezug: 100 g
+Energie: ca. 149 kcal
+Fett: ca. 6,6 g
+Kohlenhydrate: ca. 16,2 g
+davon Zucker: ca. 5,4 g
+Ballaststoffe: ca. 0,5 g
+Eiweiß: ca. 5,9 g
+Salz: ca. 0,8 g
+Wasser: ca. 69 g
+Portion: Teller = 370 g
+Portion: Schälchen = 150 g
+
+----------------
+
+26 · Kräuterquark
+GutEssen-Import 1
+Name: Testimport Kräuterquark
+Marke: Testküche
+Bezug: 100 g
+Energie: ca. 112 kcal
+Fett: ca. 1 g
+Kohlenhydrate: ca. 17,9 g
+davon Zucker: ca. 6 g
+Ballaststoffe: ca. 1,1 g
+Eiweiß: ca. 7,2 g
+Salz: ca. 0,83 g
+Wasser: ca. 71 g
+Portion: Teller = 375 g
+
+----------------
+
+27 · Früchtetee mit Honig
+GutEssen-Import 1
+Name: Testimport Früchtetee mit Honig
+Bezug: 100 ml
+Energie: 137 kcal
+Fett: 2,4 g
+Kohlenhydrate: 19,6 g
+davon Zucker: 6,5 g
+Ballaststoffe: 1,7 g
+Eiweiß: 8,5 g
+Salz: 0,85 g
+Wasser: 66 g
+Portion: Tasse = 250 ml
