@@ -1,10 +1,10 @@
 # GutEssen V73 · KI-Verbrauch zurücksetzen – Prüfbericht
 
-01.01.2027 · Zweig `claude/project-thread-cx7asv`, App-Stand `580b69e` · Produktiv: V72 (`449c522`)
+01.01.2027 · Zweig `claude/project-thread-cx7asv`, App-Stand `580b69e` · Vorher produktiv: V72 (`449c522`)
 
-## Empfehlung
+## Ergebnis
 
-**Bereit zur Abnahme auf dem iPhone. V73 ist nicht veröffentlicht.**
+**Freigegeben durch die Projektleitung am 01.01.2027 und veröffentlicht.** Worker-Version `9aa11126`.
 
 ## Was neu ist
 
@@ -19,7 +19,7 @@ Unter „Kosten“ steht „Zurücksetzen“. Nach einer Rückfrage zeigt „Bis
 
 WebKit und Chromium: **je 35 Testdateien bestanden.** Neu geprüft: Zurücksetzen und neue Grenze danach, Abbrechen, Doppeltipp, kein Internet, Verbindung weg, falscher Code, laufender Auftrag, leeres Kostenbuch, hell und dunkel. Echter Worker-Code, OpenAI nachgestellt.
 
-Nicht geprüft: echtes iPhone und der echte Cloudflare-Betrieb von V73.
+Nicht von Claude geprüft: echtes iPhone und ein echtes Zurücksetzen bei Cloudflare.
 
 ## iPhone-Abnahme
 
@@ -33,4 +33,4 @@ Oben steht „V73 · TEST“. Die KI ist nachgestellt, es entstehen keine Kosten
 
 ## Veröffentlichung und Rückweg
 
-Worker und App wie in KI_KOSTEN.md, zuerst der Worker. Rückweg: App aus `referenz-v72-449c522` (bei der Freigabe anlegen), Worker-Version `e76d5047`. Nach einem Zurücksetzen zählt der ältere Worker wieder alle Aufträge zusammen.
+Worker und App wie in KI_KOSTEN.md, zuerst der Worker. Rückweg: App aus `referenz-v72-449c522`, Worker-Version `e76d5047`. Nach einem Zurücksetzen zählt der ältere Worker wieder alle Aufträge zusammen.

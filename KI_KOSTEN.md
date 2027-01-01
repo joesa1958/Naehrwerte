@@ -30,14 +30,16 @@
 
 ## Veröffentlichung (nur nach Freigabe)
 
-Für V72 am 01.01.2027 ausgeführt, laufende Worker-Version `e76d5047`. Für spätere Worker-Änderungen gelten die Schritte 1, 3 und 4; `GESAMTLIMIT_USD` dabei aus der laufenden Version übernehmen (`inherit`), nicht neu setzen.
+Für V72 am 01.01.2027 ausgeführt (Worker-Version `e76d5047`), für V73 am selben Tag (Worker-Version `9aa11126`, laufend). Für spätere Worker-Änderungen gelten die Schritte 1, 3 und 4; `GESAMTLIMIT_USD` dabei aus der laufenden Version übernehmen (`inherit`), nicht neu setzen.
 
 1. Laufenden Worker erneut sichern und mit der Sicherung vergleichen.
 2. `tools/gutessen-kosten.sql` in `app-api-usage` ausführen. Der Zeitpunkt steht danach als „Erfasst seit“ in der App.
 3. Worker zusammensetzen und hochladen. Alle Secrets und die Datenbankbindung behalten, `GESAMTLIMIT_USD` = `15` ergänzen.
-4. Prüfen: `/health` meldet Version 2, `/kosten` ohne Code antwortet mit 401, `/womo-usage` ohne Code ebenfalls.
+4. Prüfen: `/health` meldet Version 2 (ab V73: 3), `/kosten` ohne Code antwortet mit 401, `/womo-usage` ohne Code ebenfalls.
 5. Rückweg-Zweig `referenz-v71-d2782a5` anlegen, App ohne `pruefung/` nach `main`.
 
 Die Reihenfolge ist unkritisch: V71 arbeitet mit dem neuen Worker weiter. V72 zeigt mit dem alten Worker nur „Dienst nicht erreichbar“ bei den Kosten.
 
-**Rückweg:** App aus `referenz-v71-d2782a5`, Worker bei Cloudflare unter „Deployments“ auf Version `0c376165` zurückstellen. Die Kostentabelle bleibt stehen.
+**Rückweg V73 auf V72:** App aus `referenz-v72-449c522`, Worker auf Version `e76d5047`. Nach einem Zurücksetzen zählt er wieder alle Aufträge zusammen.
+
+**Rückweg auf V71:** App aus `referenz-v71-d2782a5`, Worker bei Cloudflare unter „Deployments“ auf Version `0c376165` zurückstellen. Die Kostentabelle bleibt stehen.

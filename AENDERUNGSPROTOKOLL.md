@@ -1,4 +1,4 @@
-## 01.01.2027 · V73 KI-Verbrauch zurücksetzen (Testversion, nicht freigegeben)
+## 01.01.2027 · V73 KI-Verbrauch zurücksetzen (Produktivfreigabe 01.01.2027)
 
 Taste „Zurücksetzen“ unter „Kosten“ mit Rückfrage. Alte Aufträge bleiben im Kostenbuch. Tests 31 und 32 erweitert.
 
