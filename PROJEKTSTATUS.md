@@ -1,3 +1,9 @@
+## Stand am 01.01.2027 (V72, Testversion)
+
+**V72 liegt zur Abnahme bereit, produktiv bleibt V71.** KI-Einstellungen wie in der Rezepte-App, Kostenübersicht, Gesamtkostengrenze im Worker. Datenformat unverändert. Bericht: [PRUEFBERICHT_V72.md](PRUEFBERICHT_V72.md), Dienst und Veröffentlichung: [KI_KOSTEN.md](KI_KOSTEN.md).
+
+---
+
 ## Stand am 22.12.2026 (V71)
 
 **V71 ist produktiv** (Freigabe der Projektleitung 22.12.2026 nach Abnahme auf einem iPhone; zweites iPhone ausgelassen). Rückweg: Zweig `referenz-v70-16376fa` (V70).

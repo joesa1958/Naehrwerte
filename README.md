@@ -66,6 +66,7 @@ Neue Version: `APP_VERSION` in `app.js`, `version.json` und die `?v=`-Angaben in
 
 ## KI-Schnittstelle seit V52
 
+- Kosten, Kostengrenze und Veröffentlichung des Workers: KI_KOSTEN.md (ab V72).
 - Worker-Quellcode: `gutessen-worker.js`. Die zwei verschlüsselten Worker-Secrets heißen `OPENAI_API_KEY` und `GUTESSEN_ACCESS_TOKEN`. Keine echten Schlüssel im Repo.
 - Einstellungen: pro Gerät nur den 64-stelligen GutEssen-Zugang hinterlegen, nie den OpenAI-Schlüssel. Der App-Zugang liegt lokal im Browser; nicht in Dropbox. Fotos und freiwilliger Hinweis werden über den Worker an OpenAI gesendet; Tagebuchdaten bleiben in Dropbox. `store:false` wird beim API-Aufruf gesetzt; das ist keine Zusicherung völliger Protokollfreiheit.
 - Fotoanalyse: nur eindeutige Namensübereinstimmungen werden automatisch übernommen; sonst KI-Schätzung und auswählbare Datenbanktreffer. Die Schätzung ist keine Messung. Nährwerte werden auf 100 g normalisiert, Menge bleibt individuell editierbar, Wasser und Salz sind enthalten. Foto-Mengen sind Gramm; Getränke können weiterhin manuell als ml eingetragen werden. Die Nährwerttabelle liefert keinen Wasserwert; dieser bleibt manuell ergänzbar. Neue Schätzwerte werden nicht ungeprüft als Stammdaten angelegt.
