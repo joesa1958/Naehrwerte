@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 77;
+const APP_VERSION = 78;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -2318,15 +2318,23 @@ function recipePortion(x, count) {
 function recipeTransferBasis(x) {
   const port = recipePortion(x,1);
   if(port) return {kind:'port', n:port, grams:Number.isFinite(x.nutrition.gPort)&&x.nutrition.gPort>0?x.nutrition.gPort:null};
+  return recipeHundredBasis(x);
+}
+function recipeHundredBasis(x) {
   const g=x?.nutrition?.g100, basis=x?.nutritionBasis;
   if(!g || x.nutritionMethod==='filtrate' || basis && (x.serves!==basis.serves || JSON.stringify(x.ingredients)!==JSON.stringify(basis.ingredients))) return null;
   const keys=['kcal','e','f','kh','z','b','s','w'];
   if(!keys.slice(0,4).every(k=>Number.isFinite(g[k])&&g[k]>=0))return null;
   return {kind:'gram',n:keys.map(k=>Number.isFinite(g[k])&&g[k]>=0?g[k]:null),grams:null};
 }
+// Eine bekannte Portionsmasse verbindet die beiden Eingabefelder exakt.
+function recipeGramBasis(x) {
+  const b=recipeTransferBasis(x);
+  return b?.kind==='port'&&b.grams?{...b,kind:'gram'}:recipeHundredBasis(x);
+}
 function recipeTransferValues(b, quantity) {
   if(!b||!Number.isFinite(quantity)||quantity<=0)return null;
-  const factor=b.kind==='gram'?quantity/100:quantity;
+  const factor=b.kind==='gram'?quantity/(b.grams||100):quantity;
   const n=b.n.map(x=>x===null?null:x*factor);
   return n.every(x=>x===null||Number.isFinite(x)&&x>=0)?n:null;
 }
@@ -2346,19 +2354,35 @@ function recipePortionView(x,d,ml) {
   if(rz.fromIngredients)return '';
   const b=recipeTransferBasis(x);
   if(!b)return screen('<div class="card para">Es fehlen gültige Nährwerte je Portion oder je 100 g. Bei Bedarf kannst du sie aus den Zutaten berechnen.</div><button class="secondary" data-act="rzIngredients">Aus Zutaten berechnen</button>');
-  const grams=b.kind==='gram', q=rz.directQuantity??(grams?100:1), step=grams?10:0.25;
-  return screen('<section class="card"><div class="field"><label for="rzPortions">'+(grams?'Menge in Gramm':'Portionen')+'</label><div class="qrow recipe-count"><button type="button" class="step" data-act="rzPortStep" data-d="-'+step+'" aria-label="Weniger">−</button><input id="rzPortions" type="text" inputmode="decimal" value="'+esc(editNumber(q))+'" aria-label="'+(grams?'Gramm':'Portionen')+'" required><span id="rzPortWeight">'+(grams?'g':b.grams?fmtG(q*b.grams)+' g':'Portionen')+'</span><button type="button" class="step" data-act="rzPortStep" data-d="'+step+'" aria-label="Mehr">+</button></div></div></section>'+
-    '<div id="rzPortGrid">'+recipeTransferGrid(b,q)+'</div><button class="primary" data-act="rzPortEnter">Rezept eintragen</button><button class="secondary" data-act="rzIngredients">Zutaten anpassen</button>');
+  const grams=b.kind==='gram', gb=recipeGramBasis(x), dual=!grams&&!!gb;
+  const mode=grams||dual&&rz.directMode==='gram'?'gram':'port';
+  const q=rz.directQuantity??(mode==='gram'?100:1), step=grams?10:0.25;
+  const portQ=mode==='port'?editNumber(q):b.grams?editNumber(Number((q/b.grams).toFixed(6))):'';
+  const gramQ=mode==='gram'?editNumber(q):b.grams?editNumber(Number((q*b.grams).toFixed(6))):'';
+  const gramField=dual?'<div class="qrow recipe-grams"><label for="rzGrams">oder gesamt</label><input id="rzGrams" type="text" inputmode="decimal" value="'+esc(gramQ)+'" aria-label="Gesamtgewicht in Gramm"><span>g</span></div>':!grams?'<p class="hint">Grammangabe erst mit Portionsgewicht oder Nährwerten je 100 g möglich.</p>':'';
+  return screen('<section class="card"><div class="field"><label for="rzPortions">'+(grams?'Menge in Gramm':'Portionen')+'</label><div class="qrow recipe-count"><button type="button" class="step" data-act="rzPortStep" data-d="-'+step+'" aria-label="Weniger">−</button><input id="rzPortions" type="text" inputmode="decimal" value="'+esc(grams?gramQ:portQ)+'" aria-label="'+(grams?'Gramm':'Portionen')+'"><span id="rzPortWeight">'+(grams?'g':b.grams?'à '+fmtG(b.grams)+' g':'Portionen')+'</span><button type="button" class="step" data-act="rzPortStep" data-d="'+step+'" aria-label="Mehr">+</button></div>'+gramField+'</div></section>'+
+    '<div id="rzPortGrid">'+recipeTransferGrid(mode==='gram'?gb:b,q)+'</div><button class="primary" data-act="rzPortEnter">Rezept eintragen</button><button class="secondary" data-act="rzIngredients">Zutaten anpassen</button>');
 }
-function rzPortRefresh() {
-  const input=$('#rzPortions'), grid=$('#rzPortGrid'), weight=$('#rzPortWeight');
-  if(!input||!grid||!rz)return;
-  const b=recipeTransferBasis(rz.recipe), q=decimal(input.value);
-  const n=recipeTransferValues(b,q);
+function rzPortRead(source) {
+  const b=recipeTransferBasis(rz?.recipe), p=$('#rzPortions'), g=$('#rzGrams');
+  const mode=b?.kind==='gram'||(g&&((source||rz?.directMode)==='gram'))?'gram':'port';
+  const input=mode==='gram'&&g?g:p, basis=mode==='gram'?recipeGramBasis(rz?.recipe):b;
+  const q=decimal(input?.value), n=recipeTransferValues(basis,q);
+  return {mode,input,other:mode==='gram'?g?p:null:g,basis,q,n,b};
+}
+function rzPortRefresh(source) {
+  const grid=$('#rzPortGrid');if(!grid||!rz)return;
+  const {mode,input,other,basis,q,n,b}=rzPortRead(source);
+  if(!input)return;
+  rz.directMode=mode;
   input.setCustomValidity(n?'':'Bitte eine positive Menge eingeben');
+  if(other) {
+    other.setCustomValidity('');
+    const v=n&&b?.grams?(mode==='gram'?q/b.grams:q*b.grams):null;
+    other.value=v===null?'':editNumber(Number(v.toFixed(6)));
+  }
   if(n)rz.directQuantity=q;
-  grid.innerHTML=recipeTransferGrid(b,q);
-  if(weight&&b?.kind==='port'&&b.grams)weight.textContent=n?fmtG(q*b.grams)+' g':'–';
+  grid.innerHTML=recipeTransferGrid(basis,q);
   const btn=$('[data-act="rzPortEnter"]');if(btn)btn.disabled=!n;
 }
 function rzSelect(d,ml,rid) {
@@ -3030,10 +3054,10 @@ document.addEventListener('click', async e => {
       if(!field||!b0)break;
       const delta=+b.dataset.d, current=decimal(field.value), base=Number.isFinite(current)&&current>0?current:(b0.kind==='gram'?100:1);
       const next=Math.max(b0.kind==='gram'?1:0.01,Math.round((base+delta)*100)/100);
-      field.value=editNumber(next);rzPortRefresh();break;
+      field.value=editNumber(next);rzPortRefresh(b0.kind==='gram'?'gram':'port');break;
     }
     case 'rzPortEnter': {
-      const count = decimal($('#rzPortions')?.value), basis=recipeTransferBasis(rz?.recipe), n=recipeTransferValues(basis,count);
+      const {q:count,basis,n}=rzPortRead();
       if (!n || !rz || rz.key !== r.d+'/'+r.ml+'/'+r.id || rz.fromIngredients) { toast('Mengenangaben prüfen'); break; }
       addEstimate(r.d, amtMeal || r.ml, rz.name+' · '+editNumber(count)+(basis.kind==='gram'?' g':' Port.'), n);
       rz=null; location.hash=dayHref(r.d); break;
@@ -3226,7 +3250,7 @@ function refreshResults() { const r = route(), c = $('#results'); if (r.v === 'a
 let searchT = null;
 document.addEventListener('input', e => {
   const t = e.target;
-  if(t.id==='rzPortions'){rzPortRefresh();return;}
+  if(t.id==='rzPortions'||t.id==='rzGrams'){rzPortRefresh(t.id==='rzGrams'?'gram':'port');return;}
   if(t.id==='batchText'){
     const d=batchState(); d.text=t.value; d.preview=null; d.error='';
     $('#batchPreview').innerHTML=''; const b=$('[data-act="batchSave"]'); b.disabled=true; b.textContent='Lebensmittel importieren'; return;

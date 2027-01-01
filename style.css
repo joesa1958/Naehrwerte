@@ -503,3 +503,8 @@ button.star { font-size: 26px; color: #C29200; }
 .recipe-count { justify-content:space-between; }
 .recipe-count input { min-width:0; width:72px; }
 .recipe-count span { flex:1; min-width:0; overflow-wrap:anywhere; }
+
+.recipe-grams { margin-top:12px; }
+.recipe-grams label { margin:0; flex:0 1 auto; color:var(--muted); font-size:14px; }
+.recipe-grams input { width:88px; min-width:0; }
+.recipe-grams span { flex:0 0 auto; }
