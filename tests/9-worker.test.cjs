@@ -1,6 +1,6 @@
 // Echtes Worker-Modul, ausschließlich lokaler Fetch-Ersatz.
 const src=require('node:fs').readFileSync(__dirname+'/../gutessen-worker.js','utf8');
-const env={GUTESSEN_ACCESS_TOKEN:'x'.repeat(40),OPENAI_API_KEY:'synthetic'};
+const env={GESAMTLIMIT_USD:'15',API_USAGE_DB:require('./d1.cjs')(),GUTESSEN_ACCESS_TOKEN:'x'.repeat(40),OPENAI_API_KEY:'synthetic'};
 return (async()=>{
  for(const [response,status] of [[{ok:false,status:429},429],[{ok:true,json:async()=>({status:'incomplete'})},502],[{ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{}'}]}]})},502]]){
   let called=0;

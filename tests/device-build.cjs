@@ -16,7 +16,7 @@ module.exports=function build(dest){
  .replace(/^.*Restguthaben bei OpenAI.*$/m,'<p class="hint">Nur Testantworten. Keine Bildübertragung.</p>')
  .replace("const APP_NAME = 'GutEssen'","const APP_NAME = 'GutEssen Test'")
  .replace(/let gutessenToken = .*;/,"let gutessenToken = '0'.repeat(64);")
- .replace(/<section class="group"><div class="grouphead"><span class="grouptitle">Foto-Schätzung \(OpenAI\)<\/span>[\s\S]*?<\/section>/,'')
+ .replace(/^const KI_CLOUDFLARE = .*;$/m,"const KI_CLOUDFLARE = '#/einstellungen';").replace(/^const KI_GUTHABEN = .*;$/m,"const KI_GUTHABEN = '#/einstellungen';")
  .replace(/<button class="secondary danger" data-act="logout">.*?<\/button>/,'')
  .replace(/<b>Verbunden\.<\/b> Das Tagebuch liegt.*?<\/b>\./,'<b>Simulation auf diesem Gerät.</b> Kein Zugriff auf Dropbox.')
  .replace('Dropbox synchron','Test lokal gespeichert')

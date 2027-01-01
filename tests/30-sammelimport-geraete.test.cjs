@@ -76,7 +76,7 @@ require('./browser.cjs')('Sammelimport Geräte',async({p,ev,check,state,go,devic
  const r=await syncNow(A);check('Dauerhafte Ablehnung: Auftrag bleibt offen, kein Sperrzustand',[r[1],r[2],Object.values(state.doc.foods).some(f=>f.name.startsWith('Ablehnung'))],[1,false,false]);
  state.conflict=false;check('Danach abgeglichen',await syncNow(A),['ok',0,false]);
 
- // 7. V70 auf einem anderen Gerät liest und nutzt die importierten Lebensmittel; offene V70-Änderung überlebt den Wechsel auf V71
+ // 7. V70 auf einem anderen Gerät liest und nutzt die importierten Lebensmittel; offene V70-Änderung überlebt den Wechsel auf die aktuelle Version
  const files=v70(),C=await device({files});
  check('Gerät C läuft mit V70',await C.ev(()=>APP_VERSION),70);
  await syncNow(A);check('V70 liest den Stand unverändert',await snap(C),await snap(A));
@@ -85,7 +85,7 @@ require('./browser.cjs')('Sammelimport Geräte',async({p,ev,check,state,go,devic
  check('V70 speichert Eintrag mit importiertem Lebensmittel',await syncNow(C),['ok',0,false]);
  C.net.offline=true;await C.ev(e=>commit({t:'add',day:'2024-03-05',p:'alpha',e}),entry('v70offen'));
  await syncNow(C);Object.keys(files).forEach(k=>delete files[k]);await C.p.reload();await C.p.waitForFunction(()=>typeof writer!=='undefined'&&writer&&!syncing&&store.status!=='idle');
- check('Wechsel auf V71 behält offene Änderung',await C.ev(()=>[APP_VERSION,store.pending.length,dayEntries('2024-03-05','alpha').length]),[71,1,1]);
+ check('Wechsel auf die aktuelle Version behält offene Änderung',await C.ev(()=>[APP_VERSION,store.pending.length,dayEntries('2024-03-05','alpha').length]),[require('../version.json').v,1,1]);
  await typed(C,one('Nach Wechsel'));await save(C);C.net.offline=false;
  check('Tagebuch und Sammelimport zusammen abgeglichen',await syncNow(C),['ok',0,false]);
  check('Eintrag und Lebensmittel in Dropbox',[state.doc.log.alpha['2024-03-04'].length,state.doc.log.alpha['2024-03-05'].length,Object.values(state.doc.foods).filter(f=>f.name.startsWith('Nach Wechsel')).length],[1,1,1]);

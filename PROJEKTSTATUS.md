@@ -1,6 +1,12 @@
+## Stand am 01.01.2027 (V72)
+
+**V72 ist produktiv** (Freigabe der Projektleitung 01.01.2027). Rückweg: Zweig `referenz-v71-d2782a5` (V71), Worker-Version `0c376165`. KI-Einstellungen wie in der Rezepte-App, Kostenübersicht, Gesamtkostengrenze im Worker. Datenformat unverändert. Bericht: [PRUEFBERICHT_V72.md](PRUEFBERICHT_V72.md), Dienst und Veröffentlichung: [KI_KOSTEN.md](KI_KOSTEN.md).
+
+---
+
 ## Stand am 22.12.2026 (V71)
 
-**V71 ist produktiv** (Freigabe der Projektleitung 22.12.2026 nach Abnahme auf einem iPhone; zweites iPhone ausgelassen). Rückweg: Zweig `referenz-v70-16376fa` (V70).
+**V71 war produktiv bis 01.01.2027** (Freigabe der Projektleitung 22.12.2026 nach Abnahme auf einem iPhone; zweites iPhone ausgelassen). Rückweg: Zweig `referenz-v70-16376fa` (V70).
 
 Sammelimport aus Textdatei oder mehreren strukturierten Textblöcken für „Unsere Lebensmittel“. Vorschau und einmalige Bestätigung, unbekannte Werte und Portionen erhalten, vorhandene Einträge nicht überschreiben. Datenformat v2 unverändert; normale Lebensmitteleinträge im atomaren Journal, zusätzliche anlegende Semantik für V71. Unabhängige Prüfung am 22.12.2026: Fehler behoben, 30 Testgruppen unter WebKit und Chromium bestanden. [PRUEFBERICHT_V71.md](PRUEFBERICHT_V71.md), [TEXTIMPORT_FORMAT.md](TEXTIMPORT_FORMAT.md).
 

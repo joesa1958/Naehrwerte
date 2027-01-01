@@ -5,7 +5,7 @@ const entry=(id='test',kcal=100)=>({id,meal:'mittag',name:'Probe',unit:'g',g:100
 const add=(id='test',p='alpha',day='2024-01-02')=>({t:'add',day,p,e:entry(id)});
 module.exports=async function run(title,test,{persistent=false,...initial}={}){
  // persistent: Profil auf der Platte wie bei der installierten App. WebKit verwirft im privaten Fenster den Cache-Speicher beim Neuladen.
- const look={locale:'de-DE',timezoneId:'Europe/Berlin',viewport:{width:390,height:844}},profile=persistent&&fs.mkdtempSync(path.join(require('node:os').tmpdir(),'gutessen-profil-'));
+ const look={locale:'de-DE',timezoneId:'Europe/Berlin',viewport:{width:390,height:844},deviceScaleFactor:process.env.SHOTS?2:1},profile=persistent&&fs.mkdtempSync(path.join(require('node:os').tmpdir(),'gutessen-profil-'));
  const b=profile?null:await require('./engine.cjs')(),ctx=profile?await require('./engine.cjs').persistent(profile,look):await b.newContext(look);
  let count=0;
  try{
