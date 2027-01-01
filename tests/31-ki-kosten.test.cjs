@@ -46,6 +46,19 @@ function dienst(openai,{limit='15',db=D1(),env={}}={}){
   d=dienst(f);await d.foto();d.db.sql.exec("UPDATE gutessen_kosten SET zeit=zeit-200000 WHERE art='meal'");s=await d.stand();ok(name+': als ungeklärt reserviert, nicht erfunden',s.gesamtUsd===0&&s.ungeklaertUsd===.05);}
  d=dienst(()=>antwort(U(2000,5000),{status:'incomplete'}));r=await d.foto();ok('Unvollständige Antwort wird trotzdem abgerechnet',r.status===502&&(await d.stand()).gesamtUsd===.027);
  d=dienst(()=>antwort(U(1000,0)));const warten=[];await d.foto({waitUntil:p=>warten.push(p)});ok('Auftrag läuft bei Verbindungsabbruch weiter',warten.length===1);
+ // Zurücksetzen
+ d=dienst(()=>antwort(U(20000,4000)),{limit:'0.10'});await d.foto();await d.foto();const null0=(o={})=>d.ruf('/kosten/zuruecksetzen',{method:'POST',...o});
+ ok('Voll vor dem Zurücksetzen',(await d.stand()).voll&&(await d.foto()).status===402);
+ d.db.sql.exec("UPDATE gutessen_kosten SET zeit=zeit-5000");const alterStart=(await d.stand()).seit;
+ r=await null0();s=await r.json();ok('Zurückgesetzt: 0 $, neues Datum, kein letzter Auftrag',r.status===200&&s.gesamtUsd===0&&s.letzterUsd===null&&!s.voll&&s.gesamtlimitUsd===.1&&s.seit>alterStart);
+ ok('Alte Aufträge bleiben im Kostenbuch',d.db.sql.prepare("SELECT SUM(kosten) k,COUNT(*) n FROM gutessen_kosten WHERE art='meal'").get().k===80000);
+ ok('Danach gilt die Grenze neu',(await d.foto()).status===200&&(await d.foto()).status===200&&(await d.foto()).status===402&&(await d.stand()).gesamtUsd===.08);
+ ok('Zurücksetzen nur mit Code und per POST',(await null0({headers:{Authorization:'Bearer falsch'}})).status===401&&(await d.ruf('/kosten/zuruecksetzen')).status===405&&(await d.stand()).gesamtUsd===.08);
+ d.db.sql.exec(d.db.ddl);ok('Einrichtung erneut ausgeführt: Stand bleibt',(await d.stand()).gesamtUsd===.08);
+ let frei;d=dienst(()=>new Promise(f=>{frei=()=>f(antwort(U(1000,0)))}));const offen=d.foto();while(!frei)await new Promise(f=>setTimeout(f,5));
+ r=await d.ruf('/kosten/zuruecksetzen',{method:'POST'});ok('Während eines Auftrags gesperrt',r.status===409&&(await r.json()).code==='laeuft');frei();await offen;ok('Kosten des laufenden Auftrags gezählt',(await d.stand()).gesamtUsd===.001);
+ d=dienst(()=>{throw Error('Netz')});await d.foto();d.db.sql.exec("UPDATE gutessen_kosten SET zeit=zeit-200000 WHERE art='meal'");await d.ruf('/kosten/zuruecksetzen',{method:'POST'});ok('Ungeklärtes wird mit zurückgesetzt',(await d.stand()).ungeklaertUsd===0);
+ d=dienst(()=>antwort(U(1,1)));d.db.sql.exec('DELETE FROM gutessen_kosten');ok('Leeres Kostenbuch: Zurücksetzen richtet nichts ein',(await d.ruf('/kosten/zuruecksetzen',{method:'POST'})).status===503&&(await d.foto()).status===503);
  // Zugang
  d=dienst(()=>antwort(U(1,1)));
  ok('Falscher Code: kein Kostenstand, kein Auftrag',(await d.ruf('/kosten',{headers:{Authorization:'Bearer falsch'}})).status===401&&(await d.ruf('/analyse',{method:'POST',headers:{Authorization:'Bearer falsch'}})).status===401&&!d.calls.length);
@@ -66,5 +79,6 @@ function dienst(openai,{limit='15',db=D1(),env={}}={}){
  const b=JSON.parse(ls.d['integration58.kiBuch']);b.limit='0.10';ls.setItem('integration58.kiBuch',JSON.stringify(b));
  const st=[];for(let i=0;i<5;i++)st.push((await tf()).status);s=await (await win.kiTestdienst(new URL('https://foto.invalid/kosten'),{headers:H})).json();
  ok('Testdienst '+st,st.join()==='200,200,200,402,402'&&s.gesamtUsd===.0606&&s.letzterUsd===.0202&&s.voll);
+ s=await (await win.kiTestdienst(new URL('https://foto.invalid/kosten/zuruecksetzen'),{method:'POST',headers:H})).json();ok('Testdienst setzt zurück',s.gesamtUsd===0&&!s.voll&&(await tf()).status===200);
  console.log('KI-Kosten',n,'bestanden');
 })().catch(e=>{console.error(e);process.exitCode=1});

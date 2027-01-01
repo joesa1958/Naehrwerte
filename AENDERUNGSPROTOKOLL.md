@@ -1,3 +1,9 @@
+## 01.01.2027 · V73 KI-Verbrauch zurücksetzen (Testversion, nicht freigegeben)
+
+Taste „Zurücksetzen“ unter „Kosten“ mit Rückfrage. Alte Aufträge bleiben im Kostenbuch. Tests 31 und 32 erweitert.
+
+---
+
 ## 01.01.2027 · V72 KI-Einstellungen und Kosten (Produktivfreigabe 01.01.2027)
 
 Einstellungsbereich für die KI wie in der Rezepte-App (Schalter, Zugangscode, Kosten). Der Worker erfasst Kosten je Auftrag und setzt eine Gesamtgrenze durch. Tests 31 und 32 neu. Datenformat unverändert.

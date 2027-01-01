@@ -72,6 +72,17 @@ require('./browser.cjs')('KI-Einstellungen',async({p,ctx,go,ev,check,state,sampl
  await tap('kiSchalter');await box.getByText('1,56 $').waitFor();
  await go('lebensmittel/neu');check('An: Etikettenfoto wieder da',await p.locator('#labelin').count(),1);
  for(const z of [1.15,1.3]){await go('');await ev(z=>lsSet('font.'+who(),z),z);await go('einstellungen');await box.getByText('Bisher verbraucht').waitFor();check('Schriftgröße '+z+' ohne Überlauf',await ev(()=>[...document.querySelectorAll('.kiein *')].every(x=>x.scrollWidth<=x.clientWidth+1||getComputedStyle(x).display==='inline')));}
+ // Zurücksetzen
+ check('Taste „Zurücksetzen“ in Rot, vor den Links',await ev(()=>{const k=document.querySelector('[data-act=kiNull]');return [k.innerText,getComputedStyle(k).color,!!(k.compareDocumentPosition(document.querySelector('.kiein a.row'))&4)];}),['Zurücksetzen','rgb(194, 65, 45)',true]);
+ await ev(()=>lsSet('font.'+who(),1));await go('');await go('einstellungen');await shot('v73-kosten');
+ await tap('kiNull');check('Rückfrage, noch nichts geändert',[(await text()).includes('Verbrauch auf 0,00 $ zurücksetzen?'),await wert('Bisher'),net.wege.includes('/kosten/zuruecksetzen')],[true,'1,56 $ von 15,00 $',false]);await shot('v73-rueckfrage');
+ await tap('kiNullNein');check('Abbrechen',[await wert('Bisher'),await box.locator('[data-act=kiNull]').count()],['1,56 $ von 15,00 $',1]);
+ await tap('kiNull');await go('');await go('einstellungen');check('Rückfrage verfällt beim Verlassen',await box.locator('[data-act=kiNullJa]').count(),0);
+ await ctx.setOffline(true);await tap('kiNull');await tap('kiNullJa');await p.locator('#toast',{hasText:'Kein Internet. Es wurde nichts zurückgesetzt.'}).waitFor();await ctx.setOffline(false);net.aus=true;await tap('kiNullJa');await p.locator('#toast',{hasText:'Keine Antwort vom KI-Dienst.'}).waitFor();await box.getByText('Dienst nicht erreichbar').waitFor();net.aus=false;await tap('kiStand');await box.getByText('1,56 $').waitFor();
+ check('Ohne Verbindung nichts zurückgesetzt',db.sql.prepare("SELECT COUNT(*) n FROM gutessen_kosten WHERE art='start'").get().n,1);
+ await tap('kiNull');await box.locator('[data-act=kiNullJa]').dblclick();await box.getByText('0,00 $ von 15,00 $').waitFor();
+ check('Zurückgesetzt, Taste weg, Grenze bleibt',[await wert('Bisher'),await box.locator('[data-act^=kiNull]').count(),await box.getByText('Letzter Auftrag').count(),net.wege.filter(x=>x==='/kosten/zuruecksetzen').length],['0,00 $ von 15,00 $',0,0,1]);
+ check('Nächstes Foto zählt wieder',await foto(),'ok');await ev(()=>{kiVergiss();render()});await box.getByText('0,03 $ von 15,00 $').waitFor();
  check('Tagebuch unberührt, nichts nach Dropbox geschrieben',[JSON.stringify(state.doc)===vorher,state.puts.slice(puts).filter(x=>x.a.path==='/naehrwerte.json').length],[true,0]);
  check('Kein Zugang in der Dropbox-Datei',JSON.stringify(state.puts).includes(erzeugt),false);
 },{seed:{gutessenToken:ALT}});

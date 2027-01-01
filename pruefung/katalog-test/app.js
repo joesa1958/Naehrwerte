@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'integration58.';
-const APP_VERSION = 72;
+const APP_VERSION = 73;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen Test';
 document.title = APP_NAME;
@@ -2540,9 +2540,9 @@ function vFoto(d, ml) {
 const KI_CLOUDFLARE = 'https://dash.cloudflare.com/?to=/:account/workers/services/view/gutessen-api/production/settings';
 const KI_GUTHABEN = 'https://platform.openai.com/account/billing/overview';
 const kiAn = () => lsGet('kiAn', true) !== false; // ohne gespeicherte Wahl wie bisher eingeschaltet
-const ki = { neu: '', weg: false, stand: null, at: 0, laedt: false, nr: 0 };
+const ki = { neu: '', weg: false, stand: null, at: 0, laedt: false, nr: 0, reset: '' };
 const kiVergiss = () => { ki.stand = null; ki.nr++; }; // Stand verwerfen; eine noch laufende Abfrage zählt dann nicht mehr
-const kiReset = () => { ki.neu = ''; ki.weg = false; };
+const kiReset = () => { ki.neu = ''; ki.weg = false; ki.reset = ''; };
 async function kiStandHolen() {
   if (ki.laedt || !kiAn() || !gutessenToken || (ki.stand && Date.now() - ki.at < 60000)) return;
   const code = gutessenToken, nr = ki.nr, ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
@@ -2556,6 +2556,19 @@ async function kiStandHolen() {
   clearTimeout(timer); ki.laedt = false;
   if (nr !== ki.nr || code !== gutessenToken || !kiAn()) { if (route().v === 'settings') kiStandHolen(); return; }
   ki.stand = s; ki.at = Date.now(); if (route().v === 'settings' && !typing()) render();
+}
+async function kiZuruecksetzen() {
+  if (ki.reset === 'laeuft') return;
+  if (navigator.onLine === false) { toast('Kein Internet. Es wurde nichts zurückgesetzt.'); return; }
+  ki.reset = 'laeuft'; render();
+  const code = gutessenToken, ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000); let s = null, fehler = '';
+  try {
+    const r = await window.testFetch(GUTESSEN_API.replace(/\/analyse$/, '/kosten/zuruecksetzen'), { method: 'POST', headers: { Authorization: 'Bearer ' + code }, signal: ctl.signal });
+    s = await r.json(); if (!r.ok || typeof s.gesamtUsd !== 'number') { fehler = s.error || 'Zurücksetzen hat nicht geklappt.'; s = null; }
+  } catch (e) { s = null; fehler = 'Keine Antwort vom KI-Dienst. Bitte den angezeigten Verbrauch prüfen.'; }
+  clearTimeout(timer); ki.reset = ''; kiVergiss();
+  if (s && code === gutessenToken) { ki.stand = s; ki.at = Date.now(); }
+  toast(s ? 'Verbrauch zurückgesetzt' : fehler); if (route().v === 'settings') render();
 }
 // Kleine echte Beträge nicht als 0,00 $ ausgeben
 const kiGeld = n => n > 0 && n < 0.005 ? 'unter 0,01 $' : n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' $';
@@ -2571,7 +2584,10 @@ function kiKosten() {
     <div class="card"><div class="para"><div class="wert"><span>Bisher verbraucht</span><b>${kiGeld(s.gesamtUsd)}${ok ? ' von ' + kiGeld(L) : ''}</b></div>
       <div class="kibalken" role="img" aria-label="${ok ? Math.round(L ? Math.min(1, s.gesamtUsd / L) * 100 : 100) + ' % der Kostengrenze verbraucht' : 'ohne Grenze'}"><i style="width:${ok ? (L ? Math.min(100, s.gesamtUsd / L * 100) : 100) : 0}%"></i></div></div>
     ${typeof s.letzterUsd === 'number' ? `<div class="para kizeile"><div class="wert"><span>Letzter Auftrag</span><b>${kiGeld(s.letzterUsd)}</b></div></div>` : ''}
-    ${s.ungeklaertUsd > 0 ? `<div class="para kizeile"><div class="wert"><span>Ungeklärt, vorsorglich mitgezählt</span><b>${kiGeld(s.ungeklaertUsd)}</b></div></div>` : ''}</div>`;
+    ${s.ungeklaertUsd > 0 ? `<div class="para kizeile"><div class="wert"><span>Ungeklärt, vorsorglich mitgezählt</span><b>${kiGeld(s.ungeklaertUsd)}</b></div></div>` : ''}
+    ${!(s.gesamtUsd > 0 || s.ungeklaertUsd > 0) ? '' : ki.reset ? `<div class="field"><span>Verbrauch auf 0,00 $ zurücksetzen?</span><span class="hint">Gilt für beide iPhones. Das Budget bis zur Kostengrenze beginnt von vorn. Dein Guthaben bei OpenAI ändert sich nicht.</span>
+      <div class="kiknoepfe"><button type="button" class="secondary danger" data-act="kiNullJa"${ki.reset === 'laeuft' ? ' disabled' : ''}>${ki.reset === 'laeuft' ? 'Wird zurückgesetzt …' : 'Ja, zurücksetzen'}</button><button type="button" class="secondary" data-act="kiNullNein"${ki.reset === 'laeuft' ? ' disabled' : ''}>Abbrechen</button></div></div>`
+      : '<div class="field kinull"><button type="button" class="textbtn danger" data-act="kiNull">Zurücksetzen</button></div>'}</div>`;
 }
 function kiEinstellungen() {
   const an = kiAn(), c = gutessenToken, neu = ki.neu, gruppe = (t, x) => `<section class="group"><div class="grouphead"><span class="grouptitle">${t}</span></div>${x}</section>`;
@@ -2582,7 +2598,7 @@ function kiEinstellungen() {
       <div class="kiknoepfe">${neu.trim() ? `<button type="button" class="secondary" data-act="kiKopieren">Kopieren</button><a class="secondary kilink" href="${KI_CLOUDFLARE}" target="_blank" rel="noopener noreferrer">Cloudflare öffnen</a>` : ''}<button type="button" class="primary" data-act="kiSpeichern">Speichern</button><button type="button" class="textbtn" data-act="kiAbbruch">Abbrechen</button></div></div>`
     : c ? `<div class="field"><label>Zugangscode</label><span>•••• •••• •••• auf diesem Gerät gespeichert</span><div class="kiknoepfe"><button type="button" class="secondary" data-act="kiKopieren">Kopieren</button><button type="button" class="secondary" data-act="kiAendern">Ändern</button><button type="button" class="textbtn danger" data-act="kiWeg">${ki.weg ? 'Wirklich entfernen?' : 'Entfernen'}</button></div><span class="hint">Zum zweiten iPhone: kopieren und dort einfügen. Bitte niemandem sonst geben und nicht in einen Chat schreiben.</span></div>`
     : '<div class="field"><label>Zugangscode</label><span class="hint">Einmal je iPhone. Er schützt dein Guthaben vor Fremden und ist nicht der OpenAI-Schlüssel.</span><div class="kiknoepfe"><button type="button" class="primary" data-act="kiAendern">Vorhandenen Code eingeben</button><button type="button" class="secondary" data-act="kiNeu">Neuen Code erzeugen</button></div></div>';
-  const seit = ki.stand && ki.stand.seit ? `Erfasst seit ${new Date(ki.stand.seit).toLocaleDateString('de-DE')} und aus dem tatsächlichen Verbrauch berechnet. Frühere Fotos sind nicht enthalten. ` : '';
+  const seit = ki.stand && ki.stand.seit ? `Erfasst seit ${new Date(ki.stand.seit).toLocaleDateString('de-DE')} und aus dem tatsächlichen Verbrauch berechnet. Ältere Aufträge sind nicht enthalten. ` : '';
   return `<div class="kiein">${gruppe('KI-Fotoauswertung', `<div class="card"><div class="schalter"><span id="s-ki">Fotos mit KI auswerten</span><button type="button" role="switch" aria-checked="${an}" aria-labelledby="s-ki" data-act="kiSchalter"></button></div>${an ? feld : ''}</div>
     <p class="hint">${an ? 'Ein Foto und deine Zusatzinfo gehen nur an OpenAI, wenn du bei „Foto schätzen“ oder „Neues Lebensmittel“ ein Foto aufnimmst oder auswählst.' : 'Ausgeschaltet. Es gehen keine Fotos an OpenAI, die Foto-Tasten für die KI sind ausgeblendet.'}</p>`)}
     ${an && c && !neu ? gruppe('Kosten', `${kiKosten()}<div class="card">${link(KI_CLOUDFLARE, 'Kostengrenze bei Cloudflare ändern')}${link(KI_GUTHABEN, 'Guthaben bei OpenAI ansehen')}</div><p class="hint">${seit}Das Restguthaben zeigt nur OpenAI an.</p>`) : ''}</div>`;
@@ -2975,6 +2991,9 @@ document.addEventListener('click', async e => {
     case 'kiKopieren': navigator.clipboard.writeText(($('#ki-code') ? $('#ki-code').value : gutessenToken).trim()).then(() => toast('Zugangscode kopiert')).catch(() => toast('Kopieren ging nicht. Bitte noch einmal tippen.')); break;
     case 'kiSpeichern': { const k = $('#ki-code').value.trim(); if (!/^[a-f0-9]{64}$/i.test(k)) { toast('Der Zugangscode hat 64 Zeichen (0–9 und a–f). Nicht den OpenAI-Schlüssel eingeben.'); break; } lsSet('gutessenToken', k); gutessenToken = k; kiReset(); kiVergiss(); $('#ki-code').value = ''; if (document.activeElement) document.activeElement.blur(); render(); toast('Zugangscode auf diesem Gerät gespeichert'); break; }
     case 'kiWeg': if (!ki.weg) { ki.weg = true; render(); break; } gutessenToken = ''; lsDel('gutessenToken'); kiReset(); kiVergiss(); render(); toast('Zugangscode von diesem Gerät entfernt'); break;
+    case 'kiNull': ki.reset = 'frage'; render(); break;
+    case 'kiNullNein': ki.reset = ''; render(); break;
+    case 'kiNullJa': kiZuruecksetzen(); break;
     case 'kiStand': kiVergiss(); render(); break;
     case 'wheelPick': { const w = b.closest('.wscroll'), i = MEALS.findIndex(m => m.id === b.dataset.meal); w.scrollTo({ top: i * WH, behavior: 'smooth' }); wheelApply(w, b.dataset.meal); break; }
     case 'drink': {

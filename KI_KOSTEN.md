@@ -14,6 +14,13 @@
 - Gezählt wird ab der Freigabe von V72 (Entscheidung der Projektleitung 01.01.2027). Ältere Fotos wurden nie erfasst.
 - Meldet OpenAI keinen Verbrauch (Abbruch, Serverfehler), erfindet der Dienst keinen Betrag. Die Reservierung von 0,05 $ zählt gegen die Grenze und steht in der App als „Ungeklärt, vorsorglich mitgezählt“.
 
+## Zurücksetzen (ab V73)
+
+- Taste „Zurücksetzen“ unter „Kosten“, mit Rückfrage. Sie fügt eine neue Startzeile in `gutessen_kosten` ein. Summe, Grenze und „Erfasst seit“ zählen ab dort, für beide iPhones.
+- Alte Aufträge bleiben im Kostenbuch, gelöscht wird nichts.
+- Läuft gerade ein Auftrag, lehnt der Dienst ab. Sonst ginge dessen Betrag verloren.
+- Wer den Zugangscode hat, kann zurücksetzen und damit das Budget neu beginnen. Die äußerste Grenze bleibt das Guthaben bei OpenAI.
+
 ## Kostengrenze
 
 - Worker-Variable `GESAMTLIMIT_USD`, zum Beispiel `15` oder `15,50`. Ändern: Cloudflare › `gutessen-api` › Settings › Variables and Secrets › Wert ändern › Deploy.
@@ -23,7 +30,7 @@
 
 ## Veröffentlichung (nur nach Freigabe)
 
-Für V72 am 01.01.2027 ausgeführt, laufende Worker-Version `e76d5047`. Für spätere Worker-Änderungen gelten die Schritte 1, 3 und 4; die Grenze dabei nicht auf 15 zurücksetzen, falls sie geändert wurde.
+Für V72 am 01.01.2027 ausgeführt, laufende Worker-Version `e76d5047`. Für spätere Worker-Änderungen gelten die Schritte 1, 3 und 4; `GESAMTLIMIT_USD` dabei aus der laufenden Version übernehmen (`inherit`), nicht neu setzen.
 
 1. Laufenden Worker erneut sichern und mit der Sicherung vergleichen.
 2. `tools/gutessen-kosten.sql` in `app-api-usage` ausführen. Der Zeitpunkt steht danach als „Erfasst seit“ in der App.

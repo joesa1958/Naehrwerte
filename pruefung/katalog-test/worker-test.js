@@ -4,22 +4,24 @@ window.kiTestdienst=(()=>{
  const code='0'.repeat(64);
  if(!lies()){schreib({limit:'15',zeilen:[{id:'start',zeit:Date.now(),art:'start',stand:'start',reserviert:0,kosten:0}]});ls.setItem('integration58.gutessenToken',JSON.stringify(code));}
  const summe=(z,f)=>z.reduce((a,x)=>a+(f(x)||0),0);
- // Nachbildung genau der fünf Anweisungen des Workers; gegen echtes SQLite prüft sie tests/31-ki-kosten.test.cjs.
+ const seit=z=>z.slice(z.findLastIndex(x=>x.art==='start')); // ab der letzten Startzeile
+ // Nachbildung genau der Anweisungen des Workers; gegen echtes SQLite prüft sie tests/31-ki-kosten.test.cjs.
  const db={prepare:sql=>({bind:(...v)=>({
   run:async()=>{const b=lies(),z=b.zeilen;let n=0;
-   if(sql.startsWith('INSERT')){const [id,zeit,art,stand,reserviert,,r,limit]=v;if(z.some(x=>x.art==='start')&&summe(z,x=>x.kosten??x.reserviert)+r<=limit){z.push({id,zeit,art,stand,reserviert,kosten:null});n=1;}}
+   if(sql.includes('NOT EXISTS')){if(!z.some(x=>x.kosten===null&&x.zeit>=v[2])){z.push({id:v[0],zeit:v[1],art:'start',stand:'start',reserviert:0,kosten:0});n=1;}}
+   else if(sql.startsWith('INSERT')){const [id,zeit,art,stand,reserviert,r,limit]=v;if(summe(seit(z),x=>x.kosten??x.reserviert)+r<=limit){z.push({id,zeit,art,stand,reserviert,kosten:null});n=1;}}
    else {const x=z.find(y=>y.id===v[v.length-1]&&y.kosten===null);if(x){x.stand=v[0];x.kosten=sql.includes('kosten=0')?0:v[1];n=1;}}
    schreib(b);return {meta:{changes:n}};},
-  first:async()=>{const z=lies().zeilen;
+  first:async()=>{const z=seit(lies().zeilen);
    if(sql.startsWith('SELECT kosten'))return z.filter(x=>x.stand===v[0]).at(-1)||null;
-   return {seit:z[0].zeit,verbraucht:summe(z,x=>x.kosten),offen:summe(z,x=>x.kosten===null&&x.reserviert),ungeklaert:summe(z,x=>x.kosten===null&&x.zeit<v[1]&&x.reserviert)};}
+   return {seit:z[0].zeit,verbraucht:summe(z,x=>x.kosten),offen:summe(z,x=>x.kosten===null&&x.reserviert),ungeklaert:summe(z,x=>x.kosten===null&&x.zeit<v[0]&&x.reserviert)};}
  })})};
  const teil={name:'Testreis',suchwort:'Testreis',gramm:125,kcal:150,fett:1,kh:32,zucker:2,ballaststoffe:1,eiweiss:4,salz:.5,wasser:80};
  const openai=async(url,o)=>{const art=JSON.parse(o.body).text.format.name;await new Promise(r=>setTimeout(r,800));
   const daten=art==='gutessen_meal'?{gericht:'Testgericht',komponenten:[teil],sicherheit:'mittel',hinweis:'Testantwort, das Foto wurde nicht übertragen.'}:{name:'Testprodukt',marke:'Test',einheit:'g',kcal:200,fett:5,kh:30,zucker:10,ballaststoffe:2,eiweiss:6,salz:.5,portion_name:'',portion_menge:0,lesbar:true};
   return new Response(JSON.stringify({status:'completed',service_tier:'default',usage:{input_tokens:3200,input_tokens_details:{cached_tokens:0,cache_write_tokens:0},output_tokens:3400},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(daten)}]}]}));};
  const worker=(fetch=>{
-// GutEssen API – Stand 2 (V72): Kostenerfassung und Gesamtkostengrenze. Keine Zugangsdaten im Code.
+// GutEssen API – Stand 3 (V73): Kostenerfassung, Gesamtkostengrenze, Zurücksetzen. Keine Zugangsdaten im Code.
 // ACHTUNG: Der laufende Worker „gutessen-api“ enthält dahinter zusätzlich den Dienst der Wohnmobil-App (/womo-…).
 // Diese Datei nie allein hochladen, sondern mit tools/worker-bauen.cjs zusammensetzen. Ablauf: KI_KOSTEN.md
 const ORIGIN = 'https://joesa1958.github.io';
@@ -54,18 +56,26 @@ function kosten(j) { // null = nicht sicher berechenbar
   return {ein:u.input_tokens,gelesen,geschrieben,aus:u.output_tokens,
     micros:Math.ceil(((u.input_tokens-gelesen-geschrieben)*PREIS.ein+gelesen*PREIS.gelesen+geschrieben*PREIS.geschrieben+u.output_tokens*PREIS.aus)/100)};
 }
+// Gezählt wird ab der letzten Startzeile. Zurücksetzen fügt eine neue an, ältere Aufträge bleiben im Kostenbuch stehen.
+const AB = "(SELECT MAX(rowid) FROM gutessen_kosten WHERE art='start')";
 // Prüfen und Reservieren in einer einzigen Anweisung: auch gleichzeitige Aufträge beider iPhones kommen nicht über die Grenze.
 async function reservieren(db,id,art,limit) {
-  const r=await db.prepare('INSERT INTO gutessen_kosten (id,zeit,art,stand,reserviert) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM gutessen_kosten WHERE art=?) AND (SELECT COALESCE(SUM(COALESCE(kosten,reserviert)),0) FROM gutessen_kosten)+?<=?')
-    .bind(id,Date.now(),art,'laeuft',RESERVE,'start',RESERVE,limit).run();
+  const r=await db.prepare(`INSERT INTO gutessen_kosten (id,zeit,art,stand,reserviert) SELECT ?,?,?,?,? WHERE (SELECT SUM(COALESCE(kosten,reserviert)) FROM gutessen_kosten WHERE rowid>=${AB})+?<=?`)
+    .bind(id,Date.now(),art,'laeuft',RESERVE,RESERVE,limit).run();
   return r.meta.changes===1;
 }
 const abrechnen = (db,id,k) => db.prepare('UPDATE gutessen_kosten SET stand=?,kosten=?,ein=?,gelesen=?,geschrieben=?,aus=? WHERE id=? AND kosten IS NULL').bind('abgerechnet',k.micros,k.ein,k.gelesen,k.geschrieben,k.aus,id).run();
 const ohneKosten = (db,id) => db.prepare('UPDATE gutessen_kosten SET stand=?,kosten=0 WHERE id=? AND kosten IS NULL').bind('abgelehnt',id).run();
+// Nicht während eines laufenden Auftrags, sonst würden dessen Kosten in keiner Summe auftauchen.
+async function zuruecksetzen(db) {
+  const jetzt=Date.now();
+  const r=await db.prepare(`INSERT INTO gutessen_kosten (id,zeit,art,stand,reserviert,kosten) SELECT ?,?,'start','start',0,0 WHERE ${AB}>0 AND NOT EXISTS (SELECT 1 FROM gutessen_kosten WHERE kosten IS NULL AND zeit>=?)`).bind(crypto.randomUUID(),jetzt,jetzt-OFFEN_NACH).run();
+  return r.meta.changes===1;
+}
 async function kostenstand(db,limit) {
-  const s=await db.prepare('SELECT MIN(CASE WHEN art=? THEN zeit END) AS seit,COALESCE(SUM(kosten),0) AS verbraucht,COALESCE(SUM(CASE WHEN kosten IS NULL THEN reserviert END),0) AS offen,COALESCE(SUM(CASE WHEN kosten IS NULL AND zeit<? THEN reserviert END),0) AS ungeklaert FROM gutessen_kosten').bind('start',Date.now()-OFFEN_NACH).first();
+  const s=await db.prepare(`SELECT MAX(CASE WHEN art='start' THEN zeit END) AS seit,COALESCE(SUM(kosten),0) AS verbraucht,COALESCE(SUM(CASE WHEN kosten IS NULL THEN reserviert END),0) AS offen,COALESCE(SUM(CASE WHEN kosten IS NULL AND zeit<? THEN reserviert END),0) AS ungeklaert FROM gutessen_kosten WHERE rowid>=${AB}`).bind(Date.now()-OFFEN_NACH).first();
   if(!s||!s.seit)throw new Error('kostenstand');
-  const l=await db.prepare('SELECT kosten FROM gutessen_kosten WHERE stand=? ORDER BY zeit DESC,rowid DESC LIMIT 1').bind('abgerechnet').first();
+  const l=await db.prepare(`SELECT kosten FROM gutessen_kosten WHERE stand=? AND rowid>${AB} ORDER BY rowid DESC LIMIT 1`).bind('abgerechnet').first();
   const usd=m=>m/1e6;
   return {waehrung:'USD',seit:new Date(s.seit).toISOString(),gesamtUsd:usd(s.verbraucht),gesamtlimitUsd:limit===null?null:usd(limit),letzterUsd:l?usd(l.kosten):null,ungeklaertUsd:usd(s.ungeklaert),voll:limit!==null&&s.verbraucht+s.offen+RESERVE>limit};
 }
@@ -101,16 +111,20 @@ return  {
     const origin=request.headers.get('Origin')||'', path=new URL(request.url).pathname;
     const reply=(data,status=200)=>json(data,status,origin);
     if(origin && origin!==ORIGIN)return reply({error:'Origin nicht erlaubt.'},403);
-    if(path==='/health'&&request.method==='GET')return reply({service:'GutEssen',version:2,configured:Boolean(env.OPENAI_API_KEY&&env.GUTESSEN_ACCESS_TOKEN?.length>=32)});
+    if(path==='/health'&&request.method==='GET')return reply({service:'GutEssen',version:3,configured:Boolean(env.OPENAI_API_KEY&&env.GUTESSEN_ACCESS_TOKEN?.length>=32)});
     if((path==='/womo-review'||path==='/womo-usage')&&typeof womoFetch==='function')return womoFetch(request,env,path,origin);
-    const stand=path==='/kosten', methode=stand?'GET':'POST';
-    if(path!=='/analyse'&&!stand)return reply({error:'Nicht gefunden.'},404);
+    const stand=path==='/kosten', neu=path==='/kosten/zuruecksetzen', methode=stand?'GET':'POST';
+    if(path!=='/analyse'&&!stand&&!neu)return reply({error:'Nicht gefunden.'},404);
     if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':methode+', OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Vary':'Origin'}});
     if(request.method!==methode)return reply({error:'Nur '+methode+' erlaubt.'},405);
     if(!env.OPENAI_API_KEY||!env.GUTESSEN_ACCESS_TOKEN||env.GUTESSEN_ACCESS_TOKEN.length<32)return reply({error:'Schnittstelle noch nicht eingerichtet.'},503);
     const auth=request.headers.get('Authorization')||'';
     if(auth.length>300||!await matches(auth,'Bearer '+env.GUTESSEN_ACCESS_TOKEN))return reply({error:'Zugang nicht erlaubt.',code:'zugangscode'},401);
     const db=env.API_USAGE_DB, limit=grenze(env);
+    if(neu){try{
+      if(!await zuruecksetzen(db)){await kostenstand(db,limit);return reply({error:'Gerade läuft noch ein KI-Auftrag. Bitte in drei Minuten noch einmal.',code:'laeuft'},409);}
+      return reply(await kostenstand(db,limit));
+    }catch{return reply({error:'Kostenstand nicht verfügbar.',code:'kasse'},503);}}
     if(stand){try{return reply(await kostenstand(db,limit));}catch{return reply({error:'Kostenstand nicht verfügbar.',code:'kasse'},503);}}
     if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))return reply({error:'JSON erforderlich.'},415);
     let body;try{body=await readLimited(request);}catch(e){return reply({error:'Ungültige oder zu große Anfrage.'},e.message==='size'?413:400);}
