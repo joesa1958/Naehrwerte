@@ -26,7 +26,7 @@ function entryVals(e) {
   const n = nOf(e), m = e.g == null ? 1 : e.g / 100;
   const o = {}; Object.entries(K).forEach(([k, i]) => { if (k !== 'water') o[k] = n[i] * m; });
   const ml = e.g != null && e.unit === 'ml' ? e.g : 0;
-  o.drink = ml; o.foodWater = e.g != null && e.unit !== 'ml' ? n[7] * m : 0;
+  o.drink = ml; o.foodWater = e.g == null || e.unit !== 'ml' ? n[7] * m : 0;
   o.fluid = (ml + o.foodWater) / 1000;
   o.sugarAll = o.sugar; if (halfSugar(e)) o.sugar *= 0.5; // Zucker aus frischem Obst/Gemüse zählt nur halb
   o.missing={};o.known={};

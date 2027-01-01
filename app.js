@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 75;
+const APP_VERSION = 76;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -2308,7 +2308,7 @@ function recipePortion(x, count) {
   if (basis && (x.serves !== basis.serves || JSON.stringify(x.ingredients) !== JSON.stringify(basis.ingredients))) return null;
   const keys = ['kcal','e','f','kh'];
   if (!keys.every(k => Number.isFinite(p[k]) && p[k] >= 0)) return null;
-  const n = [p.kcal,p.e,p.f,p.kh,null,p.b ?? null,null,null].map(v=>v === null ? null : v*count);
+  const n = ['kcal','e','f','kh','z','b','s','w'].map(k => Number.isFinite(p[k]) && p[k] >= 0 ? p[k]*count : null);
   return n.every(v=>v===null || Number.isFinite(v) && v>=0) ? n : null;
 }
 function recipePortionView(x,d,ml) {
@@ -2318,8 +2318,10 @@ function recipePortionView(x,d,ml) {
   if (x.nutritionMethod === 'filtrate') return screen('Abgesiebtes Gericht. Die Zutaten bleiben im Sieb teilweise zurück. Ohne verlässliche Werte für die Flüssigkeit ist kein Eintrag möglich.');
   const n = recipePortion(x,1);
   if (!n || rz.fromIngredients) return '';
-  const row = ['kcal','g Eiweiß','g Fett','g Kohlenhydrate',null,'g Ballaststoffe'].map((u,i)=>u && n[i]!=null ? fmtG(n[i])+' '+u : '').filter(Boolean).join(' · ');
-  return screen('<p>Schätzung je Portion</p><p>'+esc(row)+'</p><p>Zucker, Salz und Wasser sowie fehlende Ballaststoffe werden nicht erfasst.</p>'+
+  const labels = ['kcal','g Eiweiß','g Fett','g Kohlenhydrate','g Zucker','g Ballaststoffe','g Salz','g Wasser'];
+  const row = labels.map((u,i)=>n[i]!=null ? fmtG(n[i])+' '+u : '').filter(Boolean).join(' · ');
+  const missing = ['Kalorien','Eiweiß','Fett','Kohlenhydrate','Zucker','Ballaststoffe','Salz','Wasser'].filter((_,i)=>n[i]==null);
+  return screen('<p>Schätzung je Portion</p><p>'+esc(row)+'</p>'+(missing.length ? '<p>Unbekannt: '+esc(missing.join(', '))+'.</p>' : '')+
     '<label for="rzPortions">Portionen</label><input id="rzPortions" type="number" step="any" min="0.01" required value="1">'+
     '<button class="primary" data-act="rzPortEnter">Portionswerte eintragen</button>'+
     '<button class="secondary" data-act="rzIngredients">Aus Zutaten neu berechnen</button>');
