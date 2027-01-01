@@ -23,6 +23,8 @@
 
 ## Veröffentlichung (nur nach Freigabe)
 
+Für V72 am 01.01.2027 ausgeführt, laufende Worker-Version `e76d5047`. Für spätere Worker-Änderungen gelten die Schritte 1, 3 und 4; die Grenze dabei nicht auf 15 zurücksetzen, falls sie geändert wurde.
+
 1. Laufenden Worker erneut sichern und mit der Sicherung vergleichen.
 2. `tools/gutessen-kosten.sql` in `app-api-usage` ausführen. Der Zeitpunkt steht danach als „Erfasst seit“ in der App.
 3. Worker zusammensetzen und hochladen. Alle Secrets und die Datenbankbindung behalten, `GESAMTLIMIT_USD` = `15` ergänzen.

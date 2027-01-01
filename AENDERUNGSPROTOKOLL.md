@@ -1,4 +1,4 @@
-## 01.01.2027 · V72 KI-Einstellungen und Kosten (Testversion, nicht freigegeben)
+## 01.01.2027 · V72 KI-Einstellungen und Kosten (Produktivfreigabe 01.01.2027)
 
 Einstellungsbereich für die KI wie in der Rezepte-App (Schalter, Zugangscode, Kosten). Der Worker erfasst Kosten je Auftrag und setzt eine Gesamtgrenze durch. Tests 31 und 32 neu. Datenformat unverändert.
 

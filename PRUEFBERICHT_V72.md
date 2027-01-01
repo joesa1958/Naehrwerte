@@ -1,10 +1,10 @@
 # GutEssen V72 · KI-Einstellungen und Kosten – Prüfbericht
 
-01.01.2027 · Zweig `claude/project-thread-cx7asv`, App-Stand `ac31a98` · Produktiv bleibt V71 (`d2782a5`)
+01.01.2027 · Zweig `claude/project-thread-cx7asv`, App-Stand `ac31a98` · Vorher produktiv: V71 (`d2782a5`)
 
 ## Empfehlung
 
-**Bereit zur Abnahme auf dem iPhone. Nichts ist veröffentlicht**, weder die App noch der Cloudflare-Worker noch die Kostentabelle.
+**Freigegeben.** Die Projektleitung hat V72 am 01.01.2027 freigegeben. Umgestellt wurden die Kostentabelle, der Worker (Version `e76d5047`, vorher `0c376165`) und die App. Ein echtes Kontrollfoto steht noch aus.
 
 ## Was sich ändert
 
