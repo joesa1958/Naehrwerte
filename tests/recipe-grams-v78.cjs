@@ -4,10 +4,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {decimal}=require('../nutrition.js');
 const src=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
 const part=(start,end)=>{const a=src.indexOf(start),b=src.indexOf(end,a+start.length);assert(a>=0&&b>a);return src.slice(a,b);};
-const r={d:'2027-01-01',ml:'abend',id:'r'},p={kcal:400,e:20,f:10,kh:45,z:4,b:6,s:1,w:100};
+const r={v:'rezept',d:'2027-01-01',ml:'abend',id:'r'},p={kcal:400,e:20,f:10,kh:45,z:4,b:6,s:1,w:100};
 const fake=(value='')=>({value,validation:'',setCustomValidity(v){this.validation=v;}});
 let fields={},entries=[];
-const box={r,rz:null,amtMeal:'abend',topBar:()=>'',miniBar:()=>'',mealSelect:()=>'',esc:String,editNumber:x=>String(x).replace('.',','),fmtG:String,fmtK:Math.round,decimal,location:{hash:''},dayHref:()=> '#/',toast:()=>{},$:id=>fields[id]||null,addEstimate:(...x)=>entries.push(x)};
+const box={r,rz:null,amtMeal:'abend',topBar:()=>'',miniBar:()=>'',mealSelect:()=>'',esc:String,editNumber:x=>String(x).replace('.',','),fmtG:String,fmtK:Math.round,decimal,location:{hash:''},dayHref:()=> '#/',toast:()=>{},$:id=>fields[id]||null,uid:()=> 'new',who:()=> 'p',commit:op=>entries.push([op.day,op.e.meal,op.e.name,op.e.n])};
 vm.createContext(box);
 vm.runInContext(part('function recipePortion(', '\nfunction rzSelect(')+'function clickPort(){switch("rzPortEnter"){'+part("case 'rzPortEnter': {","    case 'rzEnter': {")+'}}',box);
 let checks=0;

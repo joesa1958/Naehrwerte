@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 78;
+const APP_VERSION = 79;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -35,6 +35,7 @@ const fmtTime = ts => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit'
 const r0 = n => n==null?'–':Math.round(n);
 const r1 = n => (Math.round(n * 10) / 10).toLocaleString('de-DE');
 const fmtG = n => r1(n).replace(/,0$/, '');
+const fmtNutG = n => n>0&&n<0.1?'&lt; 0,1':fmtG(n);
 const fmtK = n => n==null?'–':Math.round(n).toLocaleString('de-DE');
 const fmtQ = q => q===.5?'½':q%1===.5?Math.floor(q)+'½':Number(q.toFixed(5)).toLocaleString('de-DE',{maximumFractionDigits:5});
 
@@ -1171,6 +1172,7 @@ function drinkRow(d) {
     <div class="dsizes">${drinkSizes().map(ml => `<button class="dsize" data-act="drink" data-ml="${ml}" data-d="${d}" aria-label="${ml} ml ${esc(DRINKS[t].name)}">${svg(NI.fluid, 11)}${ml}</button>`).join('')}</div></section>`;
 }
 function amountText(e) {
+  if (e.recipe && recipeDiarySource(e)) return 'GutKochen';
   if (e.g == null) return e.est ? 'geschätzt' : 'Schnelleintrag';
   const unit = e.unit || 'g';
   return e.u && e.u !== 'g' ? `${fmtQ(e.q || 1)} ${e.u} · ${fmtG(e.g)} ${unit}` : `${fmtG(e.g)} ${unit}`;
@@ -1508,8 +1510,8 @@ function previewRowsVals(d, add, skipId) {
       <span class="pval">${nutrientText(base,k,fmt)} → <b style="color:${textColor(ca)}">${nutrientText({...combined,[k]:a},k,fmt)}</b></span></div>`;
   }).join('');
 }
-const nutGridInner = v => incomplete(v)+`<div><b>${nutrientText(v,'kcal',fmtK)}</b><span>kcal</span></div><div><b>${nutrientText(v,'f',fmtG)}</b><span>Fett g</span></div><div><b>${nutrientText(v,'c',fmtG)}</b><span>KH g</span></div><div><b>${nutrientText(v,'sugar',fmtG)}</b><span>Zucker g</span></div><div><b>${nutrientText(v,'fiber',fmtG)}</b><span>Ballast. g</span></div><div><b>${nutrientText(v,'p',fmtG)}</b><span>Eiweiß g</span></div>`;
-const fullNutGrid = v => nutGridInner(v) + '<div><b>' + nutrientText(v,'salt',fmtG) + '</b><span>Salz g</span></div><div><b>' + (v.drink>0?nutrientText(v,'drink',fmtG):nutrientText(v,'foodWater',fmtG)) + '</b><span>' + (v.drink > 0 ? 'Getränk ml' : 'Wasser g') + '</span></div>';
+const nutGridInner = v => incomplete(v)+`<div><b>${nutrientText(v,'kcal',fmtK)}</b><span>kcal</span></div><div><b>${nutrientText(v,'f',fmtNutG)}</b><span>Fett g</span></div><div><b>${nutrientText(v,'c',fmtNutG)}</b><span>KH g</span></div><div><b>${nutrientText(v,'sugar',fmtNutG)}</b><span>Zucker g</span></div><div><b>${nutrientText(v,'fiber',fmtNutG)}</b><span>Ballast. g</span></div><div><b>${nutrientText(v,'p',fmtNutG)}</b><span>Eiweiß g</span></div>`;
+const fullNutGrid = v => nutGridInner(v) + '<div><b>' + nutrientText(v,'salt',fmtNutG) + '</b><span>Salz g</span></div><div><b>' + (v.drink>0?nutrientText(v,'drink',fmtNutG):nutrientText(v,'foodWater',fmtNutG)) + '</b><span>' + (v.drink > 0 ? 'Getränk ml' : 'Wasser g') + '</span></div>';
 function amountInner(d, f, entry) {
   const a = amt, unit = f.unit || 'g', v = entryVals({ n: f.n, g: a.g, unit, ...(entry && entry.photo ? {food:photoEntryFood(entry),name:amt.photoName||entry.name} : {food:entry?.food||f.id,name:entry?.name||f.name}) });
   return `<section class="units">${[...portionsOf(f), { n: 'g', g: null }].map(p => `<button class="unitbtn ${a.u === p.n ? 'on' : ''}" data-act="unit" data-u="${esc(p.n)}" data-g="${p.g || ''}">${p.n === 'g' ? (unit === 'ml' ? 'Milliliter' : 'Gramm') : esc(p.n)}<small>${p.g ? fmtG(p.g) + ' ' + unit : 'frei'}</small></button>`).join('')}</section>
@@ -1562,6 +1564,7 @@ function dupView(r) {
   if (!e) return vMissing(dayHref(r.d));
   if (!dupNew) dupNew = uid();
   if (amtDay == null) amtDay = dkey(); // Ziel standardmäßig heute
+  const recipe=recipeDiaryView(r,e,true); if(recipe)return recipe;
   if (e.g == null) return vQuick(r.d, e.meal, e, true);
   return vAmount(r.d, e.meal, e.food, e, true);
 }
@@ -1580,8 +1583,9 @@ function dupCommit(e, x) {
 }
 const vMissing = back => `<div class="screen"><header class="top">${topBar(back)}<h1>Nicht gefunden</h1></header><main class="content"><p class="sub">Dieser Eintrag existiert nicht mehr.</p></main></div>`;
 
+function quickNumber(x,i) { return x==null?'':i===0?editNumber(Math.round(x)):x>0&&x<0.1?'< 0,1':editNumber(Number(x.toFixed(1))); }
 function vQuick(d, ml, e, dup) {
-  const n = e?.n, v = i => n ? esc(editNumber(n[i])) : '';
+  const n = e?.n, v = i => n ? esc(quickNumber(n[i],i)) : '';
   return `<div class="screen">
     ${miniBar(dup ? amtDay : d)}
     <header class="top">${topBar(e ? dayHref(d) : '#/neu/' + d + '/' + ml)}${dup ? '<h1>Eintrag duplizieren</h1><div class="sub">Schätzung</div>' + dupTarget(amtMeal || e.meal, e, d) : `<div class="titlerow"><h1>${e ? 'Schätzung' : 'kcal selbst schätzen'}</h1>${mealSelect(amtMeal || (e ? e.meal : ml), 'amtMeal')}</div>`}</header>
@@ -1953,6 +1957,7 @@ let lastRouteKey = '';
 function entryView(r) {
   const e = dayEntries(r.d).find(x => x.id === r.id);
   if (!e) return vMissing(dayHref(r.d));
+  const recipe=recipeDiaryView(r,e,false); if(recipe)return recipe;
   if (e.g == null) return vQuick(r.d, e.meal, e);
   return vAmount(r.d, e.meal, e.food, e);
 }
@@ -2000,7 +2005,7 @@ function render() {
   if (picker && $('#batchFile')) { picker.disabled = $('#batchFile').disabled; $('#batchFile').replaceWith(picker); }
   renderStatus(); initWheels();
   document.querySelectorAll('#app input:not([autocomplete]), #app textarea:not([autocomplete]), #app form:not([autocomplete])').forEach(el => el.setAttribute('autocomplete', 'off'));
-  if (keep) { restoreFields(keep); if (r.v === 'rezept' && $('#rzPortions')) rzPortRefresh(); }
+  if (keep) { restoreFields(keep); if (['rezept','entry','dup'].includes(r.v) && $('#rzPortions')) rzPortRefresh(); }
   if (openSw) { const el = document.querySelector(`.swipe[data-id="${CSS.escape(openSw)}"]`); if (el) { const a = el.lastElementChild; a.style.transition = 'none'; el.classList.add('open'); a.style.transform = `translateX(-${swW(el)}px)`; requestAnimationFrame(() => { a.style.transition = ''; }); } }
   window.scrollTo(0, sy);
   if (r.v === 'scan' && connected() && person() && key !== lastRouteKey && !scanBusy) startScan();
@@ -2343,13 +2348,13 @@ function recipeTransferGrid(b, quantity) {
   if(!n)return '<p class="hint">Bitte eine gültige Menge eingeben.</p>';
   const labels=['kcal','Eiweiß g','Fett g','KH g','Zucker g','Ballast. g','Salz g','Wasser g'];
   const order=[0,2,3,4,5,1,6,7];
-  const cells=order.map(i=>'<div><b>'+(n[i]==null?'–':i===0?fmtK(n[i]):fmtG(n[i]))+'</b><span>'+labels[i]+'</span></div>').join('');
+  const cells=order.map(i=>'<div><b>'+(n[i]==null?'–':i===0?fmtK(n[i]):n[i]>0&&n[i]<0.1?'&lt; 0,1':fmtG(n[i]))+'</b><span>'+labels[i]+'</span></div>').join('');
   return '<section class="nutgrid card recipe-values">'+cells+'</section>'+(n.some(v=>v==null)?'<p class="hint">– = in GutKochen nicht vorhanden</p>':'');
 }
-function recipePortionView(x,d,ml) {
-  const back=topBar('#/rezepte/'+d+'/'+ml);
-  const title='<header class="top">'+back+'<div class="titlerow"><h1 class="foodtitle">'+esc(x.name)+'</h1>'+mealSelect(amtMeal||ml,'amtMeal')+'</div><div class="sub">Rezept aus GutKochen</div></header>';
-  const screen=body=>'<div class="screen">'+miniBar(d)+title+'<main class="content">'+body+'</main></div>';
+function recipePortionView(x,d,ml,entry,dup) {
+  const back=topBar(entry?dayHref(d):'#/rezepte/'+d+'/'+ml);
+  const title='<header class="top">'+back+'<div class="titlerow"><h1 class="foodtitle">'+esc(x.name)+'</h1>'+(!dup?mealSelect(amtMeal||ml,'amtMeal'):'')+'</div><div class="sub">Rezept aus GutKochen</div>'+(dup?dupTarget(amtMeal||ml,entry,d):'')+'</header>';
+  const screen=body=>'<div class="screen">'+miniBar(dup?amtDay:d)+title+'<main class="content">'+body+'</main></div>';
   if(x.nutritionMethod==='filtrate')return screen('<div class="card para">Abgesiebtes Gericht. Die Zutaten bleiben im Sieb teilweise zurück. Ohne verlässliche Werte für die Flüssigkeit ist kein Eintrag möglich.</div>');
   if(rz.fromIngredients)return '';
   const b=recipeTransferBasis(x);
@@ -2357,17 +2362,19 @@ function recipePortionView(x,d,ml) {
   const grams=b.kind==='gram', gb=recipeGramBasis(x), dual=!grams&&!!gb;
   const mode=grams||dual&&rz.directMode==='gram'?'gram':'port';
   const q=rz.directQuantity??(mode==='gram'?100:1), step=grams?10:0.25;
-  const portQ=mode==='port'?editNumber(q):b.grams?editNumber(Number((q/b.grams).toFixed(6))):'';
-  const gramQ=mode==='gram'?editNumber(q):b.grams?editNumber(Number((q*b.grams).toFixed(6))):'';
+  const portQ=mode==='port'?editNumber(q):b.grams?editNumber(Number((q/b.grams).toFixed(3))):'';
+  const gramQ=mode==='gram'?editNumber(Number(q.toFixed(1))):b.grams?editNumber(Number((q*b.grams).toFixed(1))):'';
   const gramField=dual?'<div class="qrow recipe-grams"><label for="rzGrams">oder gesamt</label><input id="rzGrams" type="text" inputmode="decimal" value="'+esc(gramQ)+'" aria-label="Gesamtgewicht in Gramm"><span>g</span></div>':!grams?'<p class="hint">Grammangabe erst mit Portionsgewicht oder Nährwerten je 100 g möglich.</p>':'';
   return screen('<section class="card"><div class="field"><label for="rzPortions">'+(grams?'Menge in Gramm':'Portionen')+'</label><div class="qrow recipe-count"><button type="button" class="step" data-act="rzPortStep" data-d="-'+step+'" aria-label="Weniger">−</button><input id="rzPortions" type="text" inputmode="decimal" value="'+esc(grams?gramQ:portQ)+'" aria-label="'+(grams?'Gramm':'Portionen')+'"><span id="rzPortWeight">'+(grams?'g':b.grams?'à '+fmtG(b.grams)+' g':'Portionen')+'</span><button type="button" class="step" data-act="rzPortStep" data-d="'+step+'" aria-label="Mehr">+</button></div>'+gramField+'</div></section>'+
-    '<div id="rzPortGrid">'+recipeTransferGrid(mode==='gram'?gb:b,q)+'</div><button class="primary" data-act="rzPortEnter">Rezept eintragen</button><button class="secondary" data-act="rzIngredients">Zutaten anpassen</button>');
+    '<div id="rzPortGrid">'+recipeTransferGrid(mode==='gram'?gb:b,q)+'</div><button class="primary" data-act="rzPortEnter">'+(dup?'Duplikat speichern':entry?'Speichern':'Übernehmen')+'</button>'+
+    (entry?(dup?'':delAsk?'<div class="btnrow"><button class="secondary danger" data-act="delYes" data-id="'+esc(entry.id)+'">Wirklich löschen</button><button class="secondary" data-act="delNo">Behalten</button></div>':'<button class="smallbtn" data-act="delAsk">Löschen</button>'):'<button class="secondary" data-act="rzIngredients">Zutaten anpassen</button>'));
 }
 function rzPortRead(source) {
   const b=recipeTransferBasis(rz?.recipe), p=$('#rzPortions'), g=$('#rzGrams');
   const mode=b?.kind==='gram'||(g&&((source||rz?.directMode)==='gram'))?'gram':'port';
   const input=mode==='gram'&&g?g:p, basis=mode==='gram'?recipeGramBasis(rz?.recipe):b;
-  const q=decimal(input?.value), n=recipeTransferValues(basis,q);
+  const raw=decimal(input?.value), same=mode==='gram'&&rz?.directMode==='gram'&&Number.isFinite(rz.directQuantity)&&raw===Number(rz.directQuantity.toFixed(1));
+  const q=mode==='gram'&&Number.isFinite(raw)?same?rz.directQuantity:Number(raw.toFixed(1)):raw, n=recipeTransferValues(basis,q);
   return {mode,input,other:mode==='gram'?g?p:null:g,basis,q,n,b};
 }
 function rzPortRefresh(source) {
@@ -2379,11 +2386,60 @@ function rzPortRefresh(source) {
   if(other) {
     other.setCustomValidity('');
     const v=n&&b?.grams?(mode==='gram'?q/b.grams:q*b.grams):null;
-    other.value=v===null?'':editNumber(Number(v.toFixed(6)));
+    other.value=v===null?'':editNumber(Number(v.toFixed(mode==='gram'?3:1)));
   }
   if(n)rz.directQuantity=q;
   grid.innerHTML=recipeTransferGrid(basis,q);
   const btn=$('[data-act="rzPortEnter"]');if(btn)btn.disabled=!n;
+}
+function recipeDiaryPatch(x,mode,count) {
+  const b=recipeTransferBasis(x), gb=recipeGramBasis(x);
+  const n=recipeTransferValues(mode==='gram'?gb:b?.kind==='port'?b:null,count);
+  if(!n)return null;
+  const keys=['kcal','e','f','kh','z','b','s','w'], asObj=v=>Object.fromEntries(keys.map((k,i)=>[k,v[i]]));
+  const nutrition={};
+  if(b?.kind==='port'){nutrition.port=asObj(b.n);if(b.grams)nutrition.gPort=b.grams;}
+  if(gb&&!gb.grams)nutrition.g100=asObj(gb.n);
+  const name=x.name+' · '+editNumber(count)+(mode==='gram'?' g':' Port.');
+  return {name,n,est:false,recipe:{name:x.name,nutrition,mode,count}};
+}
+function recipeValuesEqual(a,b) {
+  return Array.isArray(a)&&Array.isArray(b)&&a.length===8&&b.length===8&&a.every((v,i)=>v===null?b[i]===null:Number.isFinite(v)&&Number.isFinite(b[i])&&Math.abs(v-b[i])<=1e-8*Math.max(1,Math.abs(v)));
+}
+function recipeDiarySource(e) {
+  const x=e?.recipe;
+  if(e?.g!=null||!x||typeof x.name!=='string'||!['gram','port'].includes(x.mode)||!Number.isFinite(x.count)||x.count<=0)return null;
+  const p=recipeDiaryPatch(x,x.mode,x.count);
+  return p&&p.name===e.name&&recipeValuesEqual(p.n,e.n)?x:null;
+}
+// V77/V78 hatten keine Quellenkennung. Nur eindeutiger Name, Mengenangabe und
+// Übereinstimmung ALLER gespeicherten Werte erlauben die Wiedererkennung.
+function legacyRecipeLabel(e) {
+  if(!e?.est||e.g!=null||e.food||e.grp||e.recipe||typeof e.name!=='string')return null;
+  const m=e.name.match(/^(.*) · (\d+(?:[.,]\d+)?) (g|Port\.)$/);
+  const count=m?decimal(m[2]):null;
+  return count>0?{name:m[1],mode:m[3]==='g'?'gram':'port',count}:null;
+}
+function legacyRecipeSource(e,list) {
+  const l=legacyRecipeLabel(e);if(!l)return null;
+  const matches=(list||[]).filter(x=>x.name===l.name).map(x=>recipeDiaryPatch(x,l.mode,l.count)).filter(p=>p&&recipeValuesEqual(p.n,e.n));
+  return matches.length===1?matches[0].recipe:null;
+}
+function recipeDiaryView(r,e,dup) {
+  let x=recipeDiarySource(e);
+  const key='diary/'+(dup?'dup':'entry')+'/'+r.d+'/'+r.id;
+  if(!x&&legacyRecipeLabel(e)){
+    if(rzRead?.key!==key){
+      const job=rzRead={key,state:'loading'},stamp=session;
+      loadRezepte().then(()=>{if(rzRead!==job||session!==stamp)return;job.state='ready';job.source=legacyRecipeSource(e,rezepte);render();}).catch(()=>{if(rzRead!==job||session!==stamp)return;job.state='error';render();});
+    }
+    if(rzRead.state==='loading')return '<div class="screen"><header class="top">'+topBar(dayHref(r.d))+'<h1>'+esc(e.name)+'</h1></header><main class="content"><p class="hint">Rezeptzuordnung wird geprüft …</p></main></div>';
+    // Bei einer gleichzeitigen Änderung nicht auf eine veraltete Zuordnung zurückgreifen.
+    x=rzRead.source;const patch=x&&recipeDiaryPatch(x,x.mode,x.count);if(!patch||!recipeValuesEqual(patch.n,e.n)||!legacyRecipeLabel(e)||patch.name!==e.name)x=null;
+  }
+  if(!x)return '';
+  if(rz?.key!==key)rz={key,name:x.name,recipe:x,directMode:x.mode,directQuantity:x.count,entryId:e.id,dup:!!dup};
+  return recipePortionView(rz.recipe,r.d,e.meal,e,dup);
 }
 function rzSelect(d,ml,rid) {
   const key=d+'/'+ml+'/'+rid;
@@ -3057,9 +3113,22 @@ document.addEventListener('click', async e => {
       field.value=editNumber(next);rzPortRefresh(b0.kind==='gram'?'gram':'port');break;
     }
     case 'rzPortEnter': {
-      const {q:count,basis,n}=rzPortRead();
-      if (!n || !rz || rz.key !== r.d+'/'+r.ml+'/'+r.id || rz.fromIngredients) { toast('Mengenangaben prüfen'); break; }
-      addEstimate(r.d, amtMeal || r.ml, rz.name+' · '+editNumber(count)+(basis.kind==='gram'?' g':' Port.'), n);
+      const {q:count,mode,n}=rzPortRead();
+      if (!n || !rz || rz.fromIngredients) { toast('Mengenangaben prüfen'); break; }
+      const patch=recipeDiaryPatch(rz.recipe,mode,count);
+      if(!patch){toast('Mengenangaben prüfen');break;}
+      if(r.v==='entry'||r.v==='dup'){
+        const old=dayEntries(r.d).find(e=>e.id===r.id),key='diary/'+r.v+'/'+r.d+'/'+r.id;
+        if(!old||rz.key!==key||rz.entryId!==old.id){toast('Eintrag nicht mehr verfügbar');break;}
+        const original=recipeDiarySource(old)||legacyRecipeSource(old,rezepte);
+        if(!original||JSON.stringify(original)!==JSON.stringify(rz.recipe)){toast('Eintrag wurde geändert. Bitte neu öffnen.');break;}
+        patch.meal=amtMeal||old.meal;
+        if(r.v==='dup'){dupCommit(old,dupEntry(old,patch));break;}
+        commit({t:'set',p:who(),day:r.d,id:old.id,patch},true);
+      }else{
+        if(r.v!=='rezept'||rz.key!==r.d+'/'+r.ml+'/'+r.id){toast('Rezept nicht mehr verfügbar');break;}
+        commit({t:'add',p:who(),day:r.d,e:{id:uid(),meal:amtMeal||r.ml,food:null,g:null,...patch}},true);
+      }
       rz=null; location.hash=dayHref(r.d); break;
     }
     case 'rzEnter': {
@@ -3205,11 +3274,12 @@ document.addEventListener('click', async e => {
     case 'offSearch': runOff(searchText.trim()); break;
     case 'quickSave': case 'quickUpdate': case 'quickDup': {
       if (a === 'quickDup' && !isDup()) break;
-      const v = readForm($('#quickform')), kcal = num(v.kcal);
+      const v = readForm($('#quickform')), old=dayEntries(r.d).find(x=>x.id===id);
+      const kcal=old&&quickNumber(old.n[0],0)===v.kcal?old.n[0]:decimal(v.kcal);
       if (!(kcal > 0)) { toast('Bitte die Kalorien eingeben'); break; }
-      const old=dayEntries(r.d).find(x=>x.id===id);
       const n=old?old.n.slice():Array(8).fill(null);
       for(const field of ['kcal','p','f','sugar']){
+        if(old&&quickNumber(n[K[field]],K[field])===v[field])continue;
         const x=decimal(v[field]);
         if(Number.isNaN(x)||x>100000){toast('Bitte gültige, nicht negative Werte eingeben');return;}
         if(!old||editNumber(n[K[field]])!==v[field])n[K[field]]=x;
@@ -3395,6 +3465,9 @@ document.addEventListener('submit', async e => {
     const v = f.querySelector('input').value; if (!v.trim()) return;
     try { await finishLogin(v); toast('Mit Dropbox verbunden'); location.hash = '#/'; render(); await sync(); refreshHealth(); } catch (err) { toast('Anmeldung fehlgeschlagen: ' + err.message); }
   }
+});
+document.addEventListener('focusout', e=>{
+  const t=e.target;if((t.id==='rzGrams'||t.id==='rzPortions'&&recipeTransferBasis(rz?.recipe)?.kind==='gram')&&rz?.directMode==='gram'&&Number.isFinite(rz.directQuantity)&&decimal(t.value)>0){const q=rzPortRead();if(q.n)t.value=editNumber(Number(q.q.toFixed(1)));}
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'grams') { e.preventDefault(); e.target.blur(); }

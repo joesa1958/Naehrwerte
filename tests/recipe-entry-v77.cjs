@@ -5,13 +5,13 @@ const {entryVals,decimal}=require('../nutrition.js');
 const src=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8'),css=fs.readFileSync(path.join(__dirname,'../style.css'),'utf8');
 const part=(start,end)=>{const a=src.indexOf(start),b=src.indexOf(end,a+start.length);assert(a>=0&&b>a);return src.slice(a,b);};
 const keys=['kcal','e','f','kh','z','b','s','w'],p={kcal:360,e:20,f:12,kh:45,z:4,b:6,s:1,w:100};
-const r={d:'2027-01-01',ml:'abend',id:'test'},recipe={id:'test',name:'Testrezept',serves:4,ingredients:['1 Testzutat'],nutrition:{port:p,gPort:190}};
+const r={v:'rezept',d:'2027-01-01',ml:'abend',id:'test'},recipe={id:'test',name:'Testrezept',serves:4,ingredients:['1 Testzutat'],nutrition:{port:p,gPort:190}};
 const gram={...recipe,nutrition:{g100:p}},none={...recipe,nutrition:null};
 let pending=[],renders=0,amount='1',saved=[],calls=0;
 const box={r,amtMeal:'abend',session:1,rzRead:null,rz:null,rezepte:[{...recipe,nutrition:null}],rezErr:'',rezLoading:null,rezQ:'',
   BLS:null,miniBar:()=>'',topBar:()=>'',mealSelect:()=>'',esc:s=>String(s),editNumber:x=>String(x).replace('.',','),fmtG:x=>String(x),fmtK:Math.round,decimal,location:{hash:''},dayHref:()=> '#/',vMissing:()=> 'NOT FOUND',
   dbxDownload:p=>{calls++;assert.equal(p,'/rezepte.json');return new Promise((res,rej)=>pending.push({res,rej}));},
-  render:()=>{renders++},toast:()=>{},$:(q)=>q==='#rzPortions'?{value:amount}:null,addEstimate:(...x)=>saved.push(x),
+  render:()=>{renders++},toast:()=>{},$:(q)=>q==='#rzPortions'?{value:amount}:null,uid:()=> 'new',who:()=> 'p',commit:op=>saved.push([op.day,op.e.meal,op.e.name,op.e.n]),
   MEALS:[{id:'frueh',name:'Frühstück'},{id:'abend',name:'Abend'}],I:{search:'SEARCH',barcode:'BARCODE',book:'BOOK',dish:'DISH',own:'OWN',chev:'CHEV'},searchText:'',addResults:()=>'',loadBls:()=>{throw Error('Direct route must not load BLS')},
 };
 vm.createContext(box);
@@ -23,7 +23,7 @@ const wait=()=>new Promise(res=>setImmediate(res));
 let html=box.vRezept(r.d,r.ml,r.id);ok(html.includes('aktuell geladen'));eq(calls,1);
 ok(box.vRezept(r.d,r.ml,r.id).includes('aktuell geladen'));eq(calls,1);
 pending.shift().res({data:{recipes:{test:recipe}}});await wait();eq(renders,1);
-html=box.vRezept(r.d,r.ml,r.id);ok(html.includes('Rezept eintragen'));ok(html.includes('Zutaten anpassen'));ok(html.includes('190 g'));ok(!html.includes('Zutaten werden'));eq(box.rz.rows,null);
+html=box.vRezept(r.d,r.ml,r.id);ok(html.includes('Übernehmen'));ok(html.includes('Zutaten anpassen'));ok(html.includes('190 g'));ok(!html.includes('Zutaten werden'));eq(box.rz.rows,null);
 ok(html.includes('<b>360</b>'));ok(html.includes('<b>100</b>'));eq(box.recipeTransferBasis(recipe).kind,'port');
 amount='0,5';box.clickPort();eq(saved[0],[r.d,r.ml,'Testrezept · 0,5 Port.',[180,10,6,22.5,2,3,0.5,50]]);
 eq(entryVals({g:null,n:saved[0][3]}).foodWater,50);
@@ -31,8 +31,8 @@ box.rzRead=null;box.vRezept(r.d,r.ml,r.id);eq(calls,2);pending.shift().res({data
 html=box.vRezept(r.d,r.ml,r.id);ok(html.includes('Menge in Gramm'));ok(html.includes('<b>360</b>'));eq(box.recipeTransferBasis(gram).kind,'gram');
 amount='150';box.clickPort();eq(saved[1],[r.d,r.ml,'Testrezept · 150 g',[540,30,18,67.5,6,9,1.5,150]]);
 box.rzRead=null;box.vRezept(r.d,r.ml,r.id);pending.shift().res({data:{recipes:{test:none}}});await wait();
-html=box.vRezept(r.d,r.ml,r.id);ok(html.includes('Es fehlen gültige Nährwerte'));ok(html.includes('Aus Zutaten berechnen'));ok(!html.includes('Rezept eintragen'));
-box.rzRead=null;box.vRezept(r.d,r.ml,r.id);pending.shift().rej(Error('offline'));await wait();html=box.vRezept(r.d,r.ml,r.id);ok(html.includes('Erneut versuchen'));ok(!html.includes('Rezept eintragen'));
+html=box.vRezept(r.d,r.ml,r.id);ok(html.includes('Es fehlen gültige Nährwerte'));ok(html.includes('Aus Zutaten berechnen'));ok(!html.includes('Übernehmen'));
+box.rzRead=null;box.vRezept(r.d,r.ml,r.id);pending.shift().rej(Error('offline'));await wait();html=box.vRezept(r.d,r.ml,r.id);ok(html.includes('Erneut versuchen'));ok(!html.includes('Übernehmen'));
 box.rzRead=null;box.vRezept(r.d,r.ml,r.id);pending.shift().res({data:{recipes:{test:recipe}}});await wait();box.vRezept(r.d,r.ml,r.id);amount='0';box.clickPort();eq(saved.length,2);
 amount='-1';box.clickPort();eq(saved.length,2);
 amount='x';box.clickPort();eq(saved.length,2);

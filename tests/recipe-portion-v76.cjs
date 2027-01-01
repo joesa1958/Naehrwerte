@@ -14,7 +14,7 @@ const part=(start,end)=>{
 let checks=0;
 function eq(actual,expected){assert.deepEqual(actual,expected);checks++;}
 function ok(value){assert.ok(value);checks++;}
-const d='2027-01-01', ml='mittag', r={d,ml,id:'r'};
+const d='2027-01-01', ml='mittag', r={v:'rezept',d,ml,id:'r'};
 const recipe={id:'r',name:'Test',serves:2,ingredients:['100 g Test'],nutrition:{port:{kcal:400,e:22,f:14,kh:46,z:8,b:7,s:1.2,w:120}}};
 const doc={v:2,people:[{id:'p',name:'Test'}],log:{p:{[d]:[{id:'old',meal:ml,name:'Alt',g:null,n:[100,2,3,4,null,null,null,null],est:true}]}},foods:{},pause:{}};
 const old=JSON.stringify(doc.log.p[d][0]);
