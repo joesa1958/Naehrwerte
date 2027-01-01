@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 76;
+const APP_VERSION = 77;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -1470,9 +1470,9 @@ function vAdd(d, ml) {
   return `<div class="screen">
     ${miniBar(d)}
     <header class="top">${topBar(dayHref(d))}
-      <div class="titlerow"><h1>Eintragen</h1>${mealSelect(ml, 'addMeal')}</div>
-      <form class="addform" data-act="search" role="search">${I.search}<input id="q" type="search" placeholder="Lebensmittel und Gerichte suchen" value="${esc(searchText)}" autocomplete="off" autocorrect="off" enterkeyhint="search"></form>
-      <div class="tools four"><a class="tool" href="#/scan/${d}/${ml}">${I.barcode}Strichcode</a><a class="tool" href="#/schaetzen/${d}/${ml}">${I.dish}Schätzen</a><a class="tool" href="#/rezepte/${d}/${ml}">${I.book}Rezept</a><a class="tool" href="#/lebensmittel/neu/${d}/${ml}">${I.own}Eigenes</a></div>
+      <div class="titlerow entrytitle"><h1>Eintragen</h1><div class="mealpick entrymeal"><select data-act="addMeal" aria-label="Mahlzeit">${MEALS.map(m=>`<option value="${m.id}"${m.id===ml?' selected':''}>${m.name}</option>`).join('')}</select><span aria-hidden="true">${I.chev}</span></div></div>
+      <form class="addform entrylookup" data-act="search" role="search">${I.search}<input id="q" type="search" placeholder="Lebensmittel, Rezepte suchen" value="${esc(searchText)}" autocomplete="off" autocorrect="off" enterkeyhint="search"></form>
+      <div class="tools entrytools"><a class="tool" href="#/scan/${d}/${ml}">${I.barcode}<span>Strichcode</span></a><a class="tool" href="#/rezepte/${d}/${ml}">${I.book}<span>GutKochen</span></a><a class="tool" href="#/schaetzen/${d}/${ml}">${I.dish}<span>Schätzen KI</span></a><a class="tool" href="#/lebensmittel/neu/${d}/${ml}">${I.own}<span>Eigenes</span></a></div>
     </header>
     <main class="content" id="results">${addResults(d, ml)}</main>
   </div>`;
@@ -1590,7 +1590,7 @@ function vQuick(d, ml, e, dup) {
       <div class="field"><label for="qk">Kalorien (kcal)</label><input id="qk" name="kcal" inputmode="decimal" value="${v(0)}" autocomplete="off"></div>
       <div class="field three"><div><label for="qs">Zucker g</label><input id="qs" name="sugar" inputmode="decimal" value="${v(4)}"></div><div><label for="qf">Fett g</label><input id="qf" name="f" inputmode="decimal" value="${v(2)}"></div><div><label for="qp">Eiweiß g</label><input id="qp" name="p" inputmode="decimal" value="${v(1)}"></div></div>
       <p class="hint" style="padding:0 14px 12px">Nur die Kalorien sind nötig. Der Eintrag wird mit „≈“ als geschätzt markiert.</p>
-    </form></main>
+    </form>${e?`<section class="nutgrid card">${fullNutGrid(entryVals(e))}</section>`:''}</main>
     <div class="bottom"><button class="primary" data-act="${dup ? 'quickDup' : e ? 'quickUpdate' : 'quickSave'}" data-id="${e ? esc(e.id) : ''}" data-meal="${ml}">${dup ? 'Duplikat speichern' : e ? 'Speichern' : 'Eintragen'}</button>
       ${dup ? '' : e ? (delAsk ? `<div class="btnrow" style="padding:0"><button class="secondary danger" data-act="delYes" data-id="${esc(e.id)}">Wirklich löschen</button><button class="secondary" data-act="delNo">Behalten</button></div>` : `<button class="smallbtn" data-act="delAsk">Löschen</button>`) : ''}</div>
   </div>`;
@@ -2000,7 +2000,7 @@ function render() {
   if (picker && $('#batchFile')) { picker.disabled = $('#batchFile').disabled; $('#batchFile').replaceWith(picker); }
   renderStatus(); initWheels();
   document.querySelectorAll('#app input:not([autocomplete]), #app textarea:not([autocomplete]), #app form:not([autocomplete])').forEach(el => el.setAttribute('autocomplete', 'off'));
-  if (keep) restoreFields(keep);
+  if (keep) { restoreFields(keep); if (r.v === 'rezept' && $('#rzPortions')) rzPortRefresh(); }
   if (openSw) { const el = document.querySelector(`.swipe[data-id="${CSS.escape(openSw)}"]`); if (el) { const a = el.lastElementChild; a.style.transition = 'none'; el.classList.add('open'); a.style.transform = `translateX(-${swW(el)}px)`; requestAnimationFrame(() => { a.style.transition = ''; }); } }
   window.scrollTo(0, sy);
   if (r.v === 'scan' && connected() && person() && key !== lastRouteKey && !scanBusy) startScan();
@@ -2123,12 +2123,14 @@ function vCombos() {
 }
 
 /* ---------- Rezepte aus der Rezepte-App (nur lesen) ---------- */
-let rezepte = null, rezLoading = null, rezErr = '', rezQ = '', rz = null;
+let rezepte = null, rezLoading = null, rezErr = '', rezQ = '', rz = null, rzRead = null;
 function loadRezepte() {
-  if (!rezLoading) rezLoading = dbxDownload('/rezepte.json').then(r => {
-    const all = r && r.data && r.data.recipes ? Object.values(r.data.recipes) : [];
+  if (!rezLoading) { const stamp=session; rezLoading = dbxDownload('/rezepte.json').then(r => {
+    if(stamp!==session)throw Error('Sitzung beendet.');
+    if (!r?.data?.recipes || typeof r.data.recipes !== 'object') throw Error('Rezeptdatei fehlt oder ist ungültig.');
+    const all = Object.values(r.data.recipes);
     rezepte = all.filter(x => x && x.kind !== 'notiz' && Array.isArray(x.ingredients) && x.ingredients.some(t => !/:\s*$/.test(t))).sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'));
-  }).finally(() => { rezLoading = null; });
+  }).finally(() => { rezLoading = null; }); }
   return rezLoading;
 }
 function startRecipeSearch() {
@@ -2149,7 +2151,7 @@ function rezListHtml(d, ml) {
 }
 function vRezepte(d, ml) {
   if (!rezepte && !rezErr) loadRezepte().then(render).catch(e => { rezErr = e.message; render(); });
-  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/neu/' + d + '/' + ml)}<h1>Aus Rezepten</h1>
+  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/neu/' + d + '/' + ml)}<h1>GutKochen</h1>
       <form class="addform" data-act="search" role="search">${I.search}<input id="rq" type="search" placeholder="Rezept suchen" value="${esc(rezQ)}" autocomplete="off"></form></header>
     <main class="content"><div id="rzlist">${rezListHtml(d, ml)}</div>
       <p class="hint">Die Rezepte-App wird nur gelesen, dort ändert sich nichts.</p></main></div>`;
@@ -2311,26 +2313,78 @@ function recipePortion(x, count) {
   const n = ['kcal','e','f','kh','z','b','s','w'].map(k => Number.isFinite(p[k]) && p[k] >= 0 ? p[k]*count : null);
   return n.every(v=>v===null || Number.isFinite(v) && v>=0) ? n : null;
 }
-function recipePortionView(x,d,ml) {
-  const back = topBar('#/rezepte/' + d + '/' + ml);
-  const title = '<header class="top">'+back+mealSelect(amtMeal || ml,'amtMeal')+'<h1 class="foodtitle">'+esc(x.name)+'</h1></header>';
-  const screen = body => '<div class="screen">'+title+'<main class="content"><section class="card"><div class="field">'+body+'</div></section></main></div>';
-  if (x.nutritionMethod === 'filtrate') return screen('Abgesiebtes Gericht. Die Zutaten bleiben im Sieb teilweise zurück. Ohne verlässliche Werte für die Flüssigkeit ist kein Eintrag möglich.');
-  const n = recipePortion(x,1);
-  if (!n || rz.fromIngredients) return '';
-  const labels = ['kcal','g Eiweiß','g Fett','g Kohlenhydrate','g Zucker','g Ballaststoffe','g Salz','g Wasser'];
-  const row = labels.map((u,i)=>n[i]!=null ? fmtG(n[i])+' '+u : '').filter(Boolean).join(' · ');
-  const missing = ['Kalorien','Eiweiß','Fett','Kohlenhydrate','Zucker','Ballaststoffe','Salz','Wasser'].filter((_,i)=>n[i]==null);
-  return screen('<p>Schätzung je Portion</p><p>'+esc(row)+'</p>'+(missing.length ? '<p>Unbekannt: '+esc(missing.join(', '))+'.</p>' : '')+
-    '<label for="rzPortions">Portionen</label><input id="rzPortions" type="number" step="any" min="0.01" required value="1">'+
-    '<button class="primary" data-act="rzPortEnter">Portionswerte eintragen</button>'+
-    '<button class="secondary" data-act="rzIngredients">Aus Zutaten neu berechnen</button>');
+// Direkt aus GutKochen: bei Portionswerten diese verwenden, sonst einen
+// vorhandenen Satz je 100 g. Keine Portionsgewichte aus widersprüchlichen Werten ableiten.
+function recipeTransferBasis(x) {
+  const port = recipePortion(x,1);
+  if(port) return {kind:'port', n:port, grams:Number.isFinite(x.nutrition.gPort)&&x.nutrition.gPort>0?x.nutrition.gPort:null};
+  const g=x?.nutrition?.g100, basis=x?.nutritionBasis;
+  if(!g || x.nutritionMethod==='filtrate' || basis && (x.serves!==basis.serves || JSON.stringify(x.ingredients)!==JSON.stringify(basis.ingredients))) return null;
+  const keys=['kcal','e','f','kh','z','b','s','w'];
+  if(!keys.slice(0,4).every(k=>Number.isFinite(g[k])&&g[k]>=0))return null;
+  return {kind:'gram',n:keys.map(k=>Number.isFinite(g[k])&&g[k]>=0?g[k]:null),grams:null};
 }
-
+function recipeTransferValues(b, quantity) {
+  if(!b||!Number.isFinite(quantity)||quantity<=0)return null;
+  const factor=b.kind==='gram'?quantity/100:quantity;
+  const n=b.n.map(x=>x===null?null:x*factor);
+  return n.every(x=>x===null||Number.isFinite(x)&&x>=0)?n:null;
+}
+function recipeTransferGrid(b, quantity) {
+  const n=recipeTransferValues(b,quantity);
+  if(!n)return '<p class="hint">Bitte eine gültige Menge eingeben.</p>';
+  const labels=['kcal','Eiweiß g','Fett g','KH g','Zucker g','Ballast. g','Salz g','Wasser g'];
+  const order=[0,2,3,4,5,1,6,7];
+  const cells=order.map(i=>'<div><b>'+(n[i]==null?'–':i===0?fmtK(n[i]):fmtG(n[i]))+'</b><span>'+labels[i]+'</span></div>').join('');
+  return '<section class="nutgrid card recipe-values">'+cells+'</section>'+(n.some(v=>v==null)?'<p class="hint">– = in GutKochen nicht vorhanden</p>':'');
+}
+function recipePortionView(x,d,ml) {
+  const back=topBar('#/rezepte/'+d+'/'+ml);
+  const title='<header class="top">'+back+'<div class="titlerow"><h1 class="foodtitle">'+esc(x.name)+'</h1>'+mealSelect(amtMeal||ml,'amtMeal')+'</div><div class="sub">Rezept aus GutKochen</div></header>';
+  const screen=body=>'<div class="screen">'+miniBar(d)+title+'<main class="content">'+body+'</main></div>';
+  if(x.nutritionMethod==='filtrate')return screen('<div class="card para">Abgesiebtes Gericht. Die Zutaten bleiben im Sieb teilweise zurück. Ohne verlässliche Werte für die Flüssigkeit ist kein Eintrag möglich.</div>');
+  if(rz.fromIngredients)return '';
+  const b=recipeTransferBasis(x);
+  if(!b)return screen('<div class="card para">Es fehlen gültige Nährwerte je Portion oder je 100 g. Bei Bedarf kannst du sie aus den Zutaten berechnen.</div><button class="secondary" data-act="rzIngredients">Aus Zutaten berechnen</button>');
+  const grams=b.kind==='gram', q=rz.directQuantity??(grams?100:1), step=grams?10:0.25;
+  return screen('<section class="card"><div class="field"><label for="rzPortions">'+(grams?'Menge in Gramm':'Portionen')+'</label><div class="qrow recipe-count"><button type="button" class="step" data-act="rzPortStep" data-d="-'+step+'" aria-label="Weniger">−</button><input id="rzPortions" type="text" inputmode="decimal" value="'+esc(editNumber(q))+'" aria-label="'+(grams?'Gramm':'Portionen')+'" required><span id="rzPortWeight">'+(grams?'g':b.grams?fmtG(q*b.grams)+' g':'Portionen')+'</span><button type="button" class="step" data-act="rzPortStep" data-d="'+step+'" aria-label="Mehr">+</button></div></div></section>'+
+    '<div id="rzPortGrid">'+recipeTransferGrid(b,q)+'</div><button class="primary" data-act="rzPortEnter">Rezept eintragen</button><button class="secondary" data-act="rzIngredients">Zutaten anpassen</button>');
+}
+function rzPortRefresh() {
+  const input=$('#rzPortions'), grid=$('#rzPortGrid'), weight=$('#rzPortWeight');
+  if(!input||!grid||!rz)return;
+  const b=recipeTransferBasis(rz.recipe), q=decimal(input.value);
+  const n=recipeTransferValues(b,q);
+  input.setCustomValidity(n?'':'Bitte eine positive Menge eingeben');
+  if(n)rz.directQuantity=q;
+  grid.innerHTML=recipeTransferGrid(b,q);
+  if(weight&&b?.kind==='port'&&b.grams)weight.textContent=n?fmtG(q*b.grams)+' g':'–';
+  const btn=$('[data-act="rzPortEnter"]');if(btn)btn.disabled=!n;
+}
+function rzSelect(d,ml,rid) {
+  const key=d+'/'+ml+'/'+rid;
+  if(rz&&rz.key===key)return rz;
+  const x=(rezepte||[]).find(y=>y.id===rid);if(!x)return null;
+  return rz={key,rid,recipe:x,name:x.name,rows:null};
+}
+// Bei jedem Öffnen frisch lesen; die Suche darf eine zwischengespeicherte Liste zeigen.
+function rzFresh(d,ml,rid) {
+  const key=d+'/'+ml+'/'+rid;
+  if(rzRead?.key===key)return rzRead;
+  const job=rzRead={key,state:'loading'}, stamp=session;
+  rz=null;
+  loadRezepte().then(()=>{
+    if(rzRead!==job||stamp!==session)return;
+    rezErr='';job.state='ready';render();
+  }).catch(()=>{
+    if(rzRead!==job||stamp!==session)return;
+    job.state='error';render();
+  });
+  return job;
+}
 function rzInit(d, ml, rid) {
-  const key = d + '/' + ml + '/' + rid; if (rz && rz.key === key) return rz;
-  const x = (rezepte || []).find(y => y.id === rid); if (!x) return null;
-  const map = view.ingMap || {};
+  const R=rzSelect(d,ml,rid); if(!R||R.rows)return R;
+  const x=R.recipe, map = view.ingMap || {};
   const rows = x.ingredients.filter(t => !/:\s*$/.test(t)).map(t => {
     const p = parseIng(t), k = '2:' + norm(p.name); // „2:“ = Zuordnung ab Version 38 (ältere automatische Fehlzuordnungen werden nicht mehr benutzt)
     let fid = map[k];
@@ -2339,7 +2393,7 @@ function rzInit(d, ml, rid) {
     return { ...p, key: k, food: f?fid:'', g };
   });
   const pg = num((view.ingMap || {})['#stueck:' + rid]); // gemerktes Stückgewicht für dieses Rezept
-  rz = { key, rid, recipe:x, name: x.name, serves: num(x.serves) || 1, rows, pieceG: pg > 0 ? pg : 0 };
+  Object.assign(R,{serves:num(x.serves)||1, rows, pieceG:pg>0?pg:0});
   if (rz.pieceG) rz.serves = Math.max(0.5, rzTotalG() / rz.pieceG);
   return rz;
 }
@@ -2359,21 +2413,23 @@ function rzSumHtml() {
   return incomplete(v)+`<b>${nutrientText(v,'kcal',fmtK)} kcal</b> für ${rz.eatG > 0 ? fmtG(rz.eatG) + ' g' : fmtG(rz.eat) + ' Portion' + (rz.eat > 1 ? 'en' : '')}<br><small>Ganzes Rezept: ${fmtK(rzVals(1).kcal)} kcal · ${fmtG(t)} g</small>`;
 }
 function vRezept(d, ml, rid) {
-  if (!rezepte && !rezErr) { loadRezepte().then(render).catch(e => { rezErr = e.message; render(); }); return `<div class="screen"><div class="login"><p class="sub">Rezepte werden geladen …</p></div></div>`; }
-  if (!BLS) { loadBls().then(render); return `<div class="screen"><div class="login"><p class="sub">Lebensmittel werden geladen …</p></div></div>`; }
-  const R = rzInit(d, ml, rid); if (!R) return vMissing('#/rezepte/' + d + '/' + ml);
-  const portionView = recipePortionView(R.recipe,d,ml);
-  if (portionView) return portionView;
+  const fresh=rzFresh(d,ml,rid);
+  if(fresh.state!=='ready')return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/rezepte/'+d+'/'+ml)}<h1>GutKochen</h1></header><main class="content"><div class="card para">${fresh.state==='error'?'Rezept konnte nicht aktuell geladen werden.':'Rezept wird aktuell geladen …'}</div>${fresh.state==='error'?'<button class="secondary" data-act="rzRetry">Erneut versuchen</button>':''}</main></div>`;
+  const R=rzSelect(d,ml,rid);if(!R)return vMissing('#/rezepte/'+d+'/'+ml);
+  const portionView=recipePortionView(R.recipe,d,ml);
+  if(portionView)return portionView;
+  if (!BLS) { loadBls().then(render).catch(()=>toast('Lebensmittel-Datei konnte nicht geladen werden')); return `<div class="screen"><div class="login"><p class="sub">Lebensmittel werden geladen …</p></div></div>`; }
+  rzInit(d,ml,rid);
   if (R.eat == null) R.eat = 1;
   return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/rezepte/' + d + '/' + ml)}<div class="titlerow"><h1 class="foodtitle">${esc(R.name)}</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div>
       <div class="sub">Tipp auf eine Zuordnung, um sie zu ändern. Die App merkt sich das.</div></header>
     <main class="content" id="rezept">
+      <button class="secondary" data-act="rzDirect">Zurück zu Rezeptwerten</button>
       <div class="card"><div class="field"><label for="rs">Das Rezept ergibt wie viele Portionen (Stück, Teller …)?</label><input id="rs" inputmode="decimal" value="${esc(fmtG(R.serves))}"></div>
         <div class="field"><div class="qrow" style="margin:0"><span class="qlab">oder 1 Stück =</span><input id="rpg" inputmode="decimal" placeholder="${esc(fmtG(Math.round(rzTotalG() / R.serves)))}" value="${R.pieceG ? esc(fmtG(R.pieceG)) : ''}"><span>g (wird gemerkt)</span></div></div>
         <div class="field"><label>Davon eintragen</label>
           <div class="qrow"><button type="button" class="step" data-act="rzStep" data-d="-0.5" aria-label="weniger">−</button><input id="rzeq" inputmode="decimal" value="${R.eatG > 0 ? '' : esc(fmtG(R.eat))}" placeholder="–" aria-label="Portionen"><span>Portionen/Stück</span><button type="button" class="step" data-act="rzStep" data-d="0.5" aria-label="mehr">+</button></div>
           <div class="qrow"><span class="qlab">oder Gramm</span><input id="rzeg" inputmode="decimal" placeholder="g" value="${R.eatG > 0 ? esc(fmtG(R.eatG)) : ''}"><span>g</span></div></div>
-          <label class="unitbtn ${R.eatG > 0 ? 'on' : ''}"><input id="rzeg" inputmode="decimal" placeholder="g" value="${R.eatG > 0 ? esc(fmtG(R.eatG)) : ''}" style="width:100%;border:0;background:transparent;text-align:center;font:inherit;font-weight:700"><small>Gramm</small></label></div></div>
         <div class="field"><label for="finished">Fertiges Gericht in g (optional)</label><input id="finished" inputmode="decimal" value="${esc(editNumber(R.finished))}" placeholder="Sonst Summe der Zutaten"></div>
         <p class="hint">Ohne Endgewicht ist die Grammangabe geschätzt. Nicht zugeordnete Zutaten zählen nicht.</p>
         <div class="field" id="rsum">${rzSumHtml()}</div></div>
@@ -2415,10 +2471,10 @@ function estListHtml() {
 }
 function vEstimate(d, ml) {
   const sel = GERICHTE[est.i], ev = sel ? estVals(sel) : null;
-  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/neu/' + d + '/' + ml)}<div class="titlerow"><h1>Gericht schätzen</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div>
+  return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/neu/' + d + '/' + ml)}<div class="titlerow"><h1>Schätzen KI</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div>
       <form class="addform" data-act="search" role="search">${I.search}<input id="eq" type="search" placeholder="Gericht suchen" value="${esc(est.q)}" autocomplete="off"></form></header>
     <main class="content">
-      <div class="tools">${kiAn() ? `<a class="tool" href="#/foto/${d}/${ml}">${I.camera}Foto mit KI schätzen</a>` : ''}<a class="tool" href="#/schnell/${d}/${ml}">${I.bolt}kcal selbst schätzen</a></div>
+      <div class="tools"><a class="tool" href="#/foto/${d}/${ml}">${I.camera}Foto mit KI schätzen</a><a class="tool" href="#/schnell/${d}/${ml}">${I.bolt}kcal selbst schätzen</a></div>
       ${kiAn() ? `<p class="hint"><a href="${KI_GUTHABEN}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px">Restguthaben bei OpenAI prüfen ↗</a></p>` : ''}
       <div class="seg" role="group" aria-label="Größe">${EST_SIZES.map(([l], i) => `<button type="button" class="${est.size === i ? 'on' : ''}" data-act="estSize" data-i="${i}">${l}</button>`).join('')}</div>
       <div class="seg" role="group" aria-label="Zubereitung">${EST_STYLE.map(([l], i) => `<button type="button" class="${est.style === i ? 'on' : ''}" data-act="estStyle" data-i="${i}">${l}</button>`).join('')}</div>
@@ -2964,13 +3020,22 @@ document.addEventListener('click', async e => {
     case 'rzStep': if (rz) { rz.eat = Math.max(0.5, (rz.eatG > 0 ? 1 : rz.eat || 1) + (rz.eatG > 0 ? 0 : +b.dataset.d)); rz.eatG = 0; const g = $('#rzeg'), q = $('#rzeq'); if (g) g.value = ''; if (q) q.value = fmtG(rz.eat); const el = $('#rsum'); if (el) el.innerHTML = rzSumHtml(); } break;
     case 'rzOpen': if (rz) { const i = +b.dataset.i, o = $('#rzs'); if (o) o.remove(); rz.pick = rz.pick === i ? null : i; rz.pq = null; render(); const el = $('#rzs'); if (el) { el.focus(); el.select(); } } break;
     case 'rzSel': if (rz) { const o = $('#rzs'); if (o) o.remove(); const x = rz.rows[+b.dataset.i]; x.food = b.dataset.id; const f = x.food ? foodAny(x.food) : null; if (f && !x.g) x.g = ingGrams(x, f); rz.pick = null; rz.pq = null; render(); } break;
+    case 'rzRetry': rzRead=null;rz=null;render();break;
     case 'rzIngredients':
       if (rz && rz.recipe.nutritionMethod !== 'filtrate') { rz.fromIngredients=true; render(); }
       break;
+    case 'rzDirect': if(rz){rz.fromIngredients=false;render();}break;
+    case 'rzPortStep': {
+      const field=$('#rzPortions'),b0=recipeTransferBasis(rz?.recipe);
+      if(!field||!b0)break;
+      const delta=+b.dataset.d, current=decimal(field.value), base=Number.isFinite(current)&&current>0?current:(b0.kind==='gram'?100:1);
+      const next=Math.max(b0.kind==='gram'?1:0.01,Math.round((base+delta)*100)/100);
+      field.value=editNumber(next);rzPortRefresh();break;
+    }
     case 'rzPortEnter': {
-      const count = $('#rzPortions')?.valueAsNumber, n = recipePortion(rz?.recipe,count);
-      if (!n || !rz || rz.key !== r.d+'/'+r.ml+'/'+r.id) { toast('Portionsangaben prüfen'); break; }
-      addEstimate(r.d, amtMeal || r.ml, rz.name+' · '+fmtG(count)+' Port.', n);
+      const count = decimal($('#rzPortions')?.value), basis=recipeTransferBasis(rz?.recipe), n=recipeTransferValues(basis,count);
+      if (!n || !rz || rz.key !== r.d+'/'+r.ml+'/'+r.id || rz.fromIngredients) { toast('Mengenangaben prüfen'); break; }
+      addEstimate(r.d, amtMeal || r.ml, rz.name+' · '+editNumber(count)+(basis.kind==='gram'?' g':' Port.'), n);
       rz=null; location.hash=dayHref(r.d); break;
     }
     case 'rzEnter': {
@@ -3161,6 +3226,7 @@ function refreshResults() { const r = route(), c = $('#results'); if (r.v === 'a
 let searchT = null;
 document.addEventListener('input', e => {
   const t = e.target;
+  if(t.id==='rzPortions'){rzPortRefresh();return;}
   if(t.id==='batchText'){
     const d=batchState(); d.text=t.value; d.preview=null; d.error='';
     $('#batchPreview').innerHTML=''; const b=$('[data-act="batchSave"]'); b.disabled=true; b.textContent='Lebensmittel importieren'; return;
@@ -3226,7 +3292,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'grpq' || e.target.id === 'grpg') { const r = route(), items = r.v === 'group' ? grpEntries(r.d, r.id) : []; const v = num(e.target.value);
     if (items.length && v > 0) { const k = e.target.id === 'grpq' ? v / (items[0].grpQ || 1) : v / (items.reduce((a, x) => a + (x.g || 0), 0) || v); e.target.defaultValue = e.target.value; grpScale(r.d, r.id, k); } }
   const t = e.target, a = t.dataset.act;
-  if (a === 'addMeal') { const r = route(); location.replace(`#/neu/${r.d}/${t.value}`); }
+  if (a === 'addMeal') { const r = route(); if(r.v==='add'&&MEALS.some(m=>m.id===t.value)) location.replace(`#/neu/${r.d}/${t.value}${r.grp ? '/' + encodeURIComponent(r.grp) : ''}`); }
   if (a === 'amtMeal') { amtMeal = t.value; const l = t.closest('.mealpick'); if (l) l.setAttribute('style', mealStyle(meal(t.value))); }
   if (a === 'amtDay' && isDay(t.value)) { amtDay = t.value <= dkey() ? t.value : dkey(); refreshAmount(); }
   if (a === 'rzFood' && rz) { const x = rz.rows[+t.dataset.i]; x.food = t.value; const f = t.value ? foodAny(t.value) : null; if (f && !x.g) x.g = ingGrams(x, f); render(); }
@@ -3336,6 +3402,8 @@ async function boot() {
 let lastDay = dkey();
 window.addEventListener('hashchange', () => { analysePick={context:'',key:''}; labelJob=null; closeEanScan(); { const rr = route(); if (rr.v === 'add' && rr.grp) addGrp = { d: rr.d, grp: rr.grp }; else if (!['add', 'amount', 'scan', 'food', 'katalog'].includes(rr.v)) addGrp = null; if (rr.v !== 'group') grpDelAsk = false; }
   const r = route(), prev = lastRouteKey ? JSON.parse(lastRouteKey) : {};
+  if(r.v!=='rezept'||prev.v!=='rezept'||r.id!==prev.id||r.d!==prev.d||r.ml!==prev.ml){rzRead=null;rz=null;}
+  if(['add','rezepte'].includes(r.v)&&r.v!==prev.v){rezepte=null;rezErr='';}
   if (prev.v === 'dup' && r.v === 'food') dupKeep = { key: prev.d + '/' + prev.id, amt, amtMeal, amtDay, dupNew }; // „Werte ändern“ beim Duplizieren: Auswahl merken
   else if (r.v !== 'dup' && r.v !== 'food') { dupKeep = null; dupFood = null; }
   if (!['amount', 'entry', 'dup', 'quick', 'combo', 'estimate', 'foto'].includes(r.v) || prev.v !== r.v || prev.food !== r.food || prev.id !== r.id || (r.v === 'dup' && prev.d !== r.d)) { amt = null; amtMeal = null; amtDay = null; if (r.v !== 'food') dupNew = null; }

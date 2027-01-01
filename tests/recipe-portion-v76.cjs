@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const src = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
-const {entryVals, sumVals} = require('../nutrition.js');
+const {entryVals, sumVals, decimal} = require('../nutrition.js');
 const Journal = require('../journal.js');
 const part=(start,end)=>{
   const a=src.indexOf(start), b=src.indexOf(end,a+start.length);
@@ -21,8 +21,8 @@ const old=JSON.stringify(doc.log.p[d][0]);
 const ops=[];
 const sandbox={r,rz:{recipe,name:recipe.name,key:d+'/'+ml+'/r'},amtMeal:ml,
   clone:structuredClone,who:()=> 'p',uid:()=> 'new-'+(ops.length+1),toast:()=>{},fmtK:Math.round,fmtG:n=>String(n),
-  esc:s=>String(s),topBar:()=>'',mealSelect:()=>'',location:{hash:''},dayHref:()=> '#/'+d,
-  $:()=>({valueAsNumber:0.5}),commit:op=>{ops.push(op);sandbox.applyOp(doc,op);}};
+  esc:s=>String(s),topBar:()=>'',mealSelect:()=>'',miniBar:()=>'',editNumber:String,decimal,location:{hash:''},dayHref:()=> '#/'+d,
+  $:()=>({value:'0,5'}),commit:op=>{ops.push(op);sandbox.applyOp(doc,op);}};
 vm.createContext(sandbox);
 vm.runInContext(part('function recipePortion(', '\nfunction rzInit(')+
   part('function addEstimate(', '\n/* ---------- Foto-Schätzung')+
@@ -46,9 +46,9 @@ eq(get({...recipe,nutritionBasis:{serves:2,ingredients:['other']}},1),null);
 eq(get({...recipe,nutritionBasis:{serves:2,ingredients:recipe.ingredients}},1),get(recipe,1));
 const incomplete=structuredClone(recipe);delete incomplete.nutrition.port.e;eq(get(incomplete,1),null);
 const html=sandbox.recipePortionView(recipe,d,ml);
-for(const label of ['Kalorien','Eiweiß','Fett','Kohlenhydrate','Zucker','Ballaststoffe','Salz','Wasser'].slice(1))ok(html.includes(label));
-ok(html.includes('400 kcal'));ok(!html.includes('Unbekannt:'));
-ok(sandbox.recipePortionView(missing,d,ml).includes('Unbekannt: Zucker, Ballaststoffe, Salz, Wasser.'));
+for(const label of ['Eiweiß','Fett','KH','Zucker','Ballast.','Salz','Wasser'])ok(html.includes(label));
+ok(html.includes('<b>400</b>'));ok(!html.includes('nicht vorhanden'));
+ok(sandbox.recipePortionView(missing,d,ml).includes('– = in GutKochen nicht vorhanden'));
 sandbox.rz.fromIngredients=true;eq(sandbox.recipePortionView(recipe,d,ml),'');sandbox.rz.fromIngredients=false;
 sandbox.clickPort();
 eq(ops.length,1);eq(JSON.stringify(doc.log.p[d][0]),old);

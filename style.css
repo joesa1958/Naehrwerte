@@ -483,3 +483,23 @@ button.star { font-size: 26px; color: #C29200; }
 .kiwarn { background: var(--orange-soft); border-color: var(--orange-ink); }
 .kiwarn .para { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .schalter button::before, .schalter button::after { transition: none; } }
+
+/* V77: Eintragen – Suchfeld und vier gleich hohe, kompakte Tasten. */
+.entrytitle h1 { min-width: 0; }
+.entrymeal { background:var(--accent-soft); min-height:48px; flex:none; }
+.entrymeal select { min-height:48px; max-width:142px; color:var(--accent); font-size:16px; }
+.entrymeal > span { position:absolute; right:10px; pointer-events:none; color:var(--accent); display:flex; transform:rotate(90deg); }
+.entrylookup { height:48px; min-height:48px; }
+.entrylookup input { min-width:0; font-size:16px; }
+.entrytools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; container-type:inline-size; }
+.entrytools .tool { min-height:48px; height:48px; min-width:0; flex-direction:row; justify-content:flex-start; padding:0 10px; gap:8px; font-size:clamp(11px,4.2cqi,16px); color:var(--ink); background:var(--accent-soft); border:0; }
+.entrytools .tool svg { flex:none; width:20px; height:20px; color:var(--accent); }
+.entrytools .tool span { min-width:0; white-space:nowrap; }
+@container (max-width:260px) {
+  .entrytools .tool { padding:0 6px; gap:5px; font-size:11px; }
+  .entrytools .tool svg { width:17px; height:17px; }
+}
+.recipe-values { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.recipe-count { justify-content:space-between; }
+.recipe-count input { min-width:0; width:72px; }
+.recipe-count span { flex:1; min-width:0; overflow-wrap:anywhere; }
