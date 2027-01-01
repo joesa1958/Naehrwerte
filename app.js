@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 74;
+const APP_VERSION = 75;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -2573,6 +2573,46 @@ async function kiZuruecksetzen() {
 // Kleine echte Beträge nicht als 0,00 $ ausgeben
 const kiGeld = n => n > 0 && n < 0.005 ? 'unter 0,01 $' : n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' $';
 const kiWarnung = (t, x) => `<div class="card kiwarn"><div class="para"><b>${t}</b><br>${x}</div></div>`;
+function kiSaldoLesen(raw) {
+  const x = raw.trim().replace(',', '.');
+  return /^\d{1,7}(?:\.\d{1,2})?$/.test(x) ? Math.round(Number(x)*100) : null;
+}
+function kiSaldoStand(s) {
+  return s && !s.fehler && Number.isFinite(s.gesamtUsd) && s.gesamtUsd >= 0 &&
+    Number.isFinite(s.gesamtlimitUsd) && s.gesamtlimitUsd >= 0;
+}
+function kiSaldoSpeichern() {
+  const s = ki.stand, cents = kiSaldoLesen($('#ki-saldo')?.value || '');
+  if (cents === null) return toast('Bitte einen Betrag wie 12,50 eingeben.');
+  if (!kiSaldoStand(s)) return toast('Bitte zuerst den Verbrauch aktualisieren.');
+  const at = Date.now();
+  lsSet('kiSaldo', { cents, at, verbrauch: s.gesamtUsd, seit: s.seit || '' });
+  if (lsGet('kiSaldo', null)?.at !== at) return toast('Speichern auf diesem Gerät fehlgeschlagen.');
+  render();
+}
+function kiSaldoVergleich(s, b) {
+  if (!b || !Number.isSafeInteger(b.cents) || b.cents < 0 || !Number.isFinite(b.verbrauch) || !Number.isFinite(b.at)) return '';
+  if (!kiSaldoStand(s)) return 'Vergleich erst möglich, wenn Verbrauch und Grenze vorliegen.';
+  if ((s.seit || '') !== b.seit || s.gesamtUsd < b.verbrauch) return 'Zähler wurde zurückgesetzt. Bitte das aktuelle Guthaben neu eintragen.';
+  const rest = Math.max(0, b.cents - Math.round((s.gesamtUsd - b.verbrauch)*100));
+  const limit = Math.round(s.gesamtlimitUsd*100);
+  const offen = Math.max(0, Math.round((s.gesamtlimitUsd - s.gesamtUsd)*100));
+  const hinweis = limit > rest ? kiWarnung('Kostengrenze höher als das geschätzte Guthaben',
+    offen > rest ? 'Für das verbleibende Budget fehlen voraussichtlich ' + kiGeld((offen-rest)/100) + '.' :
+    'Das noch verfügbare Budget ist voraussichtlich gedeckt.') : '';
+  return hinweis + '<div class="card"><div class="para">Geschätztes Guthaben <b>' + kiGeld(rest/100) +
+    '</b><br>Bis zur Kostengrenze übrig <b>' + kiGeld(offen/100) + '</b><br><span class="hint">Eingetragen am ' +
+    new Date(b.at).toLocaleDateString('de-DE') + ' · ' + kiGeld(b.cents/100) + '</span></div></div>';
+}
+function kiSaldoFeld(s) {
+  const b = lsGet('kiSaldo', null);
+  return `<div aria-live="polite">${kiSaldoVergleich(s,b)}</div>
+    <div class="card"><div class="field"><label for="ki-saldo">Guthaben bei OpenAI in US-Dollar</label>
+    <span class="hint">Aktuellen Betrag beim Anbieter ablesen und hier eintragen. Nur auf diesem Gerät gespeichert. Die Schätzung zieht den weiteren Verbrauch dieser App ab. Nach Aufladungen oder anderen Ausgaben bitte neu eintragen.</span>
+    ${kiSaldoStand(s) ? '<input id="ki-saldo" inputmode="decimal" autocomplete="off" placeholder="z. B. 12,50" maxlength="10">' : ''}
+    <div class="kiknoepfe">${kiSaldoStand(s) ? '<button type="button" class="secondary" data-act="saldoSet">Speichern und prüfen</button>' : ''}
+    ${b ? '<button type="button" class="textbtn" data-act="saldoDel">Eintrag entfernen</button>' : ''}</div></div></div>`;
+}
 function kiKosten() {
   const s = ki.stand; if (!s) return '<div class="card"><div class="para">Verbrauch wird geholt …</div></div>';
   const nochmal = '<button type="button" class="secondary" data-act="kiStand">Noch einmal prüfen</button>';
@@ -2601,7 +2641,7 @@ function kiEinstellungen() {
   const seit = ki.stand && ki.stand.seit ? `Erfasst seit ${new Date(ki.stand.seit).toLocaleDateString('de-DE')} und aus dem tatsächlichen Verbrauch berechnet. Ältere Aufträge sind nicht enthalten. ` : '';
   return `<div class="kiein">${gruppe('KI-Fotoauswertung', `<div class="card"><div class="schalter"><span id="s-ki">Fotos mit KI auswerten</span><button type="button" role="switch" aria-checked="${an}" aria-labelledby="s-ki" data-act="kiSchalter"></button></div>${an ? feld : ''}</div>
     <p class="hint">${an ? 'Ein Foto und deine Zusatzinfo gehen nur an OpenAI, wenn du bei „Foto schätzen“ oder „Neues Lebensmittel“ ein Foto aufnimmst oder auswählst.' : 'Ausgeschaltet. Es gehen keine Fotos an OpenAI, die Foto-Tasten für die KI sind ausgeblendet.'}</p>`)}
-    ${an && c && !neu ? gruppe('Kosten', `${kiKosten()}<div class="card">${link(KI_CLOUDFLARE, 'Kostengrenze bei Cloudflare ändern')}${link(KI_GUTHABEN, 'Guthaben bei OpenAI ansehen')}</div><p class="hint">${seit}Das Restguthaben zeigt nur OpenAI an.</p>`) : ''}</div>`;
+    ${an && c && !neu ? gruppe('Kosten', `${kiKosten()}<div class="card">${link(KI_CLOUDFLARE, 'Kostengrenze bei Cloudflare ändern')}<div class="para" style="overflow-wrap:anywhere">In Cloudflare den Worker <b>gutessen-api</b> wählen. Unter <b>Settings → Runtime variables and secrets → Production</b> bei <b>GESAMTLIMIT_USD</b> auf den Stift tippen. Betrag in US-Dollar ohne $-Zeichen eingeben, z. B. 15.50, und mit <b>Deploy</b> bestätigen.</div>${link(KI_GUTHABEN, 'Guthaben bei OpenAI ansehen')}</div>${kiSaldoFeld(ki.stand)}<p class="hint">${seit}Den aktuellen Kontostand siehst du bei OpenAI.</p>`) : ''}</div>`;
 }
 
 /* ---------- Wischen auf Einträgen: Mahlzeit, Tag, Löschen ---------- */
@@ -2989,11 +3029,13 @@ document.addEventListener('click', async e => {
     case 'kiAendern': ki.neu = ' '; ki.weg = false; render(); $('#ki-code').focus(); break;
     case 'kiAbbruch': kiReset(); render(); break;
     case 'kiKopieren': navigator.clipboard.writeText(($('#ki-code') ? $('#ki-code').value : gutessenToken).trim()).then(() => toast('Zugangscode kopiert')).catch(() => toast('Kopieren ging nicht. Bitte noch einmal tippen.')); break;
-    case 'kiSpeichern': { const k = $('#ki-code').value.trim(); if (!/^[a-f0-9]{64}$/i.test(k)) { toast('Der Zugangscode hat 64 Zeichen (0–9 und a–f). Nicht den OpenAI-Schlüssel eingeben.'); break; } lsSet('gutessenToken', k); gutessenToken = k; kiReset(); kiVergiss(); $('#ki-code').value = ''; if (document.activeElement) document.activeElement.blur(); render(); toast('Zugangscode auf diesem Gerät gespeichert'); break; }
-    case 'kiWeg': if (!ki.weg) { ki.weg = true; render(); break; } gutessenToken = ''; lsDel('gutessenToken'); kiReset(); kiVergiss(); render(); toast('Zugangscode von diesem Gerät entfernt'); break;
+    case 'kiSpeichern': { const k = $('#ki-code').value.trim(); if (!/^[a-f0-9]{64}$/i.test(k)) { toast('Der Zugangscode hat 64 Zeichen (0–9 und a–f). Nicht den OpenAI-Schlüssel eingeben.'); break; } if (k !== gutessenToken) lsDel('kiSaldo'); lsSet('gutessenToken', k); gutessenToken = k; kiReset(); kiVergiss(); $('#ki-code').value = ''; if (document.activeElement) document.activeElement.blur(); render(); toast('Zugangscode auf diesem Gerät gespeichert'); break; }
+    case 'kiWeg': if (!ki.weg) { ki.weg = true; render(); break; } gutessenToken = ''; lsDel('kiSaldo'); lsDel('gutessenToken'); kiReset(); kiVergiss(); render(); toast('Zugangscode von diesem Gerät entfernt'); break;
     case 'kiNull': ki.reset = 'frage'; render(); break;
     case 'kiNullNein': ki.reset = ''; render(); break;
     case 'kiNullJa': kiZuruecksetzen(); break;
+    case 'saldoSet': kiSaldoSpeichern(); break;
+    case 'saldoDel': lsDel('kiSaldo'); render(); break;
     case 'kiStand': kiVergiss(); render(); break;
     case 'wheelPick': { const w = b.closest('.wscroll'), i = MEALS.findIndex(m => m.id === b.dataset.meal); w.scrollTo({ top: i * WH, behavior: 'smooth' }); wheelApply(w, b.dataset.meal); break; }
     case 'drink': {
