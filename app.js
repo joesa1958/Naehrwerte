@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 79;
+const APP_VERSION = 80;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -2320,12 +2320,28 @@ function recipePortion(x, count) {
 }
 // Direkt aus GutKochen: bei Portionswerten diese verwenden, sonst einen
 // vorhandenen Satz je 100 g. Keine Portionsgewichte aus widersprüchlichen Werten ableiten.
+function recipeFiltrateBases(x) {
+  const basis=x?.nutritionBasis, t=x?.nutrition;
+  if(x?.nutritionMethod!=='filtrate'||!t||!basis||!Array.isArray(x.ingredients)||!Array.isArray(basis.ingredients)||x.serves!==basis.serves||JSON.stringify(x.ingredients)!==JSON.stringify(basis.ingredients))return null;
+  const valid=(v,max=Infinity)=>Number.isFinite(v)&&v>=0&&v<=max;
+  const weight=Number.isFinite(t.gPort)&&t.gPort>0?t.gPort:null;
+  const gs=['s','w'].map(k=>valid(t.g100?.[k],100)?t.g100[k]:null);
+  const ps=['s','w'].map(k=>valid(t.port?.[k],weight||Infinity)?t.port[k]:null);
+  if(weight)for(let i=0;i<2;i++){
+    if(gs[i]===null&&ps[i]!==null)gs[i]=ps[i]/weight*100;
+    ps[i]=gs[i]===null?null:gs[i]*weight/100;
+  }
+  const make=(kind,values,grams)=>values.some(v=>v!==null)?{kind,n:[null,null,null,null,null,null,...values],grams,partial:true}:null;
+  return {port:make('port',ps,weight),gram:make('gram',gs,null)};
+}
 function recipeTransferBasis(x) {
+  if(x?.nutritionMethod==='filtrate'){const f=recipeFiltrateBases(x);return f?.port||f?.gram||null;}
   const port = recipePortion(x,1);
   if(port) return {kind:'port', n:port, grams:Number.isFinite(x.nutrition.gPort)&&x.nutrition.gPort>0?x.nutrition.gPort:null};
   return recipeHundredBasis(x);
 }
 function recipeHundredBasis(x) {
+  if(x?.nutritionMethod==='filtrate')return recipeFiltrateBases(x)?.gram||null;
   const g=x?.nutrition?.g100, basis=x?.nutritionBasis;
   if(!g || x.nutritionMethod==='filtrate' || basis && (x.serves!==basis.serves || JSON.stringify(x.ingredients)!==JSON.stringify(basis.ingredients))) return null;
   const keys=['kcal','e','f','kh','z','b','s','w'];
@@ -2334,6 +2350,7 @@ function recipeHundredBasis(x) {
 }
 // Eine bekannte Portionsmasse verbindet die beiden Eingabefelder exakt.
 function recipeGramBasis(x) {
+  if(x?.nutritionMethod==='filtrate')return recipeFiltrateBases(x)?.gram||null;
   const b=recipeTransferBasis(x);
   return b?.kind==='port'&&b.grams?{...b,kind:'gram'}:recipeHundredBasis(x);
 }
@@ -2349,15 +2366,16 @@ function recipeTransferGrid(b, quantity) {
   const labels=['kcal','Eiweiß g','Fett g','KH g','Zucker g','Ballast. g','Salz g','Wasser g'];
   const order=[0,2,3,4,5,1,6,7];
   const cells=order.map(i=>'<div><b>'+(n[i]==null?'–':i===0?fmtK(n[i]):n[i]>0&&n[i]<0.1?'&lt; 0,1':fmtG(n[i]))+'</b><span>'+labels[i]+'</span></div>').join('');
-  return '<section class="nutgrid card recipe-values">'+cells+'</section>'+(n.some(v=>v==null)?'<p class="hint">– = in GutKochen nicht vorhanden</p>':'');
+  return '<section class="nutgrid card recipe-values">'+cells+'</section>'+(b.partial?'<p class="hint">Teilübernahme: nur Wasser und Salz, soweit in GutKochen für die Flüssigkeit angegeben. – = nicht übernommen.</p>':n.some(v=>v==null)?'<p class="hint">– = in GutKochen nicht vorhanden</p>':'');
 }
 function recipePortionView(x,d,ml,entry,dup) {
   const back=topBar(entry?dayHref(d):'#/rezepte/'+d+'/'+ml);
   const title='<header class="top">'+back+'<div class="titlerow"><h1 class="foodtitle">'+esc(x.name)+'</h1>'+(!dup?mealSelect(amtMeal||ml,'amtMeal'):'')+'</div><div class="sub">Rezept aus GutKochen</div>'+(dup?dupTarget(amtMeal||ml,entry,d):'')+'</header>';
   const screen=body=>'<div class="screen">'+miniBar(dup?amtDay:d)+title+'<main class="content">'+body+'</main></div>';
-  if(x.nutritionMethod==='filtrate')return screen('<div class="card para">Abgesiebtes Gericht. Die Zutaten bleiben im Sieb teilweise zurück. Ohne verlässliche Werte für die Flüssigkeit ist kein Eintrag möglich.</div>');
-  if(rz.fromIngredients)return '';
+  const filtrate=x.nutritionMethod==='filtrate';
+  if(rz.fromIngredients&&!filtrate)return '';
   const b=recipeTransferBasis(x);
+  if(filtrate&&!b)return screen('<div class="card para">Abgesiebtes Gericht. Die Zutaten bleiben im Sieb teilweise zurück. Ohne verlässliche Werte für die Flüssigkeit ist kein Eintrag möglich.</div>');
   if(!b)return screen('<div class="card para">Es fehlen gültige Nährwerte je Portion oder je 100 g. Bei Bedarf kannst du sie aus den Zutaten berechnen.</div><button class="secondary" data-act="rzIngredients">Aus Zutaten berechnen</button>');
   const grams=b.kind==='gram', gb=recipeGramBasis(x), dual=!grams&&!!gb;
   const mode=grams||dual&&rz.directMode==='gram'?'gram':'port';
@@ -2367,7 +2385,7 @@ function recipePortionView(x,d,ml,entry,dup) {
   const gramField=dual?'<div class="qrow recipe-grams"><label for="rzGrams">oder gesamt</label><input id="rzGrams" type="text" inputmode="decimal" value="'+esc(gramQ)+'" aria-label="Gesamtgewicht in Gramm"><span>g</span></div>':!grams?'<p class="hint">Grammangabe erst mit Portionsgewicht oder Nährwerten je 100 g möglich.</p>':'';
   return screen('<section class="card"><div class="field"><label for="rzPortions">'+(grams?'Menge in Gramm':'Portionen')+'</label><div class="qrow recipe-count"><button type="button" class="step" data-act="rzPortStep" data-d="-'+step+'" aria-label="Weniger">−</button><input id="rzPortions" type="text" inputmode="decimal" value="'+esc(grams?gramQ:portQ)+'" aria-label="'+(grams?'Gramm':'Portionen')+'"><span id="rzPortWeight">'+(grams?'g':b.grams?'à '+fmtG(b.grams)+' g':'Portionen')+'</span><button type="button" class="step" data-act="rzPortStep" data-d="'+step+'" aria-label="Mehr">+</button></div>'+gramField+'</div></section>'+
     '<div id="rzPortGrid">'+recipeTransferGrid(mode==='gram'?gb:b,q)+'</div><button class="primary" data-act="rzPortEnter">'+(dup?'Duplikat speichern':entry?'Speichern':'Übernehmen')+'</button>'+
-    (entry?(dup?'':delAsk?'<div class="btnrow"><button class="secondary danger" data-act="delYes" data-id="'+esc(entry.id)+'">Wirklich löschen</button><button class="secondary" data-act="delNo">Behalten</button></div>':'<button class="smallbtn" data-act="delAsk">Löschen</button>'):'<button class="secondary" data-act="rzIngredients">Zutaten anpassen</button>'));
+    (entry?(dup?'':delAsk?'<div class="btnrow"><button class="secondary danger" data-act="delYes" data-id="'+esc(entry.id)+'">Wirklich löschen</button><button class="secondary" data-act="delNo">Behalten</button></div>':'<button class="smallbtn" data-act="delAsk">Löschen</button>'):filtrate?'':'<button class="secondary" data-act="rzIngredients">Zutaten anpassen</button>'));
 }
 function rzPortRead(source) {
   const b=recipeTransferBasis(rz?.recipe), p=$('#rzPortions'), g=$('#rzGrams');
@@ -2401,7 +2419,9 @@ function recipeDiaryPatch(x,mode,count) {
   if(b?.kind==='port'){nutrition.port=asObj(b.n);if(b.grams)nutrition.gPort=b.grams;}
   if(gb&&!gb.grams)nutrition.g100=asObj(gb.n);
   const name=x.name+' · '+editNumber(count)+(mode==='gram'?' g':' Port.');
-  return {name,n,est:false,recipe:{name:x.name,nutrition,mode,count}};
+  const recipe={name:x.name,nutrition,mode,count};
+  if(x.nutritionMethod==='filtrate')Object.assign(recipe,{nutritionMethod:'filtrate',serves:x.serves,ingredients:x.ingredients.slice(),nutritionBasis:{serves:x.nutritionBasis.serves,ingredients:x.nutritionBasis.ingredients.slice()}});
+  return {name,n,est:false,recipe};
 }
 function recipeValuesEqual(a,b) {
   return Array.isArray(a)&&Array.isArray(b)&&a.length===8&&b.length===8&&a.every((v,i)=>v===null?b[i]===null:Number.isFinite(v)&&Number.isFinite(b[i])&&Math.abs(v-b[i])<=1e-8*Math.max(1,Math.abs(v)));
@@ -3132,7 +3152,7 @@ document.addEventListener('click', async e => {
       rz=null; location.hash=dayHref(r.d); break;
     }
     case 'rzEnter': {
-      if (!rz) break; const ok = rz.rows.filter(x => x.food && x.g > 0), fr = rzFrac();
+      if (!rz || rz.recipe?.nutritionMethod==='filtrate') break; const ok = rz.rows.filter(x => x.food && x.g > 0), fr = rzFrac();
       if (!ok.length || !(fr > 0)) { toast(ok.length ? 'Bitte eine Menge wählen' : 'Bitte mindestens eine Zutat zuordnen'); break; }
       rz.rows.forEach(x => { if (x.key && (view.ingMap || {})[x.key] !== x.food) commit({ t: 'ingMap', key: x.key, food: x.food }, true); });
       if (String(rz.pieceG || '') !== String((view.ingMap || {})['#stueck:' + rz.rid] || '')) commit({ t: 'ingMap', key: '#stueck:' + rz.rid, food: rz.pieceG ? String(rz.pieceG) : '' }, true);
@@ -3140,7 +3160,7 @@ document.addEventListener('click', async e => {
       const ml = amtMeal || r.ml, lab = rz.eatG > 0 ? fmtG(rz.eatG) + ' g' : fmtG(rz.eat) + ' Portion' + (rz.eat > 1 ? 'en' : ''); if (comboEnter(c, r.d, ml, fr, lab, rz.eatG > 0 ? null : rz.eat)) { rz = null; location.hash = dayHref(r.d); } break;
     }
     case 'rzTake': {
-      if (!rz) break; const ok = rz.rows.filter(x => x.food && x.g > 0);
+      if (!rz || rz.recipe?.nutritionMethod==='filtrate') break; const ok = rz.rows.filter(x => x.food && x.g > 0);
       if (!ok.length) { toast('Bitte mindestens eine Zutat zuordnen'); break; }
       rz.rows.forEach(x => { if (x.key && (view.ingMap || {})[x.key] !== x.food) commit({ t: 'ingMap', key: x.key, food: x.food }, true); });
       const key = r.d + '/' + r.ml + '/neu-rz';
