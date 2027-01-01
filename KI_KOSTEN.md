@@ -14,6 +14,13 @@
 - Gezählt wird ab der Freigabe von V72 (Entscheidung der Projektleitung 01.01.2027). Ältere Fotos wurden nie erfasst.
 - Meldet OpenAI keinen Verbrauch (Abbruch, Serverfehler), erfindet der Dienst keinen Betrag. Die Reservierung von 0,05 $ zählt gegen die Grenze und steht in der App als „Ungeklärt, vorsorglich mitgezählt“.
 
+## Zurücksetzen (ab V73)
+
+- Taste „Zurücksetzen“ unter „Kosten“, mit Rückfrage. Sie fügt eine neue Startzeile in `gutessen_kosten` ein. Summe, Grenze und „Erfasst seit“ zählen ab dort, für beide iPhones.
+- Alte Aufträge bleiben im Kostenbuch, gelöscht wird nichts.
+- Läuft gerade ein Auftrag, lehnt der Dienst ab. Sonst ginge dessen Betrag verloren.
+- Wer den Zugangscode hat, kann zurücksetzen und damit das Budget neu beginnen. Die äußerste Grenze bleibt das Guthaben bei OpenAI.
+
 ## Kostengrenze
 
 - Worker-Variable `GESAMTLIMIT_USD`, zum Beispiel `15` oder `15,50`. Ändern: Cloudflare › `gutessen-api` › Settings › Variables and Secrets › Wert ändern › Deploy.
@@ -23,14 +30,16 @@
 
 ## Veröffentlichung (nur nach Freigabe)
 
-Für V72 am 01.01.2027 ausgeführt, laufende Worker-Version `e76d5047`. Für spätere Worker-Änderungen gelten die Schritte 1, 3 und 4; die Grenze dabei nicht auf 15 zurücksetzen, falls sie geändert wurde.
+Für V72 am 01.01.2027 ausgeführt (Worker-Version `e76d5047`), für V73 am selben Tag (Worker-Version `9aa11126`, laufend). Für spätere Worker-Änderungen gelten die Schritte 1, 3 und 4; `GESAMTLIMIT_USD` dabei aus der laufenden Version übernehmen (`inherit`), nicht neu setzen.
 
 1. Laufenden Worker erneut sichern und mit der Sicherung vergleichen.
 2. `tools/gutessen-kosten.sql` in `app-api-usage` ausführen. Der Zeitpunkt steht danach als „Erfasst seit“ in der App.
 3. Worker zusammensetzen und hochladen. Alle Secrets und die Datenbankbindung behalten, `GESAMTLIMIT_USD` = `15` ergänzen.
-4. Prüfen: `/health` meldet Version 2, `/kosten` ohne Code antwortet mit 401, `/womo-usage` ohne Code ebenfalls.
+4. Prüfen: `/health` meldet Version 2 (ab V73: 3), `/kosten` ohne Code antwortet mit 401, `/womo-usage` ohne Code ebenfalls.
 5. Rückweg-Zweig `referenz-v71-d2782a5` anlegen, App ohne `pruefung/` nach `main`.
 
 Die Reihenfolge ist unkritisch: V71 arbeitet mit dem neuen Worker weiter. V72 zeigt mit dem alten Worker nur „Dienst nicht erreichbar“ bei den Kosten.
 
-**Rückweg:** App aus `referenz-v71-d2782a5`, Worker bei Cloudflare unter „Deployments“ auf Version `0c376165` zurückstellen. Die Kostentabelle bleibt stehen.
+**Rückweg V73 auf V72:** App aus `referenz-v72-449c522`, Worker auf Version `e76d5047`. Nach einem Zurücksetzen zählt er wieder alle Aufträge zusammen.
+
+**Rückweg auf V71:** App aus `referenz-v71-d2782a5`, Worker bei Cloudflare unter „Deployments“ auf Version `0c376165` zurückstellen. Die Kostentabelle bleibt stehen.

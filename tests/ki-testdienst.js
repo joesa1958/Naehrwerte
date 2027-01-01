@@ -4,15 +4,17 @@ window.kiTestdienst=(()=>{
  const code='0'.repeat(64);
  if(!lies()){schreib({limit:'15',zeilen:[{id:'start',zeit:Date.now(),art:'start',stand:'start',reserviert:0,kosten:0}]});ls.setItem('integration58.gutessenToken',JSON.stringify(code));}
  const summe=(z,f)=>z.reduce((a,x)=>a+(f(x)||0),0);
- // Nachbildung genau der fünf Anweisungen des Workers; gegen echtes SQLite prüft sie tests/31-ki-kosten.test.cjs.
+ const seit=z=>z.slice(z.findLastIndex(x=>x.art==='start')); // ab der letzten Startzeile
+ // Nachbildung genau der Anweisungen des Workers; gegen echtes SQLite prüft sie tests/31-ki-kosten.test.cjs.
  const db={prepare:sql=>({bind:(...v)=>({
   run:async()=>{const b=lies(),z=b.zeilen;let n=0;
-   if(sql.startsWith('INSERT')){const [id,zeit,art,stand,reserviert,,r,limit]=v;if(z.some(x=>x.art==='start')&&summe(z,x=>x.kosten??x.reserviert)+r<=limit){z.push({id,zeit,art,stand,reserviert,kosten:null});n=1;}}
+   if(sql.includes('NOT EXISTS')){if(!z.some(x=>x.kosten===null&&x.zeit>=v[2])){z.push({id:v[0],zeit:v[1],art:'start',stand:'start',reserviert:0,kosten:0});n=1;}}
+   else if(sql.startsWith('INSERT')){const [id,zeit,art,stand,reserviert,r,limit]=v;if(summe(seit(z),x=>x.kosten??x.reserviert)+r<=limit){z.push({id,zeit,art,stand,reserviert,kosten:null});n=1;}}
    else {const x=z.find(y=>y.id===v[v.length-1]&&y.kosten===null);if(x){x.stand=v[0];x.kosten=sql.includes('kosten=0')?0:v[1];n=1;}}
    schreib(b);return {meta:{changes:n}};},
-  first:async()=>{const z=lies().zeilen;
+  first:async()=>{const z=seit(lies().zeilen);
    if(sql.startsWith('SELECT kosten'))return z.filter(x=>x.stand===v[0]).at(-1)||null;
-   return {seit:z[0].zeit,verbraucht:summe(z,x=>x.kosten),offen:summe(z,x=>x.kosten===null&&x.reserviert),ungeklaert:summe(z,x=>x.kosten===null&&x.zeit<v[1]&&x.reserviert)};}
+   return {seit:z[0].zeit,verbraucht:summe(z,x=>x.kosten),offen:summe(z,x=>x.kosten===null&&x.reserviert),ungeklaert:summe(z,x=>x.kosten===null&&x.zeit<v[0]&&x.reserviert)};}
  })})};
  const teil={name:'Testreis',suchwort:'Testreis',gramm:125,kcal:150,fett:1,kh:32,zucker:2,ballaststoffe:1,eiweiss:4,salz:.5,wasser:80};
  const openai=async(url,o)=>{const art=JSON.parse(o.body).text.format.name;await new Promise(r=>setTimeout(r,800));

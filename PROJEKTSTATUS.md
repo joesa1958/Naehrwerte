@@ -1,6 +1,12 @@
+## Stand am 01.01.2027 (V73)
+
+**V73 ist produktiv** (Freigabe der Projektleitung 01.01.2027). Rückweg: Zweig `referenz-v72-449c522` (V72), Worker-Version `e76d5047`. Taste „Zurücksetzen“ für den KI-Verbrauch. Datenformat unverändert. Bericht: [PRUEFBERICHT_V73.md](PRUEFBERICHT_V73.md).
+
+---
+
 ## Stand am 01.01.2027 (V72)
 
-**V72 ist produktiv** (Freigabe der Projektleitung 01.01.2027). Rückweg: Zweig `referenz-v71-d2782a5` (V71), Worker-Version `0c376165`. KI-Einstellungen wie in der Rezepte-App, Kostenübersicht, Gesamtkostengrenze im Worker. Datenformat unverändert. Bericht: [PRUEFBERICHT_V72.md](PRUEFBERICHT_V72.md), Dienst und Veröffentlichung: [KI_KOSTEN.md](KI_KOSTEN.md).
+**V72 war produktiv bis zur Freigabe von V73 am 01.01.2027** (Freigabe der Projektleitung 01.01.2027). Rückweg: Zweig `referenz-v71-d2782a5` (V71), Worker-Version `0c376165`. KI-Einstellungen wie in der Rezepte-App, Kostenübersicht, Gesamtkostengrenze im Worker. Datenformat unverändert. Bericht: [PRUEFBERICHT_V72.md](PRUEFBERICHT_V72.md), Dienst und Veröffentlichung: [KI_KOSTEN.md](KI_KOSTEN.md).
 
 ---
 

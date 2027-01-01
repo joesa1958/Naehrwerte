@@ -15,7 +15,7 @@ module.exports = function buildKatalogTest(dest) {
   write('fooddb.js', src('fooddb.js').replace('fetchFn = (...a) => fetch(...a)', 'fetchFn = (...a) => window.testFetch(...a)').replaceAll('https://content.dropboxapi.com', 'https://files.invalid'));
   write('katalog.js', src('katalog.js').replace("const KAT_KEY = 'naehrwerte.katalog'", "const KAT_KEY = 'integration58.katalog'"));
   write('index.html', read('index.html')
-    .replace(/<b>V58 · DROPBOX-TEST<\/b>[^<]*/, '<b>V72 · TEST</b> · Tagebuch im Testordner, Lebensmittelbestand nur lesend. KI nachgestellt: keine Fotos an OpenAI, keine Kosten.<br>Test-Kostengrenze: <button data-kitest="15" style="color:white;text-decoration:underline;min-height:36px">15 $</button> <button data-kitest="0.10" style="color:white;text-decoration:underline;min-height:36px">0,10 $</button>')
+    .replace(/<b>V58 · DROPBOX-TEST<\/b>[^<]*/, '<b>V73 · TEST</b> · Tagebuch im Testordner, Lebensmittelbestand nur lesend. KI nachgestellt: keine Fotos an OpenAI, keine Kosten.<br>Test-Kostengrenze: <button data-kitest="15" style="color:white;text-decoration:underline;min-height:36px">15 $</button> <button data-kitest="0.10" style="color:white;text-decoration:underline;min-height:36px">0,10 $</button>')
     .replace('<script src="test.js"></script>', '<script src="worker-test.js"></script><script src="test.js"></script>'));
   // V72: echter Worker-Code läuft auf der Testseite; OpenAI und Kostendatenbank sind nachgestellt (tests/ki-testdienst.js).
   const links = src('app.js');
