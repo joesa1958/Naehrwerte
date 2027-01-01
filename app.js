@@ -1882,7 +1882,7 @@ function vEdit() {
 function vLogin() {
   const code = isStandalone() || (lsGet('verifier', null) && !lsGet('withRedirect', false));
   return `<div class="screen"><div class="login">
-    <img src="apple-touch-icon.png?v=${APP_VERSION}" alt="" style="width:96px;height:96px;border-radius:22px">
+    <img src="apple-touch-icon.png?v=gut20270101" alt="" style="width:96px;height:96px;border-radius:22px">
     <h2 style="margin:0;font-size:28px">${APP_NAME}</h2>
     ${store.pending.length?'<p>Offene Einträge bleiben auf diesem Gerät. Mit demselben Konto anmelden.</p><button class="secondary" data-act="backup">Lokal sichern</button>':''}
     <p class="sub" style="max-width:320px">Das Tagebuch liegt in eurer Dropbox. Ohne Verbindung wird nichts angezeigt.</p>
