@@ -15,7 +15,13 @@ module.exports = function buildKatalogTest(dest) {
   write('fooddb.js', src('fooddb.js').replace('fetchFn = (...a) => fetch(...a)', 'fetchFn = (...a) => window.testFetch(...a)').replaceAll('https://content.dropboxapi.com', 'https://files.invalid'));
   write('katalog.js', src('katalog.js').replace("const KAT_KEY = 'naehrwerte.katalog'", "const KAT_KEY = 'integration58.katalog'"));
   write('index.html', read('index.html')
-    .replace(/<b>V58 · DROPBOX-TEST<\/b>[^<]*/, '<b>V71 · TEST</b> · Tagebuch im Testordner, Lebensmittelbestand nur lesend. Nicht die echte App.'));
+    .replace(/<b>V58 · DROPBOX-TEST<\/b>[^<]*/, '<b>V72 · TEST</b> · Tagebuch im Testordner, Lebensmittelbestand nur lesend. KI nachgestellt: keine Fotos an OpenAI, keine Kosten.<br>Test-Kostengrenze: <button data-kitest="15" style="color:white;text-decoration:underline;min-height:36px">15 $</button> <button data-kitest="0.10" style="color:white;text-decoration:underline;min-height:36px">0,10 $</button>')
+    .replace('<script src="test.js"></script>', '<script src="worker-test.js"></script><script src="test.js"></script>'));
+  // V72: echter Worker-Code läuft auf der Testseite; OpenAI und Kostendatenbank sind nachgestellt (tests/ki-testdienst.js).
+  const links = src('app.js');
+  write('app.js', read('app.js').replace(/^const KI_CLOUDFLARE = .*;$/m, links.match(/^const KI_CLOUDFLARE = .*;$/m)[0]).replace(/^const KI_GUTHABEN = .*;$/m, links.match(/^const KI_GUTHABEN = .*;$/m)[0])
+    .replace("let gutessenToken = '0'.repeat(64);", "let gutessenToken = lsGet('gutessenToken', '');"));
+  write('worker-test.js', src('tests/ki-testdienst.js').replace('/*WORKER*/', () => src('gutessen-worker.js').replace('export default', 'return ')));
   // Testablage: wie V58, zusätzlich nur Lesen aus dem Testbestand; same-origin-Dateien relativ zur Seite
   const kat = `
 // Lebensmittelbestand: nur Download, nur unterhalb dieser Testordner, Pfad unverändert.
@@ -23,6 +29,7 @@ const katalogRoots=['/gutessen-daten/','/gutessen-daten-test/','/GutEssen-Testex
 const integrationFetch=window.testFetch;
 window.testFetch=async(input,options={})=>{
  const u=new URL(input,location.href);
+ if(u.origin==='https://foto.invalid')return kiTestdienst(u,options);
  if(u.origin===location.origin&&!options.method&&['version.json','bls.json'].some(f=>u.pathname===new URL(f,location.href).pathname))return fetch(u.pathname,{redirect:'error'});
  if(u.origin==='https://files.invalid'&&u.pathname==='/2/files/download'&&options.method==='POST'){
   const arg=JSON.parse(options.headers['Dropbox-API-Arg']);

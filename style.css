@@ -451,3 +451,32 @@ button.star { font-size: 26px; color: #C29200; }
 #batchPreview .listtext { min-width:0; overflow-wrap:anywhere; }
 #batchPreview .liststat { white-space:normal; }
 #batchText { margin-top:6px; }
+
+/* ---------- V72: KI-Einstellungen, Maße wie in der Rezepte-App, Farben von GutEssen ---------- */
+.kiein { display: flex; flex-direction: column; gap: 16px; }
+.kiein .grouphead { padding-top: 10px; min-height: 30px; }
+.kiein .row { min-height: 56px; }
+.kiein .row .label { overflow-wrap: anywhere; }
+.kiein .field { padding: 12px 14px; }
+.kiein .field .hint { padding: 0; }
+.kiein .secondary { min-height: 50px; font-size: 17px; width: 100%; }
+.kiein .primary { min-height: 58px; font-size: 19px; }
+.kiein .textbtn { min-height: 44px; padding: 0 4px; font-size: 17px; font-weight: 400; justify-content: flex-start; }
+.kiein .textbtn.danger { color: var(--danger); }
+.kiknoepfe { display: grid; gap: 8px; margin: 6px 0; }
+.kilink { display: grid; place-items: center; text-decoration: none; }
+.kischritte { margin: 6px 0; padding-left: 20px; font-size: 15px; display: grid; gap: 6px; }
+.schalter { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; min-height: 60px; }
+.schalter button { flex: none; width: 54px; height: 44px; border: 0; background: none; padding: 0; position: relative; }
+.schalter button::before { content: ""; position: absolute; left: 1px; top: 6px; width: 52px; height: 32px; border-radius: 16px; background: #8D9792; transition: .2s; }
+.schalter button::after { content: ""; position: absolute; left: 4px; top: 9px; width: 26px; height: 26px; border-radius: 13px; background: #fff; transition: .2s; }
+.schalter button[aria-checked=true]::before { background: var(--accent); }
+.schalter button[aria-checked=true]::after { left: 24px; }
+.wert { display: flex; justify-content: space-between; gap: 10px; color: var(--ink); }
+.wert b { text-align: right; }
+.kibalken { height: 8px; border-radius: 4px; background: var(--accent-soft); overflow: hidden; margin-top: 8px; }
+.kibalken i { display: block; height: 100%; background: var(--accent); }
+.kizeile { border-top: 1px solid var(--line2); }
+.kiwarn { background: var(--orange-soft); border-color: var(--orange-ink); }
+.kiwarn .para { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .schalter button::before, .schalter button::after { transition: none; } }

@@ -21,6 +21,7 @@
   if(u.origin===location.origin&&['/version.json','/bls.json'].includes(u.pathname))return fetch(u.pathname,{redirect:'error'});
   const data=JSON.parse(store.getItem(key)),rev='r'+data.rev;
   if(u.hostname==='account.invalid')return response({account_id:'isolated-test',access_token:'test',expires_in:3600,rev});
+  if(u.hostname==='foto.invalid'&&u.pathname==='/kosten')return response({waehrung:'USD',seit:'2027-01-01T09:00:00.000Z',gesamtUsd:1.5,gesamtlimitUsd:15,letzterUsd:.02,ungeklaertUsd:0,voll:false});
   if(u.hostname==='foto.invalid')return response(JSON.parse(options.body).kind==='meal'?{komponenten:[{name:'Testreis',suchwort:'Testreis',gramm:125,kcal:150,fett:1,kh:32,zucker:2,ballaststoffe:1,eiweiss:4,salz:.5,wasser:80}]}:{lesbar:false});
   if(u.hostname==='produkt.invalid'){
    const code=u.pathname.split('/').pop();

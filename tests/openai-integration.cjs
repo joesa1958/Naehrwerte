@@ -15,6 +15,7 @@ async function run(source) {
  block('async function analyseImage(kind, dataUrl','function vFoto(d, ml)')
  ].join('\n');
  const harness = new Function('asserts', base + '\n' + String.raw`
+ const kiAn=()=>true,kiVergiss=()=>{};
  let gutessenToken='a'.repeat(64), GUTESSEN_API='https://example.invalid/analyse';
  let foodList=[], foto={rows:[]}, requests=[], responseStatus=200,responseData={komponenten:[]};
  const searchMine=q=>foodList.filter(f=>f.src!=='bls');
@@ -60,7 +61,7 @@ async function run(source) {
  check('Meal request uses separate Bearer token and correct data contract',req.opts.headers.Authorization==='Bearer '+'a'.repeat(64)&&body.kind==='meal'&&body.note==='Test'&&body.image.includes('base64'));
  h.setResponse(200,{lesbar:true,kcal:120});await h.askLabel('data:image/jpeg;base64,AAAA');
  check('Label request uses separate analysis kind',JSON.parse(h.requests.at(-1).opts.body).kind==='label');
- h.setResponse(401,{error:'Zugang nicht erlaubt.'});let rejected=false;try{await h.askMeal('x','');}catch(e){rejected=e.message.includes('Zugangsschlüssel');}
+ h.setResponse(401,{error:'Zugang nicht erlaubt.'});let rejected=false;try{await h.askMeal('x','');}catch(e){rejected=e.message.includes('Zugangscode');}
  check('401 provides a useful authentication error',rejected);
  h.setToken('bad');const before=h.requests.length;rejected=false;try{await h.askMeal('x','');}catch(e){rejected=true;}
  check('Invalid token rejected before external request',rejected&&h.requests.length===before);

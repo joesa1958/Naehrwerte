@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 71;
+const APP_VERSION = 72;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -57,6 +57,7 @@ const svg = (p, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" 
 const I = {
   back: '<svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   fwd: '<svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  link: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   chev: '<svg width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.5 1.5 6.5 7l-5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   plus: svg('<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>', 20),
   plusBig: svg('<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>', 30),
@@ -581,7 +582,7 @@ function forgetCaches(){
   for(const k of Object.keys(healthWarning))delete healthWarning[k];
   for(const k of ['health','gutessenToken','verifier','withRedirect','who'])lsDel(k);
   selected=''; gutessenToken=''; clearTimeout(statusT); statusLast.clear();statusErrors.clear(); healthAt=0;
-  foto={busy:false,img:'',res:null,rows:null,err:''};labelJob=null;combo=null;rz=null;amt=null;
+  foto={busy:false,img:'',res:null,rows:null,err:''};labelJob=null;combo=null;rz=null;amt=null;kiReset();kiVergiss();
 }
 let session=0,renewal=null;
 function logout(expired=false){
@@ -1688,8 +1689,8 @@ function vFood(id, d, ml, ean) {
   const fld = (nm, lb, i) => `<div${tf[TextImport.KEYS[i]] ? ' class="txtchk"' : ''}><label for="f${nm}">${lb}</label><input id="f${nm}" name="${nm}" inputmode="decimal" value="${val(i)}"></div>`;
   return `<div class="screen">${miniBar(dkey())}
     <header class="top">${topBar(back)}<h1>${isNew ? 'Neues Lebensmittel' : 'Werte ändern'}</h1>${!isNew && f.src === 'bls' ? '<div class="sub">Aus dem BLS – deine Änderung gilt nur für euch</div>' : ''}</header>
-    <main class="content">${isNew ? (gutessenToken ? `<div class="sub" style="margin:0 0 6px">Nährwerttabelle der Packung ablesen lassen:</div>${photoBtns('label', 'Foto machen', 'Aus Fotos wählen')}<div class="hint" id="labelstat" hidden></div>`
-      : `<p class="hint">Tipp: Mit einem GutEssen-Zugangsschlüssel in den <a href="#/einstellungen">Einstellungen</a> kann die App die Nährwerttabelle einer Packung vom Foto ablesen.</p>`) + txtImportBox() : ''}
+    <main class="content">${isNew ? (!kiAn() ? '' : gutessenToken ? `<div class="sub" style="margin:0 0 6px">Nährwerttabelle der Packung ablesen lassen:</div>${photoBtns('label', 'Foto machen', 'Aus Fotos wählen')}<div class="hint" id="labelstat" hidden></div>`
+      : `<p class="hint">Tipp: Mit dem Zugangscode in den <a href="#/einstellungen">Einstellungen</a> kann die App die Nährwerttabelle einer Packung vom Foto ablesen.</p>`) + txtImportBox() : ''}
     <form class="card" id="foodform" data-act="foodSave">
       <div class="field"><label for="fn">Name</label><textarea id="fn" name="name" rows="2" autocomplete="off">${esc(f.name)}</textarea></div>
       <div class="field"><label for="fb">Marke (freiwillig)</label><input id="fb" name="brand" value="${esc(f.brand || '')}" autocomplete="off"></div>
@@ -1930,10 +1931,7 @@ ${conn ? `<div class="btnrow"><button class="secondary" data-act="refresh">Jetzt
       <section class="group"><div class="grouphead"><span class="grouptitle">Apple Health</span></div>
         <div class="card"><div class="para">${esc(healthWarning[who()]||'')} ${h?.date&&h.date!==dkey()?'Letzter Stand ist nicht von heute. ':''}${h?.src==='txt'?'Datum nach Datei-Upload. ':''}${h ? `Zuletzt übernommen: aktive Energie ${fmtK(num(h.activeKcal))} kcal${h.weightKg ? ', Gewicht ' + esc(fmtG(num(h.weightKg))) + ' kg' : ''} (${esc(h.date || '')}).${h.raw != null && !num(h.activeKcal) && !num(h.weightKg) ? `<br><span class="hint">In der Datei naehrwerte-health-${esc(who())}.txt wurden keine Werte gefunden. Inhalt: „${esc(h.raw.slice(0, 120)) || 'leer'}“</span>` : ''}` : 'Noch keine Daten. Ein Kurzbefehl schreibt aktive Energie und Gewicht in die Dropbox-Datei <b>naehrwerte-health-' + esc(who()) + '.txt</b>.'}</div>
           <a class="row" href="#/kurzbefehle"><span class="label">Kurzbefehle einrichten (Health, Trink-Erinnerung)</span><span class="chev">${I.chev}</span></a></div></section>
-      <section class="group"><div class="grouphead"><span class="grouptitle">Foto-Schätzung (OpenAI)</span></div>
-        <div class="card"><div class="para">${gutessenToken ? 'GutEssen-Zugang ist auf diesem Gerät eingerichtet.' : 'Einmal den separaten GutEssen-Zugang aus „Passwörter“ eintragen. Nicht den OpenAI-API-Schlüssel!'} Der OpenAI-Schlüssel bleibt im geschützten Worker. Foto und freiwillige Zusatzinfo werden zur Analyse übertragen.</div>
-          <div class="field"><label for="ckey">GutEssen-Zugangsschlüssel</label><input id="ckey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${gutessenToken ? 'neuen Zugang einfügen' : '64 Zeichen'}"></div>
-          <div class="btnrow"><button class="secondary" data-act="keySave">Speichern</button>${gutessenToken ? '<button class="secondary danger" data-act="keyDel">Entfernen</button>' : ''}</div></div></section>
+      ${kiEinstellungen()}
       ${person() ? trashSection() : ''}
       <section class="group"><div class="grouphead"><span class="grouptitle">Sicherung</span></div>
         <div class="card"><div class="para">Dropbox hebt frühere Versionen von <b>naehrwerte.json</b> auf. Zusätzlich als Datei sichern:</div>
@@ -2418,8 +2416,8 @@ function vEstimate(d, ml) {
   return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/neu/' + d + '/' + ml)}<div class="titlerow"><h1>Gericht schätzen</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div>
       <form class="addform" data-act="search" role="search">${I.search}<input id="eq" type="search" placeholder="Gericht suchen" value="${esc(est.q)}" autocomplete="off"></form></header>
     <main class="content">
-      <div class="tools"><a class="tool" href="#/foto/${d}/${ml}">${I.camera}Foto mit KI schätzen</a><a class="tool" href="#/schnell/${d}/${ml}">${I.bolt}kcal selbst schätzen</a></div>
-      <p class="hint"><a href="https://platform.openai.com/account/billing/overview" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px">Restguthaben bei OpenAI prüfen ↗</a></p>
+      <div class="tools">${kiAn() ? `<a class="tool" href="#/foto/${d}/${ml}">${I.camera}Foto mit KI schätzen</a>` : ''}<a class="tool" href="#/schnell/${d}/${ml}">${I.bolt}kcal selbst schätzen</a></div>
+      ${kiAn() ? `<p class="hint"><a href="${KI_GUTHABEN}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px">Restguthaben bei OpenAI prüfen ↗</a></p>` : ''}
       <div class="seg" role="group" aria-label="Größe">${EST_SIZES.map(([l], i) => `<button type="button" class="${est.size === i ? 'on' : ''}" data-act="estSize" data-i="${i}">${l}</button>`).join('')}</div>
       <div class="seg" role="group" aria-label="Zubereitung">${EST_STYLE.map(([l], i) => `<button type="button" class="${est.style === i ? 'on' : ''}" data-act="estStyle" data-i="${i}">${l}</button>`).join('')}</div>
       <div class="card" id="estlist">${estListHtml()}</div>
@@ -2461,18 +2459,21 @@ async function shrinkImage(file, max = 1024) {
   });
 }
 async function analyseImage(kind, dataUrl, note = '') {
-  if (!/^[a-f0-9]{64}$/i.test(gutessenToken)) throw new Error('Bitte den GutEssen-Zugangsschlüssel in den Einstellungen eintragen.');
+  if (!kiAn()) throw new Error('Die KI-Fotoauswertung ist in den Einstellungen ausgeschaltet.');
+  if (navigator.onLine === false) throw new Error('Kein Internet. Es wurde nichts gesendet.');
+  if (!/^[a-f0-9]{64}$/i.test(gutessenToken)) throw new Error('Bitte den Zugangscode in den Einstellungen eintragen.');
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 120000);
   try {
     const response = await fetch(GUTESSEN_API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + gutessenToken }, body: JSON.stringify({kind, image:dataUrl, note}), signal:ctl.signal });
     const data = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(response.status === 401 ? 'GutEssen-Zugangsschlüssel stimmt nicht.' : (data && data.error) || 'GutEssen-API: HTTP ' + response.status);
+    if (!response.ok) throw new Error(response.status === 401 ? 'Zugangscode stimmt nicht. Bitte in den Einstellungen prüfen.' : (data && data.error) || 'GutEssen-API: HTTP ' + response.status);
     if (!data || (kind === 'meal' ? !Array.isArray(data.komponenten) : typeof data.lesbar !== 'boolean')) throw new Error('Unvollständige Analyse.');
     return data;
   } catch (e) {
     if (e.name === 'AbortError') throw new Error('Die Analyse dauerte zu lange. Bitte erneut versuchen.');
+    if (e instanceof TypeError) throw new Error('Keine Verbindung zum KI-Dienst. Bitte Internet prüfen und erneut versuchen.');
     throw e;
-  } finally { clearTimeout(timer); }
+  } finally { clearTimeout(timer); kiVergiss(); }
 }
 const askMeal = (dataUrl, note) => analyseImage('meal', dataUrl, note);
 const askLabel = dataUrl => analyseImage('label', dataUrl);
@@ -2517,7 +2518,8 @@ function vFoto(d, ml) {
   const R = foto.res;
   return `<div class="screen">${miniBar(d)}<header class="top">${topBar('#/schaetzen/' + d + '/' + ml)}<div class="titlerow"><h1>Foto schätzen</h1>${mealSelect(amtMeal || ml, 'amtMeal')}</div></header>
     <main class="content">
-      ${!gutessenToken ? `<div class="card"><div class="para">Für die Foto-Schätzung bitte einmal den GutEssen-Zugang in den <a href="#/einstellungen">Einstellungen</a> eintragen. Die Analyse wird über OpenAI nach Verbrauch abgerechnet.</div></div>`
+      ${!kiAn() ? `<div class="card"><div class="para">Die KI-Fotoauswertung ist ausgeschaltet. Einschalten kannst du sie in den <a href="#/einstellungen">Einstellungen</a>.</div></div>`
+      : !gutessenToken ? `<div class="card"><div class="para">Für die Foto-Schätzung bitte einmal den Zugangscode in den <a href="#/einstellungen">Einstellungen</a> eintragen. Die Analyse wird über OpenAI nach Verbrauch abgerechnet.</div></div>`
       : `${foto.busy ? '' : photoBtns('foto', foto.img ? 'Neues Foto' : 'Foto machen', 'Aus Fotos wählen')}
       <div class="card"><div class="field"><label for="fnote">Zusatzinfo (freiwillig)</label><input id="fnote" placeholder="z. B. halbe Portion gegessen, mit Sahnesoße" autocomplete="off"></div></div>
       ${foto.img ? `<img class="fotoprev" src="${foto.img}" alt="Dein Foto">` : ''}
@@ -2531,6 +2533,59 @@ function vFoto(d, ml) {
         <p class="hint">Mengen, Zuordnung und alle Nährwerte kannst du ändern. Jeder Teil wird als eigener Eintrag gespeichert. Werte sind Schätzungen, sofern nicht aus einer Datenbank übernommen.</p>` : ''}`}
     </main>
     ${R && foto.rows ? `<div class="bottom"><button class="primary" id="fotoEnterBtn" data-act="fotoEnter" ${foto.rows.some(r => r.g > 0 && r.pending) || !foto.rows.some(r => r.g > 0) ? 'disabled' : ''}>${foto.rows.filter(r => r.g > 0).length} Teile eintragen · ≈ ${fmtK(fotoSum().kcal)} kcal</button></div>` : ''}</div>`;
+}
+
+/* ---------- V72: KI-Einstellungen und Kosten, Aufbau wie in der Rezepte-App ---------- */
+// Schalter und Zugangscode liegen nur auf diesem Gerät. Die Kosten zählt der Worker, die App zeigt sie nur an.
+const KI_CLOUDFLARE = 'https://dash.cloudflare.com/?to=/:account/workers/services/view/gutessen-api/production/settings';
+const KI_GUTHABEN = 'https://platform.openai.com/account/billing/overview';
+const kiAn = () => lsGet('kiAn', true) !== false; // ohne gespeicherte Wahl wie bisher eingeschaltet
+const ki = { neu: '', weg: false, stand: null, at: 0, laedt: false, nr: 0 };
+const kiVergiss = () => { ki.stand = null; ki.nr++; }; // Stand verwerfen; eine noch laufende Abfrage zählt dann nicht mehr
+const kiReset = () => { ki.neu = ''; ki.weg = false; };
+async function kiStandHolen() {
+  if (ki.laedt || !kiAn() || !gutessenToken || (ki.stand && Date.now() - ki.at < 60000)) return;
+  const code = gutessenToken, nr = ki.nr, ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
+  ki.laedt = true; let s;
+  try {
+    const r = await fetch(GUTESSEN_API.replace(/\/analyse$/, '/kosten'), { cache: 'no-store', headers: { Authorization: 'Bearer ' + code }, signal: ctl.signal });
+    s = await r.json();
+    if (!r.ok) s = { fehler: r.status === 401 ? 'zugangscode' : s.code || 'dienst' };
+    else if (typeof s.gesamtUsd !== 'number') s = { fehler: 'dienst' };
+  } catch (e) { s = { fehler: navigator.onLine === false ? 'offline' : 'dienst' }; }
+  clearTimeout(timer); ki.laedt = false;
+  if (nr !== ki.nr || code !== gutessenToken || !kiAn()) { if (route().v === 'settings') kiStandHolen(); return; }
+  ki.stand = s; ki.at = Date.now(); if (route().v === 'settings' && !typing()) render();
+}
+// Kleine echte Beträge nicht als 0,00 $ ausgeben
+const kiGeld = n => n > 0 && n < 0.005 ? 'unter 0,01 $' : n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' $';
+const kiWarnung = (t, x) => `<div class="card kiwarn"><div class="para"><b>${t}</b><br>${x}</div></div>`;
+function kiKosten() {
+  const s = ki.stand; if (!s) return '<div class="card"><div class="para">Verbrauch wird geholt …</div></div>';
+  const nochmal = '<button type="button" class="secondary" data-act="kiStand">Noch einmal prüfen</button>';
+  if (s.fehler) return kiWarnung(...({ zugangscode: ['Zugangscode stimmt nicht', 'Der Code auf diesem Gerät passt nicht zu dem bei Cloudflare. Nach einer Änderung dort dauert es etwa eine Minute, bis er überall gilt.'],
+    offline: ['Kein Internet', 'Der Verbrauch kann gerade nicht geholt werden.'],
+    kasse: ['Kostenstand nicht verfügbar', 'Der Dienst kann den Verbrauch gerade nicht lesen. Solange nimmt er keine KI-Aufträge an.'] }[s.fehler] || ['Dienst nicht erreichbar', 'Der KI-Dienst antwortet gerade nicht. Bitte später noch einmal prüfen.'])) + nochmal;
+  const L = s.gesamtlimitUsd, ok = typeof L === 'number';
+  return `${!ok ? kiWarnung('Kostengrenze ungültig', 'Bei Cloudflare fehlt ein gültiger Wert für GESAMTLIMIT_USD, zum Beispiel 15. Bis dahin werden keine KI-Aufträge angenommen.') + nochmal : s.voll ? kiWarnung('Kostengrenze erreicht', 'Das Restbudget reicht für keinen weiteren KI-Auftrag. Es geht weiter, sobald du die Grenze erhöhst.') : ''}
+    <div class="card"><div class="para"><div class="wert"><span>Bisher verbraucht</span><b>${kiGeld(s.gesamtUsd)}${ok ? ' von ' + kiGeld(L) : ''}</b></div>
+      <div class="kibalken" role="img" aria-label="${ok ? Math.round(L ? Math.min(1, s.gesamtUsd / L) * 100 : 100) + ' % der Kostengrenze verbraucht' : 'ohne Grenze'}"><i style="width:${ok ? (L ? Math.min(100, s.gesamtUsd / L * 100) : 100) : 0}%"></i></div></div>
+    ${typeof s.letzterUsd === 'number' ? `<div class="para kizeile"><div class="wert"><span>Letzter Auftrag</span><b>${kiGeld(s.letzterUsd)}</b></div></div>` : ''}
+    ${s.ungeklaertUsd > 0 ? `<div class="para kizeile"><div class="wert"><span>Ungeklärt, vorsorglich mitgezählt</span><b>${kiGeld(s.ungeklaertUsd)}</b></div></div>` : ''}</div>`;
+}
+function kiEinstellungen() {
+  const an = kiAn(), c = gutessenToken, neu = ki.neu, gruppe = (t, x) => `<section class="group"><div class="grouphead"><span class="grouptitle">${t}</span></div>${x}</section>`;
+  const link = (h, t) => `<a class="row" href="${h}" target="_blank" rel="noopener noreferrer">${I.link}<span class="label">${t}</span><span class="chev">${I.chev}</span></a>`;
+  if (an && c && !neu) setTimeout(kiStandHolen, 0);
+  const feld = neu ? `<div class="field"><label for="ki-code">Zugangscode</label><input id="ki-code" value="${esc(neu.trim())}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Code einfügen">
+      ${neu.trim() ? '<ol class="kischritte"><li>Hier „Kopieren“ tippen.</li><li>Unten „Cloudflare öffnen“. Bei „Variables and Secrets“ den Eintrag GUTESSEN_ACCESS_TOKEN bearbeiten, Typ „Secret“, Code einfügen und „Deploy“ tippen. Ein bisheriger Code gilt danach auf keinem iPhone mehr.</li><li>Zurück in die App und „Speichern“ tippen.</li></ol>' : '<span class="hint">Den Code vom anderen Gerät kopieren und hier einfügen. Nicht den OpenAI-Schlüssel.</span>'}
+      <div class="kiknoepfe">${neu.trim() ? `<button type="button" class="secondary" data-act="kiKopieren">Kopieren</button><a class="secondary kilink" href="${KI_CLOUDFLARE}" target="_blank" rel="noopener noreferrer">Cloudflare öffnen</a>` : ''}<button type="button" class="primary" data-act="kiSpeichern">Speichern</button><button type="button" class="textbtn" data-act="kiAbbruch">Abbrechen</button></div></div>`
+    : c ? `<div class="field"><label>Zugangscode</label><span>•••• •••• •••• auf diesem Gerät gespeichert</span><div class="kiknoepfe"><button type="button" class="secondary" data-act="kiKopieren">Kopieren</button><button type="button" class="secondary" data-act="kiAendern">Ändern</button><button type="button" class="textbtn danger" data-act="kiWeg">${ki.weg ? 'Wirklich entfernen?' : 'Entfernen'}</button></div><span class="hint">Zum zweiten iPhone: kopieren und dort einfügen. Bitte niemandem sonst geben und nicht in einen Chat schreiben.</span></div>`
+    : '<div class="field"><label>Zugangscode</label><span class="hint">Einmal je iPhone. Er schützt dein Guthaben vor Fremden und ist nicht der OpenAI-Schlüssel.</span><div class="kiknoepfe"><button type="button" class="primary" data-act="kiAendern">Vorhandenen Code eingeben</button><button type="button" class="secondary" data-act="kiNeu">Neuen Code erzeugen</button></div></div>';
+  const seit = ki.stand && ki.stand.seit ? `Erfasst seit ${new Date(ki.stand.seit).toLocaleDateString('de-DE')} und aus dem tatsächlichen Verbrauch berechnet. Frühere Fotos sind nicht enthalten. ` : '';
+  return `<div class="kiein">${gruppe('KI-Fotoauswertung', `<div class="card"><div class="schalter"><span id="s-ki">Fotos mit KI auswerten</span><button type="button" role="switch" aria-checked="${an}" aria-labelledby="s-ki" data-act="kiSchalter"></button></div>${an ? feld : ''}</div>
+    <p class="hint">${an ? 'Ein Foto und deine Zusatzinfo gehen nur an OpenAI, wenn du bei „Foto schätzen“ oder „Neues Lebensmittel“ ein Foto aufnimmst oder auswählst.' : 'Ausgeschaltet. Es gehen keine Fotos an OpenAI, die Foto-Tasten für die KI sind ausgeblendet.'}</p>`)}
+    ${an && c && !neu ? gruppe('Kosten', `${kiKosten()}<div class="card">${link(KI_CLOUDFLARE, 'Kostengrenze bei Cloudflare ändern')}${link(KI_GUTHABEN, 'Guthaben bei OpenAI ansehen')}</div><p class="hint">${seit}Das Restguthaben zeigt nur OpenAI an.</p>`) : ''}</div>`;
 }
 
 /* ---------- Wischen auf Einträgen: Mahlzeit, Tag, Löschen ---------- */
@@ -2821,7 +2876,7 @@ document.addEventListener('click', async e => {
   switch (a) {
     case 'analysePick': { const r=route(); if(r.v==='analyse'){analysePick=toggleAnalyse(analysePick,id,who()+'/'+r.d);render();} break; }
     case 'resolve': resolveConflict().catch(err=>alert(err.message));break;
-    case 'refresh': sync(true); break;
+    case 'refresh': kiVergiss(); sync(true); if (route().v === 'settings') kiStandHolen(); break;
     case 'logout': logout(); break;
     case 'who': analysePick={context:'',key:''}; labelJob=null; foto={busy:false,img:'',res:null,rows:null,err:''}; amt=null; amtMeal=null; amtDay=null; chooseProfile(id); render(); break;
     case 'font': lsSet('font.' + who(), +b.dataset.z); render(); break;
@@ -2913,8 +2968,14 @@ document.addEventListener('click', async e => {
     }
     case 'print': window.print(); break;
     case 'protoGo': { const v = $('#pv').value, w = $("#pbis").value; if (isDay(v) && isDay(w)) location.hash = `#/protokoll/${v <= w ? v : w}/${v <= w ? w : v}`; break; }
-    case 'keySave': { const k = ($('#ckey').value || '').trim(); if (!/^[a-f0-9]{64}$/i.test(k)) { toast('Bitte den 64-stelligen GutEssen-Zugang eingeben, nicht den OpenAI-Schlüssel.'); break; } gutessenToken = k; lsSet('gutessenToken', k); $('#ckey').value = ''; toast('Auf diesem Gerät gespeichert'); render(); break; }
-    case 'keyDel': { gutessenToken = ''; lsDel('gutessenToken'); toast('Zugang auf diesem Gerät entfernt'); render(); break; }
+    case 'kiSchalter': lsSet('kiAn', !kiAn()); kiReset(); kiVergiss(); if (!kiAn()) foto = {busy:false,img:'',res:null,rows:null,err:''}; render(); $('.kiein [role=switch]').focus(); break;
+    case 'kiNeu': ki.neu = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join(''); render(); break;
+    case 'kiAendern': ki.neu = ' '; ki.weg = false; render(); $('#ki-code').focus(); break;
+    case 'kiAbbruch': kiReset(); render(); break;
+    case 'kiKopieren': navigator.clipboard.writeText(($('#ki-code') ? $('#ki-code').value : gutessenToken).trim()).then(() => toast('Zugangscode kopiert')).catch(() => toast('Kopieren ging nicht. Bitte noch einmal tippen.')); break;
+    case 'kiSpeichern': { const k = $('#ki-code').value.trim(); if (!/^[a-f0-9]{64}$/i.test(k)) { toast('Der Zugangscode hat 64 Zeichen (0–9 und a–f). Nicht den OpenAI-Schlüssel eingeben.'); break; } lsSet('gutessenToken', k); gutessenToken = k; kiReset(); kiVergiss(); $('#ki-code').value = ''; if (document.activeElement) document.activeElement.blur(); render(); toast('Zugangscode auf diesem Gerät gespeichert'); break; }
+    case 'kiWeg': if (!ki.weg) { ki.weg = true; render(); break; } gutessenToken = ''; lsDel('gutessenToken'); kiReset(); kiVergiss(); render(); toast('Zugangscode von diesem Gerät entfernt'); break;
+    case 'kiStand': kiVergiss(); render(); break;
     case 'wheelPick': { const w = b.closest('.wscroll'), i = MEALS.findIndex(m => m.id === b.dataset.meal); w.scrollTo({ top: i * WH, behavior: 'smooth' }); wheelApply(w, b.dataset.meal); break; }
     case 'drink': {
       const f = DRINKS[lsGet('drinkType', 'd-wasser')], ml = +b.dataset.ml, d = b.dataset.d;
@@ -3218,6 +3279,7 @@ window.addEventListener('hashchange', () => { analysePick={context:'',key:''}; l
   if (r.v === 'dup' && dupKeep && dupKeep.key === r.d + '/' + r.id) { ({ amt, amtMeal, amtDay, dupNew } = dupKeep); dupKeep = null; }
   if (r.v !== 'food') foodDel = false;
   if (r.v !== 'batchImport') batchDraft=null;
+  if (r.v !== 'settings') kiReset();
   if (r.v !== 'foto' && foto.key) foto = {busy:false,img:'',res:null,rows:null,err:''};
   if (r.v === 'foods' || r.v === 'amount' || r.v === 'entry' || r.v === 'dup') foodBack = location.hash;
   delAsk = false; dayDelAsk = false; scanBusy = false; likeY = null;
@@ -3227,7 +3289,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') { sync(); checkUpdate(); refreshHealth(); if (dkey() !== lastDay) { lastDay = dkey(); if (route().v === 'day' && !typing()) render(); } }
   else stopScan();
 });
-window.addEventListener('online', () => sync());
+window.addEventListener('online', () => { sync(); if (ki.stand && ki.stand.fehler) { kiVergiss(); if (route().v === 'settings') kiStandHolen(); } });
 setInterval(() => { if (document.visibilityState === 'visible' && connected() && !typing()) sync(); }, 30000);
 function blockedScreen(message){
   startupError=message;
