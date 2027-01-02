@@ -1,3 +1,9 @@
+## 02.01.2027 · V81 Grundrezepte mit Varianten ausblenden (Produktivfreigabe 02.01.2027)
+
+Hat ein GutKochen-Rezept Varianten, zeigen Liste und Suche nur die Varianten. Erkennung über `varianten` und `varVon` in der Rezeptdatei (`isVariantBase` in app.js). Test 33 neu, drei ältere Tests an V74 bis V79 angepasst. Datenformat unverändert.
+
+---
+
 ## 01.01.2027 · V73 KI-Verbrauch zurücksetzen (Produktivfreigabe 01.01.2027)
 
 Taste „Zurücksetzen“ unter „Kosten“ mit Rückfrage. Alte Aufträge bleiben im Kostenbuch. Tests 31 und 32 erweitert.

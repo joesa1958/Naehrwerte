@@ -11,7 +11,7 @@ async function run(source) {
  check('JavaScript syntax',true);
  const base = [
  fs.readFileSync(path.join(__dirname,'../nutrition.js'),'utf8'),
- line('const nutGridInner ='),block('function photoEntryFields(entry,a) {','function vAmount('),
+ line('const fmtNutG ='),line('const nutGridInner ='),block('function photoEntryFields(entry,a) {','function vAmount('),
  block('async function analyseImage(kind, dataUrl','function vFoto(d, ml)')
  ].join('\n');
  const harness = new Function('asserts', base + '\n' + String.raw`

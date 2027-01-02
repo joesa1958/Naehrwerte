@@ -1,6 +1,14 @@
+## Stand am 02.01.2027 (V81)
+
+**V81 ist produktiv** (Freigabe der Projektleitung mit dem Auftrag vom 02.01.2027). Rückweg: Zweig `referenz-v80-0bd2128` (V80). Grundrezepte mit Varianten (GutKochen ab V80) sind in Liste und Suche ausgeblendet, nur die Varianten erscheinen. Datenformat unverändert. Bericht: [PRUEFBERICHT_V81.md](PRUEFBERICHT_V81.md).
+
+V74 bis V80 (01. und 02.01.2027: App-Symbole, Guthabenvergleich, Rezeptwerte und Rezeptübernahme aus GutKochen) sind ohne eigenen Prüfbericht veröffentlicht, siehe Git-Verlauf.
+
+---
+
 ## Stand am 01.01.2027 (V73)
 
-**V73 ist produktiv** (Freigabe der Projektleitung 01.01.2027). Rückweg: Zweig `referenz-v72-449c522` (V72), Worker-Version `e76d5047`. Taste „Zurücksetzen“ für den KI-Verbrauch. Datenformat unverändert. Bericht: [PRUEFBERICHT_V73.md](PRUEFBERICHT_V73.md).
+**V73 war produktiv bis 01.01.2027** (Freigabe der Projektleitung 01.01.2027). Rückweg: Zweig `referenz-v72-449c522` (V72), Worker-Version `e76d5047`. Taste „Zurücksetzen“ für den KI-Verbrauch. Datenformat unverändert. Bericht: [PRUEFBERICHT_V73.md](PRUEFBERICHT_V73.md).
 
 ---
 

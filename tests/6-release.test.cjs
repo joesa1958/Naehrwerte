@@ -45,5 +45,5 @@ for(const years of [1,3,5]){
 }
 const version=JSON.parse(read('version.json')).v;
 check('Version',src.includes('const APP_VERSION = '+version+';')&&['journal.js','nutrition.js','app.js','style.css'].every(f=>read('index.html').includes(f+'?v='+version+'"')));
-check('Bedienung',src.includes('Foto mit KI schätzen')&&src.includes('kcal selbst schätzen')&&src.includes('Restguthaben bei OpenAI prüfen')&&src.includes('I.dish}Schätzen'));
+check('Bedienung',src.includes('Foto mit KI schätzen')&&src.includes('kcal selbst schätzen')&&src.includes('Restguthaben bei OpenAI prüfen')&&src.includes('I.dish}<span>Schätzen KI</span>'));
 console.log('Wechsel und Last',n,'bestanden');

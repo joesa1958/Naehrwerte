@@ -5,7 +5,7 @@
 const DROPBOX_APP_KEY = '9wwhq5jwa3tjcf4';
 const DATA_PATH = '/naehrwerte.json';
 const LS = 'naehrwerte.';
-const APP_VERSION = 80;
+const APP_VERSION = 81;
 /* App-Name: NUR hier ändern (dazu Titel in index.html und Name in manifest.webmanifest). */
 const APP_NAME = 'GutEssen';
 document.title = APP_NAME;
@@ -2138,12 +2138,17 @@ function loadRezepte() {
   }).finally(() => { rezLoading = null; }); }
   return rezLoading;
 }
+// GutKochen legt ab V80 zu jedem Eintrag in recipe.varianten ein fertiges Rezept „<id>~<Variante>“ mit varVon ab.
+// Stehen sie in der Datei, wird das Grundrezept nicht angeboten. Die Liste selbst bleibt vollständig, auch für alte Einträge.
+function isVariantBase(x) {
+  return Array.isArray(x?.varianten) && x.varianten.some(v => (rezepte || []).some(y => y.varVon === x.id && y.id === x.id + '~' + v?.id));
+}
 function startRecipeSearch() {
   rezErr = '';
   loadRezepte().catch(e => { rezErr = e.message || 'Rezepte konnten nicht geladen werden'; }).then(refreshResults);
 }
 function recipeMatches(tokens) {
-  return (rezepte || []).filter(x => matchesSearch(x.name, tokens));
+  return (rezepte || []).filter(x => matchesSearch(x.name, tokens) && !isVariantBase(x));
 }
 function recipeSearchRow(x, d, ml) {
   return `<a class="row food" href="#/rezept/${d}/${ml}/${encodeURIComponent(x.id)}"><span class="listtext"><span class="fname">${esc(x.name)}</span><span class="liststat">${x.serves ? 'für ' + esc(x.serves) + ' · ' : ''}${x.ingredients.filter(t => !/:\s*$/.test(t)).length} Zutaten</span></span><span class="chev">${I.chev}</span></a>`;
@@ -2464,7 +2469,7 @@ function recipeDiaryView(r,e,dup) {
 function rzSelect(d,ml,rid) {
   const key=d+'/'+ml+'/'+rid;
   if(rz&&rz.key===key)return rz;
-  const x=(rezepte||[]).find(y=>y.id===rid);if(!x)return null;
+  const x=(rezepte||[]).find(y=>y.id===rid);if(!x||isVariantBase(x))return null;
   return rz={key,rid,recipe:x,name:x.name,rows:null};
 }
 // Bei jedem Öffnen frisch lesen; die Suche darf eine zwischengespeicherte Liste zeigen.

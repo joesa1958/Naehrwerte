@@ -17,7 +17,7 @@ require('./browser.cjs')('KI-Einstellungen',async({p,ctx,go,ev,check,state,sampl
  await go('einstellungen');await box.getByText('Bisher verbraucht').waitFor();
  check('Vorhandener Zugang erhalten, KI weiter an',[await ev(()=>gutessenToken),await box.locator('[role=switch]').getAttribute('aria-checked')],[ALT,'true']);
  check('Code nur maskiert',[(await text()).includes('•••• •••• •••• auf diesem Gerät gespeichert'),(await p.content()).includes(ALT)],[true,false]);
- check('Reihenfolge der Knöpfe',await box.locator('.kiknoepfe button').allInnerTexts(),['Kopieren','Ändern','Entfernen']);
+ check('Reihenfolge der Knöpfe',await box.locator('.kiknoepfe button').allInnerTexts(),['Kopieren','Ändern','Entfernen','Speichern und prüfen']);
  check('Start 0,00 $ von 15,00 $, kein letzter Auftrag',[await wert('Bisher'),await box.getByText('Letzter Auftrag').count()],['0,00 $ von 15,00 $',0]);
  check('Hinweis „Erfasst seit“',/Erfasst seit \d+\.\d+\.\d{4}/.test(await text()));
  check('Datenschutz nennt OpenAI, nicht Anthropic',[(await text()).includes('nur an OpenAI'),(await text()).includes('Anthropic')],[true,false]);
@@ -64,7 +64,7 @@ require('./browser.cjs')('KI-Einstellungen',async({p,ctx,go,ev,check,state,sampl
  // Ausschalten
  await tap('kiSchalter');const anzahl=net.wege.length;check('Aus: Code bleibt, Bereich eingeklappt',[await ev(()=>gutessenToken),await box.locator('.field').count(),await box.getByText('Kosten',{exact:true}).count(),(await text()).includes('Ausgeschaltet')],[erzeugt,0,0,true]);await shot('v72-aus');
  const tag=await ev(()=>dkey());
- await go('schaetzen/'+tag+'/mittag');check('Aus: kein „Foto mit KI schätzen“, Rest bleibt',[await p.locator('a[href^="#/foto/"]').count(),await p.getByText('kcal selbst schätzen').count()],[0,1]);
+ await go('schaetzen/'+tag+'/mittag');check('Aus: „Foto mit KI schätzen“ bleibt seit V77 sichtbar, Rest bleibt',[await p.locator('a[href^="#/foto/"]').count(),await p.getByText('kcal selbst schätzen').count()],[1,1]);
  await go('foto/'+tag+'/mittag');check('Aus: Fotoseite gesperrt',[await p.locator('input[type=file]').count(),await p.getByText('ist ausgeschaltet').count()],[0,1]);
  await go('lebensmittel/neu');check('Aus: kein Etikettenfoto, Textimport bleibt',[await p.locator('#labelin').count(),await p.getByText('Text einfügen').count()>0],[0,true]);
  check('Aus: keine Anfrage an den Dienst',[await foto(),net.wege.length],['Die KI-Fotoauswertung ist in den Einstellungen ausgeschaltet.',anzahl]);
